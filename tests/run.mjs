@@ -4060,7 +4060,7 @@ test("dares: \"don't flick me\" fails on a flick (\"knew it.\"), and no other da
   await play(page);
   await dealt(page);
   await page.waitForFunction(() => !!dare.id);
-  await page.evaluate(() => { dare.id = 'noflick'; dare.s = 0; dare.p = 0; dare.x = trayNo; dare.q = []; CFG.DARE_NEXT_MS = 100; });
+  await page.evaluate(() => { dare.id = 'noflick'; dare.st.prev = 'noflick'; dare.s = 0; dare.p = 0; dare.x = trayNo; dare.q = []; CFG.DARE_NEXT_MS = 100; });   // prev too, as dareIssue() would set it: the next run's pick only skips the last dare it issued
   await frames(page, 3);
   await flickCrumb(page, 24, -16);
   assert.equal(await page.evaluate(() => dare.s), 2, 'failed the moment it flew');
