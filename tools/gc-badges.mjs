@@ -1,12 +1,10 @@
 // Draws Crumble's Game Center achievement badges: one 1024x1024 RGB PNG per goal rung (35), and a contact sheet.
-//   node tools/gc-badges.mjs                              # draws them into tools/out/gc-badges/, touches nothing online
+//   node tools/gc-badges.mjs                              # draws them into tools/out/gc-badges/
 //   node tools/gc-badges.mjs --out ~/Desktop/badges       # somewhere else
 //   node tools/gc-badges.mjs --only chal.1,chal.5,chal.15 # just these rungs (family.number)
-//   ASC_KEY_ID=... ASC_ISSUER_ID=... ASC_KEY_FILE=~/AuthKey_XXXX.p8 node tools/gc-badges.mjs --upload [--only ...] [--replace]
-// --upload sends the drawn PNGs to App Store Connect as the en-US achievement images. Run it only after the contact
-// sheet has been looked at, and after tools/gc-setup.mjs has made the achievements and their en-US localizations.
-// It skips an achievement that already has an image unless --replace is given. Without --upload nothing goes online
-// except the one font download below.
+// Nothing goes online: the font is the game's own bundled fonts/fredoka-latin-wght.woff2, so every run draws the
+// same glyphs. The images are uploaded by hand in App Store Connect (each achievement's en-US localization), after
+// the contact sheet has been looked at and tools/gc-setup.mjs has made the achievements.
 // One family = one motif and one gem colour (the eight GEMS of js/worlds.js); the rung's own number sits on the badge
 // and the pips under the motif show which rung of the ladder it is. The tiles and the star are drawn by the game's
 // own jewelTile() and drawStar() from js/render.js, read from the source so the badges follow the game's look.
@@ -15,7 +13,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -24,7 +21,6 @@ const argv = process.argv.slice(2);
 const opt = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const OUT = path.resolve((opt('--out') || path.join(ROOT, 'tools/out/gc-badges')).replace(/^~(?=\/|$)/, os.homedir()));
 const ONLY = opt('--only') ? new Set(opt('--only').split(',').map(s => s.trim())) : null;
-const UPLOAD = argv.includes('--upload'), REPLACE = argv.includes('--replace');
 
 /* ── what to draw: the goal ladders, the achievement ids and the game's drawing code, all read from js/ ── */
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -51,16 +47,14 @@ for (const f of FAMILIES) f.rungs.forEach((n, i) => {
 });
 if (!BADGES.length) { console.error('Nothing to draw: --only matched no rung (use family.number, e.g. chal.5).'); process.exit(1); }
 
-/* ── the game's font (Fredoka 700), as the game loads it; a plain bold face if it cannot be fetched ── */
-async function fredoka() {
-  try {
-    const css = await (await fetch('https://fonts.googleapis.com/css2?family=Fredoka:wght@700&display=swap', {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36' },
-      signal: AbortSignal.timeout(15000) })).text();
-    const url = css.match(/\/\* latin \*\/[^}]*?url\((https:[^)]+\.woff2)\)/)[1];
-    return Buffer.from(await (await fetch(url, { signal: AbortSignal.timeout(15000) })).arrayBuffer()).toString('base64');
-  } catch (e) { console.warn('Fredoka could not be fetched (' + (e.cause?.code || e.message) + '); using a system bold face.'); return null; }
+/* ── the game's font (Fredoka, variable weight), from the repository; no download and no fallback face ── */
+const FONT_FILE = path.join(ROOT, 'fonts/fredoka-latin-wght.woff2');
+if (!fs.existsSync(FONT_FILE)) {
+  console.error('Missing ' + path.relative(ROOT, FONT_FILE) + '. The badges need the bundled Fredoka font that the game ships;' +
+    ' this tool does not download it. Run it from a tree that has fonts/fredoka-latin-wght.woff2.');
+  process.exit(1);
 }
+const font = fs.readFileSync(FONT_FILE).toString('base64');
 
 /* ── PNG: 8-bit RGB (colour type 2), 72 ppi, from the canvas's RGBA ── */
 const CRC = new Int32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n; });
@@ -88,7 +82,7 @@ function pageCode() {
   const THEME = { lines: 3, games: 4, combo: 1, sweeps: 2, stars: 7, days: 5, bonus: 0, chal: 6 };
   const S = 1024, C = 512, MY = 405;                            // canvas, centre, the motif's centre line
   const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
-  let FONT = 'Fredoka';
+  const FONT = 'Fredoka';
 
   function tile(x, cx, cy, size, g, rot = 0) {
     const t = jewelTile(size, g);
@@ -240,21 +234,19 @@ function pageCode() {
     }
     return cv.toDataURL('image/png').split(',')[1];
   };
-  window.setFont = f => { FONT = f; };
 }
 
 /* ── draw ── */
 fs.mkdirSync(OUT, { recursive: true });
-const font = await fredoka();
 const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent('<!doctype html><meta charset=utf-8><body></body>');
 await page.addScriptTag({ content: GAME_CODE + '\n(' + pageCode.toString() + ')();' });
-if (font) await page.evaluate(async b64 => {
-  const f = new FontFace('Fredoka', 'url(data:font/woff2;base64,' + b64 + ')', { weight: '700' });
+await page.evaluate(async b64 => {
+  const f = new FontFace('Fredoka', 'url(data:font/woff2;base64,' + b64 + ')', { weight: '300 700' });
   await f.load(); document.fonts.add(f);
+  await document.fonts.load('700 100px Fredoka');
 }, font);
-else await page.evaluate(() => setFont('"Arial Black", "Helvetica Neue"'));
 await page.evaluate(() => { window.__all = []; });
 for (const b of BADGES) {
   const rgba = await page.evaluate(b => { const px = drawBadge(b); __all.push({ ...b, cv: __last }); return px; }, b);
@@ -266,65 +258,3 @@ const sheet = await page.evaluate(() => drawSheet(__all));
 fs.writeFileSync(path.join(OUT, 'contact-sheet.png'), Buffer.from(sheet, 'base64'));
 await browser.close();
 console.log(`${BADGES.length} badges and contact-sheet.png in ${OUT}`);
-if (!UPLOAD) process.exit(0);
-
-/* ── upload to App Store Connect (only with --upload) ──
-   POST /v2/gameCenterAchievementImages for the en-US localization, PUT the bytes to each returned upload operation,
-   then PATCH uploaded: true and wait for Apple to process it. The API helper is the same as in tools/gc-setup.mjs. */
-const { ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_FILE } = process.env;
-if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_KEY_FILE) { console.error('Set ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_FILE to upload.'); process.exit(1); }
-const key = fs.readFileSync(ASC_KEY_FILE.replace(/^~/, os.homedir()), 'utf8');
-const b64u = o => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
-function token() {
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64u({ alg: 'ES256', kid: ASC_KEY_ID, typ: 'JWT' });
-  const body = b64u({ iss: ASC_ISSUER_ID, iat: now, exp: now + 15 * 60, aud: 'appstoreconnect-v1' });
-  return head + '.' + body + '.' + crypto.sign('sha256', Buffer.from(head + '.' + body), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
-}
-const HOST = 'https://api.appstoreconnect.apple.com';
-async function api(method, url, data, tries = method === 'GET' ? 4 : 1) {
-  let res;
-  try {
-    res = await fetch(url.startsWith('http') ? url : HOST + url, { method, headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' },
-      body: data ? JSON.stringify({ data }) : undefined, signal: AbortSignal.timeout(60000) });
-  } catch (e) {
-    if (tries > 1) { await new Promise(r => setTimeout(r, 3000)); return api(method, url, data, tries - 1); }
-    throw new Error(`${method} ${url} -> no answer (${e.cause?.code || e.name}). Run again; finished images are skipped.`);
-  }
-  if (res.status >= 500 && tries > 1) { await new Promise(r => setTimeout(r, 3000)); return api(method, url, data, tries - 1); }
-  const text = await res.text(), json = text ? JSON.parse(text) : {};
-  if (!res.ok) throw new Error(`${method} ${url} -> ${res.status}: ${(json.errors || []).map(e => e.detail || e.title).join('; ') || text}`);
-  return json;
-}
-async function all(url) { const out = []; let next = url; while (next) { const j = await api('GET', next); out.push(...j.data); next = j.links && j.links.next; } return out; }
-
-const app = (await api('GET', '/v1/apps?filter[bundleId]=win.crumble.app')).data[0];
-if (!app) { console.error('No app record for win.crumble.app.'); process.exit(1); }
-const detail = (await api('GET', `/v1/apps/${app.id}/gameCenterDetail`)).data;
-const have = new Map((await all(`/v1/gameCenterDetails/${detail.id}/gameCenterAchievements?limit=200`)).map(d => [d.attributes.vendorIdentifier, d.id]));
-for (const b of BADGES) {
-  if (!have.has(b.id)) { console.log('skip ' + b.id + ': no such achievement yet (run tools/gc-setup.mjs first)'); continue; }
-  const loc = (await all(`/v1/gameCenterAchievements/${have.get(b.id)}/localizations`)).find(l => l.attributes.locale === 'en-US');
-  if (!loc) { console.log('skip ' + b.id + ': no en-US localization yet (run tools/gc-setup.mjs first)'); continue; }
-  const old = (await api('GET', `/v1/gameCenterAchievementLocalizations/${loc.id}/gameCenterAchievementImage`).catch(() => ({ data: null }))).data;
-  if (old && !REPLACE) { console.log(b.id + ' already has an image'); continue; }
-  if (old) await api('DELETE', `/v2/gameCenterAchievementImages/${old.id}`);
-  const bytes = fs.readFileSync(b.file), fileName = path.basename(b.file);
-  const img = (await api('POST', '/v2/gameCenterAchievementImages', { type: 'gameCenterAchievementImages',
-    attributes: { fileName, fileSize: bytes.length },
-    relationships: { gameCenterAchievementLocalization: { data: { type: 'gameCenterAchievementLocalizations', id: loc.id } } } })).data;
-  for (const op of img.attributes.uploadOperations || []) {
-    const headers = Object.fromEntries((op.requestHeaders || []).map(h => [h.name, h.value]));
-    const res = await fetch(op.url, { method: op.method, headers, body: bytes.subarray(op.offset, op.offset + op.length), signal: AbortSignal.timeout(120000) });
-    if (!res.ok) throw new Error(`upload ${fileName} part at ${op.offset} -> ${res.status}`);
-  }
-  await api('PATCH', `/v2/gameCenterAchievementImages/${img.id}`, { type: 'gameCenterAchievementImages', id: img.id, attributes: { uploaded: true } });
-  let state = '';
-  for (let k = 0; k < 20 && !/COMPLETE|FAILED/.test(state); k++) {
-    await new Promise(r => setTimeout(r, 3000));
-    state = (await api('GET', `/v2/gameCenterAchievementImages/${img.id}`)).data.attributes.assetDeliveryState?.state || '';
-  }
-  console.log(b.id + ' image ' + (state || 'sent, still processing'));
-  if (state === 'FAILED') process.exit(1);
-}
-console.log('Done.');
