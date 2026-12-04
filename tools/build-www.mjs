@@ -13,7 +13,7 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT);
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 const assets = JSON.parse(sw.match(/const ASSETS=(\[.*?\]);/s)[1]).filter(a => a !== './');
-for (const a of [...assets, 'music']) {                       // the precache list + the lazily fetched music folder
+for (const a of [...assets, 'music']) {                       // the precache list (the game, its font in fonts/) + the lazily fetched music folder
   fs.cpSync(path.join(ROOT, a), path.join(OUT, a), { recursive: true });
 }
 console.log(`www/ built: ${assets.length} files + music/`);

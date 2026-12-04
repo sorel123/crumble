@@ -1,5 +1,5 @@
 // Builds the public website into site/: only the files a visitor needs (the game, its service worker, music,
-// the privacy and support pages). Tests, tools, notes and the iOS project are left out.
+// the privacy and support pages). The font in fonts/ is on the precache list, so site.css finds it too. Tests, tools, notes and the iOS project are left out.
 //   npm run build:web      (Cloudflare Pages: build command "npm run build:web", output directory "site")
 // site/ is generated and git-ignored.
 import fs from 'node:fs';
