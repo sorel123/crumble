@@ -3739,7 +3739,8 @@ test('crumb cannonball: a streak charges the crumb (Endless only, once per strea
   assert.equal(await streak(() => { combo = 4; }), true, 'combo 5 in Endless charges it');
   await mascotMood(page, /\bhot\b/);
   assert.ok(await page.evaluate(() => banners.some(b => b.txt === 'CANNONBALL READY!')), 'the banner says so');
-  await page.waitForFunction(() => !el('crumbSay').hidden && el('crumbSay').textContent === 'PULL ME BACK!' && toy.sc > 1.3);
+  // (the size is written to the page on a later step of the same frame loop, which a frame with no time step skips: wait for both)
+  await page.waitForFunction(() => !el('crumbSay').hidden && el('crumbSay').textContent === 'PULL ME BACK!' && toy.sc > 1.3 && +el('mascot').style.scale > 1.3);
   const big = await page.evaluate(() => ({ size: toySize(), max: toyPower(), drawn: +el('mascot').style.scale }));
   assert.ok(big.size >= await page.evaluate(() => CFG.CANNON_BIG) && big.drawn > 1.3, 'charged: big, and drawn big');
   await streak(() => { combo = 7; });
@@ -3776,7 +3777,7 @@ test('crumb cannonball: a streak charges the crumb (Endless only, once per strea
   await flickCrumb(page, 10, 26);
   await page.waitForFunction(() => toy.mode === 'rim', null, { timeout: 9000 });
   assert.equal(await page.evaluate(() => grid.flat().filter(Boolean).length), g0, 'cold: it passes over the gems');
-});
+}, { timing: true });   // the throws are pointer drags played through the frame loop: a loaded machine changes the flight
 
 test('crumb last chance: out of room with a charged crumb the run holds; a cannonball that makes room saves it; without the charge it ends as before', async ({ page }) => {
   await play(page);
