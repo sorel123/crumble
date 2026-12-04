@@ -5,7 +5,8 @@
 // Integrations -> App Store Connect API, role App Manager). The .p8 key stays on the Mac; never commit it.
 // Safe to run again: anything whose id already exists is left alone.
 // The ids must match GC in js/native.js. Achievement names come from GOAL_FAMILIES in js/goals.js, so the two
-// never drift. Achievement images are not uploaded here: tools/gc-badges.mjs draws them (and uploads with --upload).
+// never drift. Achievement images are not uploaded here: tools/gc-badges.mjs draws them and they are
+// uploaded by hand in App Store Connect.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -75,7 +76,7 @@ async function api(method, url, data, tries = method === 'GET' ? 4 : 1) {
   }
   if (res.status >= 500 && tries > 1) { await new Promise(r => setTimeout(r, 3000)); return api(method, url, data, tries - 1); }
   const text = await res.text(), json = text ? JSON.parse(text) : {};
-  if (!res.ok) throw new Error(`${method} ${url} -> ${res.status}: ${(json.errors || []).map(e => e.detail || e.title).join('; ') || text}`);
+  if (!res.ok) throw Object.assign(new Error(`${method} ${url} -> ${res.status}: ${(json.errors || []).map(e => e.detail || e.title).join('; ') || text}`), { status: res.status });
   return json;
 }
 async function all(url) {                                   // follows paging
@@ -89,7 +90,14 @@ const apps = (await api('GET', '/apps?filter[bundleId]=' + BUNDLE)).data;
 if (!apps.length) { console.error('No App Store Connect app with bundle id ' + BUNDLE + '. Make the app record first.'); process.exit(1); }
 const appId = apps[0].id;
 
-let detail = (await api('GET', `/apps/${appId}/gameCenterDetail`).catch(() => ({ data: null }))).data;
+// Only a clear "this app has no Game Center detail" (an empty answer or 404) leads to making one. Any other failure
+// (permission, throttling, network) stops the run here rather than trying a create on a guess.
+let detail;
+try { detail = (await api('GET', `/apps/${appId}/gameCenterDetail`)).data; }
+catch (e) {
+  if (e.status !== 404) { console.error('Could not read the Game Center detail, so nothing was changed. ' + e.message); process.exit(1); }
+  detail = null;
+}
 if (!detail) {
   detail = (await api('POST', '/gameCenterDetails', { type: 'gameCenterDetails', relationships: { app: rel('apps', appId) } })).data;
   console.log('Game Center switched on for the app');
