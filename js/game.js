@@ -507,53 +507,93 @@ function pickAt(x,y){
   }
   return best;
 }
-let pendingPress=null;                                // a press that came while the tray was dealing: {id,x,y}
+// A press that came while the tray was dealing or an Avalanche was falling waits here and becomes a drag the moment
+// play unlocks: {id,pt,downX,downY (where it landed: that decides the piece),x,y (where the finger is now),t0,why,slot,path}.
+// Only its own pointer moves or ends it. Lifted, cancelled or interrupted before the unlock, it is dropped: nothing is picked up.
+let pendingPress=null;
+const inTrayZone=(x,y)=>y>=by+B&&x>=bx-B/6&&x<=bx+B+B/6;
+function endPending(out){                             // out: up | cancel | bg | pause | lost | miss (the drag log keeps how every queued press ended)
+  const p=pendingPress; pendingPress=null;
+  if(p) dragLogQueued(p,out);
+}
 function onDown(e){
   if(drag&&e.isPrimary&&e.pointerType==='touch'&&e.pointerId!==drag.id&&state==='play'&&!paused){   // a first finger lands while a piece is still "held": that finger's lift was lost, so the piece goes home instead of hanging there
     if(tray[drag.i]) sendBack(); hapSelect('end'); drag=null; return;
+  }
+  if(pendingPress&&e.pointerId!==pendingPress.id){     // a press is already waiting: a second finger changes nothing...
+    if(e.isPrimary&&e.pointerType==='touch') endPending('lost');   // ...but a new first finger means the waiting one's lift was lost
+    return;
   }
   if(state!=='play'||paused||drag) return;   // one drag at a time (a second finger can't pick up another piece)
   if(stuck&&toyLast()) return;               // (toy) the last chance: no piece fits, the only move is the crumb
   if(labBusy()) return;                      // (Lab) a try is being judged
   if(e.target&&e.target.closest&&e.target.closest('button')) return;
-  if(dealing||avaBusy()){ pendingPress={id:e.pointerId,x:e.clientX,y:e.clientY,pt:e.pointerType}; return; }   // taken the moment the new tray appears (stepPending)
+  if(dealing||avaBusy()){                    // taken the moment the new tray appears (stepPending)
+    if(pendingPress||!inTrayZone(e.clientX,e.clientY)) return;
+    pendingPress={id:e.pointerId,pt:e.pointerType,downX:e.clientX,downY:e.clientY,x:e.clientX,y:e.clientY,
+                  t0:performance.now(),why:avaBusy()?'ava':'deal',slot:clamp(Math.floor((e.clientX-bx)/(B/3)),0,2),path:0};
+    return;
+  }
   startDrag(e.pointerId,e.clientX,e.clientY,e.pointerType);
 }
-function startDrag(id,x,y,pt){
+// q: the queued press this drag comes from (stepPending). The piece is chosen where the press landed, not where the finger is now.
+function startDrag(id,x,y,pt,q){
   ac();
-  const i=pickAt(x,y);
-  if(i<0) return;
-  const s0=tray[i].s;
+  const downX=q?q.downX:x, downY=q?q.downY:y, now=performance.now(), t0=q?q.t0:now;
+  const i=pickAt(downX,downY);
+  if(i<0) return false;
+  const s0=tray[i].s, R=slotRect(i), rel=!!CFG.DRAG_REL&&pt!=='mouse';
+  const homeX=R.x+R.w/2, homeY=by+B+CFG.HOME_Y_OFF*cell;           // (relative drag) the piece's centre at pickup: over its slot, just below the board's edge
+  let ox=0, oy=0, clx=0, cly=0;
+  if(rel){                                            // the offset from finger to piece, fixed for the whole drag; the clamps only bite on an empty-slot handoff or a press at the screen's edge
+    const rx=homeX-downX, ry=homeY-downY;
+    ox=clamp(rx,-CFG.DRAG_OX_MAX*cell,CFG.DRAG_OX_MAX*cell); oy=clamp(ry,-CFG.DRAG_OY_MAX*cell,-CFG.DRAG_OY_MIN*cell);
+    clx=ox!==rx?1:0; cly=oy!==ry?1:0;
+  }
   drag={i,id,x,y,g:(CFG.FX_PICKUP_GROW&&!reduce)?0:1,s0:trayFit(s0)/cell,
-        slot:null,snapK:0,sx:0,sy:0,lift:pt==='mouse'?CFG.MOUSE_LIFT:CFG.LIFT,tick:0};                 // snapK: 0 floating .. 1 seated; sx/sy: the seat being eased into
-  updateSlot(); hesPick(); guideTouch(); hapSelect('start');
+        slot:null,snapK:0,sx:0,sy:0,lift:pt==='mouse'?CFG.MOUSE_LIFT:CFG.LIFT,tick:0,                 // snapK: 0 floating .. 1 seated; sx/sy: the seat being eased into
+        rel,ox,oy,downX,downY,armed:!rel||!(CFG.TAP_GUARD>0)||Math.hypot(x-downX,y-downY)>=CFG.TAP_GUARD*cell,   // armed: the finger has travelled TAP_GUARD from touchdown (it stays armed)
+        // the rest is for the drag log only
+        t0,q:q?q.why:'',qMs:q?Math.max(1,Math.round(now-t0)):0,tapOx:(downX-homeX)/cell,tapOy:(downY-homeY)/cell,clx,cly,
+        path:(q?q.path:0),hist:[{t:now,x,y}],f1:-1,g1:-1,dSlot:null,dT:-1,mSlot:null,pSlot:null,slotT:now};
+  updateSlot(); drag.mSlot=drag.slot; hesPick(); guideTouch(); hapSelect('start');
   drag.tick=1;                                        // from here on, a new landing cell ticks
   Sfx.pickup(); if(tray[i]&&tray[i].s.star) Sfx.starPick();
+  return true;
 }
 function stepPending(){                               // called each frame: the deal finished and the player's finger is still down
   if(!pendingPress||dealing||avaBusy()||drag) return;
-  const p=pendingPress; pendingPress=null;
-  if(state==='play'&&!paused&&!(stuck&&toyLast())&&!labBusy()) startDrag(p.id,p.x,p.y,p.pt);
+  const p=pendingPress;
+  if(!(state==='play'&&!paused&&!(stuck&&toyLast())&&!labBusy())){ endPending('pause'); return; }
+  pendingPress=null;
+  if(!startDrag(p.id,p.x,p.y,p.pt,p)) dragLogQueued(p,'miss');     // no piece there to take
 }
 function onMove(e){
-  if(pendingPress&&e.pointerId===pendingPress.id){ pendingPress.x=e.clientX; pendingPress.y=e.clientY; }
+  if(pendingPress&&e.pointerId===pendingPress.id){ const p=pendingPress; p.path+=Math.hypot(e.clientX-p.x,e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; }
   if(!drag||paused||e.pointerId!==drag.id) return;
+  drag.path+=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
   drag.x=e.clientX; drag.y=e.clientY;
-  updateSlot();
+  if(!drag.armed&&Math.hypot(drag.x-drag.downX,drag.y-drag.downY)>=CFG.TAP_GUARD*cell) drag.armed=true;
+  drag.hist.push({t:performance.now(),x:drag.x,y:drag.y}); if(drag.hist.length>12) drag.hist.shift();
+  updateSlot(); drag.mSlot=drag.slot;
 }
+// The release rule: the slot is worked out once more where the last move left the finger (not where the lift is reported),
+// and the piece goes there, or home if there is none. A move across a cell boundary followed by a lift before the next
+// frame therefore lands in a cell whose ghost was never drawn; the drag log records that (dSlot against cSlot).
 function onUp(e){
-  if(pendingPress&&e.pointerId===pendingPress.id) pendingPress=null;
+  if(pendingPress&&e.pointerId===pendingPress.id) endPending('up');
   if(!drag||paused||e.pointerId!==drag.id) return;
   const t=tray[drag.i];
   if(t){
-    updateSlot();                                     // the same answer the last frame drew (the finger hasn't moved since)
+    updateSlot();
+    dragLogDrop(e,t.s);                               // before place(): it reads the board as the player saw it
     if(drag.slot) place(drag.i,drag.slot.r,drag.slot.c);
     else sendBack();
   }
   hapSelect('end'); drag=null;
 }
 function onCancel(e){
-  if(pendingPress&&e.pointerId===pendingPress.id) pendingPress=null;                                 // iOS took the touch away (a system gesture): the piece goes home
+  if(pendingPress&&e.pointerId===pendingPress.id) endPending('cancel');                              // iOS took the touch away (a system gesture): the piece goes home
   if(!drag||e.pointerId!==drag.id) return;
   if(tray[drag.i]) sendBack();
   hapSelect('end'); drag=null;
@@ -567,30 +607,42 @@ function sendBack(){
 // Where the floating piece's centre is: exactly at the finger sideways, and LIFT cells between the finger
 // and the piece's bottom edge, so every piece sits the same height above the thumb. The lift eases in
 // with the pickup grow (drag.g) — that is the only motion between the finger and the floating piece.
-function floatPos(){
-  const s=tray[drag.i].s;
-  return {x:drag.x, y:drag.y-cell*drag.lift*easeOutCubic(drag.g)-s.rows*cell/2};
+// A relative drag (CFG.DRAG_REL, touch and pen) instead keeps the offset fixed at pickup (startDrag):
+// the piece starts at its home above the slot and then moves exactly as far as the finger moves.
+function floatPosAt(x,y,s){
+  if(drag.rel) return {x:x+drag.ox, y:y+drag.oy};
+  return {x, y:y-cell*drag.lift*easeOutCubic(drag.g)-s.rows*cell/2};
 }
+function floatPos(){ return floatPosAt(drag.x,drag.y,tray[drag.i].s); }
 // Where the piece is drawn: the float, or the seat, blended by snapK (the seat/unseat ease).
 function drawnPos(){
   const f=floatPos(), k=drag.snapK;
   return k<=0?f:{x:f.x+(drag.sx-f.x)*k, y:f.y+(drag.sy-f.y)*k};
 }
-function updateSlot(){
-  const t=tray[drag.i]; if(!t){ drag.slot=null; return; }
-  const s=t.s, f=floatPos();
+// The landing slot for the piece floating with the finger at (x,y): the nearest legal cell (straight-line distance)
+// among those within `reach` cells per axis; `cur`, the slot it is in, holds by MAGNET_HOLD. Changes nothing.
+function slotAt(x,y,s,cur,reach=CFG.MAGNET_REACH){
+  const f=floatPosAt(x,y,s);
   const fc=(f.x-s.cols*cell/2-bx)/cell, fr=(f.y-s.rows*cell/2-by)/cell;   // the piece's top-left, in fractional cells
-  const reach=CFG.MAGNET_REACH, cheb=(r,c)=>Math.max(Math.abs(r-fr),Math.abs(c-fc)), eu=(r,c)=>Math.hypot(r-fr,c-fc);
+  const cheb=(r,c)=>Math.max(Math.abs(r-fr),Math.abs(c-fc)), eu=(r,c)=>Math.hypot(r-fr,c-fc);
   let best=null, bd=Infinity;
   for(let r=Math.ceil(fr-reach);r<=Math.floor(fr+reach);r++)
     for(let c=Math.ceil(fc-reach);c<=Math.floor(fc+reach);c++){
       const d=eu(r,c);
       if(d<bd && canPlace(s,r,c,grid)){ bd=d; best={r,c}; }
     }
-  const cur=drag.slot;                                 // hysteresis: the slot it's in holds until it is clearly out of reach or clearly not the nearest
-  if(cur && canPlace(s,cur.r,cur.c,grid) && cheb(cur.r,cur.c)<=reach+CFG.MAGNET_HOLD && (!best || eu(cur.r,cur.c)<=bd+CFG.MAGNET_HOLD)) return;
-  const moved=best&&(!cur||cur.r!==best.r||cur.c!==best.c);
-  drag.slot=best;
+  // hysteresis: the slot it's in holds until it is clearly out of reach or clearly not the nearest
+  if(cur && canPlace(s,cur.r,cur.c,grid) && cheb(cur.r,cur.c)<=reach+CFG.MAGNET_HOLD && (!best || eu(cur.r,cur.c)<=bd+CFG.MAGNET_HOLD)) return cur;
+  return best;
+}
+function updateSlot(){
+  const t=tray[drag.i]; if(!t){ drag.slot=null; return; }
+  if(!drag.armed){ drag.slot=null; return; }          // (tap guard) a tap or a twitch on the tray has no landing slot
+  const cur=drag.slot, next=slotAt(drag.x,drag.y,t.s,cur);
+  if(next===cur) return;
+  const moved=next&&(!cur||cur.r!==next.r||cur.c!==next.c);
+  drag.pSlot=cur; drag.slotT=performance.now();
+  drag.slot=next;
   if(moved&&drag.tick) hapSelect('tick');             // a different legal cell under the piece: one light tick (never on pickup, never when it becomes none)
 }
 addEventListener('pointerdown',onDown,{passive:true});
@@ -598,5 +650,74 @@ addEventListener('pointermove',onMove,{passive:true});
 addEventListener('pointerup',onUp,{passive:true,capture:true});          // capture: no element's own handler (the crumb toy stops its events) can keep a lift from ending the drag
 addEventListener('pointercancel',onCancel,{passive:true,capture:true});
 document.addEventListener('visibilitychange',()=>{      // backgrounded mid-drag: iOS may never send the cancel
-  if(document.visibilityState==='hidden'&&drag){ if(tray[drag.i]) sendBack(); hapSelect('end'); drag=null; }
+  if(document.visibilityState!=='hidden') return;
+  endPending('bg');                                     // a queued press does not survive the background either
+  if(drag){ if(tray[drag.i]) sendBack(); hapSelect('end'); drag=null; }
+  dragLogSave();
 });
+
+/* ═══════ feel build 1: the two drags and the local drag log (all of it is off when CFG.FEEL_LAB is false) ═══════ */
+function setFeel(p){ if(!FEEL[p]) return; CFG.FEEL_PRESET=p; Object.assign(CFG,FEEL[p]); }
+// The drag log: the last DLOG_MAX drags and abandoned queued presses, kept on this phone only. Entries are added in memory;
+// localStorage is written when the app goes to the background, when the hidden panel opens and on export, never while
+// a piece is held or a frame is drawn. Field names are short because the whole log is copied out by hand.
+const DLOG_KEY='crumble.draglog', DLOG_MAX=500;
+const dlog={ses:Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),buf:[]};
+const r2=v=>Math.round(v*100)/100, rc2=o=>o?[o.r,o.c]:null;
+function dragLogPush(e){ dlog.buf.push(e); if(dlog.buf.length>DLOG_MAX) dlog.buf.shift(); }
+function dragLogSave(){ if(!CFG.FEEL_LAB) return; try{ localStorage.setItem(DLOG_KEY,JSON.stringify(dlog.buf)); }catch(e){} }
+function dragLogLoad(){ try{ const a=JSON.parse(localStorage.getItem(DLOG_KEY)||'[]'); if(Array.isArray(a)) dlog.buf=a.slice(-DLOG_MAX); }catch(e){} }
+function dragLogClear(){ dlog.buf=[]; dragLogSave(); }
+function dragLogQueued(p,out){                        // a queued press that did not become a drag
+  if(!CFG.FEEL_LAB) return;
+  const R=slotRect(p.slot);
+  dragLogPush({type:'q',t:Date.now(),ses:dlog.ses,p:CFG.FEEL_PRESET,m:mode,why:p.why,qMs:Math.max(1,Math.round(performance.now()-p.t0)),out,
+    tapOx:r2((p.downX-(R.x+R.w/2))/cell),tapOy:r2((p.downY-(by+B+CFG.HOME_Y_OFF*cell))/cell)});
+}
+function dragSpeed(now){                              // the finger's speed in cells/s over its last 35-80 ms of moves; 0 if it had stopped
+  const h=drag.hist, end=h[h.length-1];
+  if(h.length<2||now-end.t>80) return 0;
+  let a=null;
+  for(let k=h.length-2;k>=0;k--){ if(end.t-h[k].t>80) break; a=h[k]; if(end.t-a.t>=35) break; }
+  if(!a) return 0;
+  return Math.hypot(end.x-a.x,end.y-a.y)/cell/(Math.max(8,end.t-a.t)/1000);
+}
+const linesIf=(s,r,c)=>{ if(s.star) return 1; const g=grid.map(row=>row.slice()); for(const [dr,dc] of s.cells) g[r+dr][c+dc]=1; const L=linesFor(g); return L.rows.length+L.cols.length; };
+// One entry per released drag, written in onUp() after the slot is decided and before the piece is placed.
+// The four slot answers are kept apart: dSlot (the ghost of the last frame drawn), mSlot (after the last move),
+// uSlot (what the lift's own coordinates would give) and cSlot (where it went).
+function dragLogDrop(e,s){
+  if(!CFG.FEEL_LAB) return;
+  const now=performance.now(), d=drag, c=d.slot, guard=CFG.TAP_GUARD>0&&d.rel?CFG.TAP_GUARD:0;
+  const upOk=Number.isFinite(e.clientX)&&Number.isFinite(e.clientY);
+  const upArm=upOk&&Math.hypot(e.clientX-d.downX,e.clientY-d.downY)/cell>=guard;
+  const f=floatPos(), fc=(f.x-s.cols*cell/2-bx)/cell, fr=(f.y-s.rows*cell/2-by)/cell;
+  const kind=c?'commit':!d.armed?'tap':f.y>by+B?'cancel':'return';   // cancel: let go with the piece's centre below the board (pulled back to the tray); return: let go over the board with no slot
+  let altClr=null;
+  if(c&&!linesIf(s,c.r,c.c)){                         // a clue only: a legal cell within one cell that would have cleared a line when the committed one cleared none
+    const dC=Math.hypot(c.r-fr,c.c-fc); let bd=Infinity;
+    for(let r=Math.ceil(fr-1);r<=Math.floor(fr+1);r++) for(let q=Math.ceil(fc-1);q<=Math.floor(fc+1);q++){
+      const dd=Math.hypot(r-fr,q-fc);
+      if(dd<bd&&(r!==c.r||q!==c.c)&&canPlace(s,r,q,grid)&&linesIf(s,r,q)){ bd=dd; altClr=[r,q,r2(dd-dC)]; }
+    }
+  }
+  dragLogPush({type:'d',t:Date.now(),ses:dlog.ses,p:CFG.FEEL_PRESET,gs:CFG.GHOST_STYLE,m:mode,sh:SHAPES.indexOf(s),
+    q:d.q,qMs:d.qMs,ms:Math.round(now-d.t0),f1Ms:d.f1<0?-1:Math.round(d.f1-d.t0),g1Ms:d.g1<0?-1:Math.round(d.g1-d.t0),
+    tapOx:r2(d.tapOx),tapOy:r2(d.tapOy),clx:d.clx,cly:d.cly,
+    path:r2(d.path/cell),dist:r2(Math.hypot(d.x-d.downX,d.y-d.downY)/cell),spd:r2(dragSpeed(now)),
+    upOk:upOk?1:0,upDx:upOk?r2((e.clientX-d.x)/cell):null,upDy:upOk?r2((e.clientY-d.y)/cell):null,armed:d.armed?1:0,upArm:upArm?1:0,
+    dSlot:rc2(d.dSlot),dAt:d.dT<0?-1:Math.round(now-d.dT),mSlot:rc2(d.mSlot),
+    uSlot:upOk&&(d.armed||upArm)?rc2(slotAt(e.clientX,e.clientY,s,c)):null,cSlot:rc2(c),pSlot:rc2(d.pSlot),age:Math.round(now-d.slotT),
+    kind,dr:c?r2(fr-c.r):null,dc:c?r2(fc-c.c):null,rfr:c?null:r2(fr),rfc:c?null:r2(fc),
+    nearRet:kind==='return'?(slotAt(d.x,d.y,s,null,1.2)?1:0):0,altClr});
+}
+function dragLogExport(){                             // the text "Copy drag log" hands over: this session's header, then every entry
+  dragLogSave();
+  return JSON.stringify({ver:1,sha:CFG.BUILD_SHA,ua:navigator.userAgent,dpr:window.devicePixelRatio||1,W:innerWidth,H:innerHeight,cell:r2(cell),
+    reduce:reduce?1:0,ses:dlog.ses,presetMap:{1:'A',2:'B'},gs:CFG.GHOST_STYLE,hap:CFG.HAPTICS&&Native.on()?1:0,ava:CFG.AVALANCHE?1:0,
+    perf:dragPerf(),entries:dlog.buf});
+}
+if(CFG.FEEL_LAB){                                     // the switch positions and the log outlast a restart, so two evenings make one log
+  dragLogLoad();
+  try{ if(localStorage.getItem('crumble.feel')==='B') setFeel('B'); if(localStorage.getItem('crumble.ghost')==='matte') CFG.GHOST_STYLE='matte'; }catch(e){}
+}
