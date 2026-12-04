@@ -480,8 +480,9 @@
   #goalsCard .goals{flex:1 1 auto;min-height:0;overflow-y:auto;touch-action:pan-y;padding:2px 2px 8px}
   /* (closet) Crumb's closet: js/closet.js. A big crumb in the player's outfit, then the items by slot */
   .goalsBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-  #goalsCloset,button.tile{position:relative}
-  :is(#goalsCloset,button.tile).dot::after{content:'';position:absolute;top:6px;right:6px;width:11px;height:11px;border-radius:50%;background:#FFD45C;box-shadow:0 0 0 2px rgba(20,10,40,.8),0 0 8px rgba(255,212,92,.8)}
+  #goalsCloset,button.tile,button.homeSet{position:relative}
+  :is(#goalsCloset,button.tile,#startCloset,#menuCloset).dot::after{content:'';position:absolute;top:6px;right:6px;width:11px;height:11px;border-radius:50%;background:#FFD45C;box-shadow:0 0 0 2px rgba(20,10,40,.8),0 0 8px rgba(255,212,92,.8)}
+  :is(#startCloset,#menuCloset).dot::after{top:-3px;right:-2px}   /* on the pill's corner, clear of the cookie count */
   #closetCard{z-index:4;justify-content:flex-start;gap:6px;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))}
   .closetTop{position:relative;width:100%;height:clamp(92px,15vh,124px);display:flex;justify-content:center;align-items:flex-end;flex:none}
   #closetCrumb{height:78%;aspect-ratio:1;transform-origin:50% 92%;cursor:pointer;touch-action:manipulation}
@@ -529,7 +530,8 @@
   .calgrid .day.today{box-shadow:0 0 0 2px var(--fg)}
   .calgrid .day.future{opacity:.3}
   /* (Lab) the Lab card, Clear it in three's card and HUD: js/lab.js */
-  .homeRow{display:flex;gap:10px;justify-content:center}
+  .homeRow{display:flex;gap:8px;justify-content:center}
+  .homeRow .homeSet{white-space:nowrap;padding-left:12px;padding-right:12px}   /* three buttons on one line at 375 wide */
   #labHud{display:none}
   #stage.lab #scoreBox>:not(#labHud),#stage.lab #bestBox{display:none}
   #stage.lab #labHud{display:block}
@@ -699,7 +701,7 @@
       <button class="tile" id="startChal" type="button"><i>🏅</i><b>Challenge</b><span id="startChalSub"></span></button>
       <button class="tile" id="startGoals" type="button"><i>🏆</i><b>Goals</b><span id="startGoalsSub"></span></button>
     </div>
-    <div class="homeRow"><button class="homeSet" id="startSettings" type="button">🎨 Settings</button><button class="homeSet" id="startLab" type="button">🧪 Lab</button></div>
+    <div class="homeRow"><button class="homeSet" id="startSettings" type="button">🎨 Settings</button><button class="homeSet" id="startLab" type="button">🧪 Lab</button><button class="homeSet" id="startCloset" type="button">🎩 Closet</button></div>
     <a class="storeLink" id="storeLink" target="_blank" rel="noopener" hidden>📱 Get Crumble for iPhone</a>
   </div>
 
@@ -770,7 +772,7 @@
       <button class="tile" id="menuChal" type="button"><i>🏅</i><b>Challenge</b><span id="menuChalSub"></span></button>
       <button class="tile" id="menuGoals" type="button"><i>🏆</i><b>Goals</b><span id="menuGoalsSub"></span></button>
     </div>
-    <div class="homeRow"><button class="homeSet" id="menuSettings" type="button">🎨 Settings</button><button class="homeSet" id="menuLab" type="button">🧪 Lab</button></div>
+    <div class="homeRow"><button class="homeSet" id="menuSettings" type="button">🎨 Settings</button><button class="homeSet" id="menuLab" type="button">🧪 Lab</button><button class="homeSet" id="menuCloset" type="button">🎩 Closet</button></div>
     <button class="ghost" id="menuClose" type="button">Back to the game</button>
   </div>
 
