@@ -62,13 +62,13 @@ function hapSelect(k){
 }
 
 /* ═══════ Game Center (plan 5.3): leaderboards and achievements, iPhone app only ═══════
-   Quiet: no sign-in sheet. The only buttons are "🏆 Leaderboards" (1.1 F) on the game-over card (Endless and Daily)
-   and in Settings' footer, and they show only in the app while signed in (gcButtons). If the phone is signed in to Game Center, scores and reached goals
+   Quiet: no sign-in sheet. The only buttons are "🏆 Leaderboards" (1.1 F) on the game-over card (Endless, and Daily
+   while CFG.GC_DAILY_BOARD is on) and in Settings' footer, and they show only in the app while signed in (gcButtons). If the phone is signed in to Game Center, scores and reached goals
    go up in the background and show in Apple's Games app; otherwise nothing happens. The ids below must match
    the ones made in App Store Connect (tools/gc-setup.mjs). */
 const GC={
   BEST:'crumble.endless.best',            // classic leaderboard, all-time: the Endless best
-  DAILY:'crumble.daily',                  // recurring leaderboard, resets daily: today's Daily score
+  DAILY:'crumble.daily',                  // recurring leaderboard, resets daily: today's Daily score (only with CFG.GC_DAILY_BOARD)
   ach:id=>'crumble.goal.'+id.replace(':','.'),   // a goal rung "lines:25" -> achievement "crumble.goal.lines.25"
   on:false, sent:new Set()
 };
@@ -94,7 +94,7 @@ function gcSet(r){
 // "🏆 Leaderboards" (1.1 F): opens Game Center's own dashboard over the game. Only while signed in, in the app.
 function gcButtons(){
   const on=GC.on&&Native.on(), b=document.getElementById('gcOverBtn'), s=document.getElementById('gcSetBtn');
-  if(b) b.hidden=!(on&&(mode==='endless'||mode==='daily'));
+  if(b) b.hidden=!(on&&(mode==='endless'||(mode==='daily'&&CFG.GC_DAILY_BOARD)));
   if(s) s.hidden=!on;
 }
 function gcShow(){ if(GC.on) gcCall('show'); }
@@ -104,4 +104,7 @@ function gcSync(){                                   // the Endless best and eve
   const ids=[...goals.done].filter(id=>!GC.sent.has(id));
   if(ids.length) gcCall('unlock',{ids:ids.map(GC.ach)}).then(r=>{ if(r&&r.sent) ids.forEach(id=>GC.sent.add(id)); });
 }
-function gcDaily(sc){ if(GC.on && sc>0) gcCall('submitScore',{id:GC.DAILY,score:sc}); }
+function gcDaily(sc){
+  if(!CFG.GC_DAILY_BOARD) return;                    // held back for 1.0 (see CFG): the Daily score stays on the phone
+  if(GC.on && sc>0) gcCall('submitScore',{id:GC.DAILY,score:sc});
+}

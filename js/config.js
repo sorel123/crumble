@@ -386,6 +386,9 @@ const CFG = {
   JOURNEY_SKY:    true,       // (7.5b) Endless/Daily: the sky travels dawn -> day -> golden hour -> night -> aurora -> space (Settings -> Look, Advanced)
   JOURNEY_AT:     [0,2000,6000,12000,20000,30000].map(n=>n*SCORE_SCALE),   // score where each journey stage starts; every clean sweep also jumps one stage. (sky bite) Was 500..10000 when a game scored ~3500; with the carrying combo and the avalanche a person-like player makes ~3000 points a tray, so the old stops all passed by tray ~35. Now Space is ~tray 70-100 of a good game (sooner with sweeps)
   JOURNEY_WAIT:   30,         // frames after a deal (or a sweep's confetti) before a stage change starts, so it never lands on a clear
+  GC_DAILY_BOARD: false,      // Game Center: send the Daily score to the recurring 'crumble.daily' leaderboard. Off for 1.0: Apple's age rating
+                              // counts a ranked event that recurs every 24 hours as a frequent contest (13+). Held back to 1.1; the Daily mode
+                              // itself is unchanged. tools/gc-setup.mjs reads this too and skips the Daily board while it is false
   HAPTICS:        true,       // (5.1) the iPhone app buzzes on pickup, place, clears, combos (js/native.js); the web build has nothing to buzz
   MUSIC:          true,       // (6.8) calm background music (Settings -> Sound); its own switch, independent of Sound effects
   MUSIC_PICK:     'shuffle', // (7.4) 'shuffle' or a MUSIC_TRACKS id (js/music.js); Off is the switch above

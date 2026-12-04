@@ -4972,6 +4972,38 @@ test('1.1 F Leaderboards: hidden on the web, shown in the app only while signed 
   assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
 });
 
+test('Game Center 1.0: with GC_DAILY_BOARD off a Daily sends no score and shows no Leaderboards button; Endless still sends its best', async ({ page, errors }) => {
+  await play(page); await dealt(page);
+  assert.equal(await page.evaluate(() => CFG.GC_DAILY_BOARD), false, 'held back for 1.0');
+  await page.evaluate(() => {                                       // the app, signed in
+    window.__gc = [];
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { GameCenter: {
+      signIn: () => Promise.resolve({ signedIn: true }), status: () => Promise.resolve({ signedIn: true }),
+      submitScore: a => { __gc.push(a.id + '=' + a.score); return Promise.resolve({ sent: true }); },
+      unlock: () => Promise.resolve({ sent: true }), show: () => Promise.resolve({ shown: true }),
+      addListener: () => {} } } };
+    best = 0; gcStart();
+  });
+  await page.waitForFunction(() => GC.on);
+  await openSet(page);
+  assert.equal(await page.isVisible('#gcSetBtn'), true, 'the Settings button stays');
+  await closeSet(page);
+  await page.evaluate(() => { __gc.length = 0; state = 'play'; mode = 'daily'; dk = dailyKey(); lv = { lines: 3, pieces: 9, combo: 0, swept: false }; score = 640; gameOver(); });
+  await page.waitForSelector('#overCard:not([hidden])');
+  await page.waitForTimeout(50);
+  assert.equal(await page.evaluate(() => daily.d[dk].s), 640, 'the Daily itself still records the score on the phone');
+  assert.deepEqual(await page.evaluate(() => __gc.filter(x => x.startsWith('crumble.daily'))), [], 'no Daily score to Game Center');
+  assert.equal(await page.isHidden('#gcOverBtn'), true, 'Daily game over: no Leaderboards button');
+  await page.evaluate(() => { __gc.length = 0; state = 'play'; mode = 'endless'; best = 0; score = 900; gameOver(); });
+  await page.waitForSelector('#overCard:not([hidden])');
+  await page.waitForTimeout(50);
+  assert.deepEqual(await page.evaluate(() => __gc), ['crumble.endless.best=900'], 'Endless still sends its best');
+  assert.equal(await page.isVisible('#gcOverBtn'), true, 'Endless game over: shown');
+  await page.evaluate(() => { CFG.GC_DAILY_BOARD = true; __gc.length = 0; gcDaily(700); });   // 1.1: one switch brings it back
+  assert.deepEqual(await page.evaluate(() => __gc), ['crumble.daily=700'], 'flag on: the Daily score goes up again');
+  assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
+});
+
 test('1.1 F iCloud backup: nothing on the web; in the app the cloud copy merges in (max, union, best), writes are throttled, a failed read writes nothing', async ({ page, errors }) => {
   await play(page); await dealt(page);
   assert.equal(await page.evaluate(() => { cloudStart(); cloudDirty(); return CLOUD.ready || !!CLOUD.timer; }), false, 'web: no store, nothing scheduled');
