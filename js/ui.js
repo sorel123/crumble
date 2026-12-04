@@ -238,6 +238,9 @@ function openSettings(){
 el('setBtn').onclick=e=>{ e.stopPropagation(); openSettings(); };
 el('startSettings').onclick=e=>{ e.stopPropagation(); openSettings(); };
 el('setDone').onclick=e=>{ e.stopPropagation(); el('setPanel').hidden=true; if(!overlayOpen()) paused=false; };   // opened over the mode menu, the game still waits
+// Settings > Privacy Policy: a card over Settings with the policy's own text (works offline; the game stays paused behind Settings)
+el('privBtn').onclick=e=>{ e.stopPropagation(); el('privText').scrollTop=0; el('privCard').hidden=false; };
+el('privBack').onclick=e=>{ e.stopPropagation(); el('privCard').hidden=true; };
 // The hesitation log (plan 3.4) for the developer on the player's phone, where the home-screen app has no URL bar for ?dev: five quick
 // taps on the note at the bottom of Settings turn it into the log's medians. Nothing changes for the player's otherwise.
 let hesTaps=[];
