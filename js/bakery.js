@@ -826,7 +826,7 @@ bkCv.addEventListener('pointerdown',e=>{
   if(!lab.bakery.hi){ lab.bakery.hi=1; saveLab(); bkDom.key=''; }   // the first-play hint goes for good
   try{ bkCv.setPointerCapture(e.pointerId); }catch(_){}
   bkAimAt(e.clientX); ac();
-  if(CFG.BK_TILT) toyAskTilt();
+  if(CFG.BK_TILT&&CFG.TILT) toyAskTilt();                     // only once the player has switched Tilt on
   bkKick();
 });
 bkCv.addEventListener('pointermove',e=>{ if(e.pointerId!==bk.touch) return; bkAimAt(e.clientX); bkKick(); });
