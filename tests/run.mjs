@@ -1784,7 +1784,46 @@ const setDay = async (page, iso) => {
 };
 const dailyOn = (page, iso = '2026-11-09') => setDay(page, iso);
 
-test('Daily: two phones on the same day get the same board and trays, whatever their dice; another day differs', async ({ page }) => {
+// (Daily) a second phone: its own dice (seed), optionally Reduce Motion, on a fake day (dailyOn's by default)
+const dailyPhone = async (server, { seed, reduce = false, day }) => {
+  const o = await openGame(server.url, { seed });
+  if (reduce) await o.page.emulateMedia({ reducedMotion: 'reduce' });
+  await dailyOn(o.page, day);
+  await o.page.reload(); await o.page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  return o;
+};
+// (Daily) plays today's Daily one piece per call (frames run between calls, as on a phone): the piece and spot that clear the
+// most lines, the first such. Per finished tray: its number, whether a golden hand is queued after it, and the next tray as
+// dealt (shapes and gems, golden or not). Stops after `trays` trays, at a game over, or (stop) after that many pieces.
+// fresh: false carries on with the run already open, 'menu' starts it from the Daily card. Golden hands are made likely (GOLDEN_CHANCE 0.5) so the roll shows.
+const dailyRun = async (page, trays, { fresh = true, stop = Infinity, fx } = {}) => {
+  if (fresh === 'menu') {                                                  // as the player starts it, so a reopen resumes it
+    await page.evaluate(() => { if (!el('menuCard').hidden) closeMenu(); });
+    await page.click('#startDaily'); await page.waitForSelector('#dailyCard:not([hidden])'); await page.click('#dailyPlay');
+    await page.waitForFunction(() => state === 'play' && mode === 'daily');
+  }
+  await page.evaluate(({ fresh, fx }) => { CFG.GOLDEN_CHANCE = 0.5; if (fresh === true) { mode = 'daily'; start(); } if (fx) perf.fx = fx; }, { fresh, fx });
+  const out = [];
+  for (let k = 0; k < stop && out.length < trays; k++) {
+    const r = await page.evaluate(() => {
+      const fin = () => { if (dealing) { runSteps(dealing.it); dealing = null; } };
+      fin(); if (state !== 'play') return { over: true };
+      let m = null, bl = -1;
+      for (let i = 0; i < 3; i++) if (tray[i]) for (let r = 0; r <= N - tray[i].s.rows; r++) for (let c = 0; c <= N - tray[i].s.cols; c++) if (canPlace(tray[i].s, r, c, grid)) {
+        const g = grid.map(x => x.slice()); for (const [dr, dc] of tray[i].s.cells) g[r + dr][c + dc] = 1; const l = linesFor(g), n = l.rows.length + l.cols.length;
+        if (n > bl) { bl = n; m = [i, r, c]; } }
+      if (!m) return { over: true };
+      const n0 = trayNo; place(...m);
+      if (!dealing) return null;
+      const gold = goldenNext; fin();
+      return { tray: n0, gold, next: tray.map(t => t && [t.s.star ? -1 : SHAPES.indexOf(t.s), t.gi]), golden: !!golden };
+    });
+    if (r && r.over) break;
+    if (r) out.push(r);
+  }
+  return out;
+};
+test('Daily: two phones on the same day get the same board and trays, whatever their dice; another day differs', async ({ page, server }) => {
   await dailyOn(page);
   const deal = (seed, key) => page.evaluate(({ seed, key }) => {
     dailyKey = () => key; let a = seed >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -1801,6 +1840,35 @@ test('Daily: two phones on the same day get the same board and trays, whatever t
   assert.equal(a[0], b[0], 'the opening board and first tray are identical');
   assert.notEqual(a[0], c[0], 'a different day is a different board');
   assert.equal(await page.evaluate(() => mode), 'daily');
+  // two phones, same moves, through tray 7: the other one has other dice, Reduce Motion on and a low particle budget (a praise
+  // burst takes fewer rolls), and golden hands are made likely so that the roll after each tray matters
+  const other = await dailyPhone(server, { seed: 99, reduce: true });
+  try {
+    await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+    const one = await dailyRun(page, 7), two = await dailyRun(other.page, 7, { fx: 0.3 });
+    assert.equal(one.length, 7, 'the run reaches tray 7: ' + JSON.stringify(one.at(-1)));
+    assert.ok(one.some(t => t.gold) && one.some(t => !t.gold), 'the golden roll went both ways: ' + one.map(t => t.gold));
+    assert.deepEqual(two, one, 'the same golden rolls and the same trays on both phones');
+  } finally { await other.browser.close(); }
+});
+
+test('Daily: closed and reopened before the last piece of tray 1, the golden roll and the trays after it are the same as without the break', async ({ page, server }) => {
+  const day = '2026-11-12';                                                // a day whose roll after tray 1 came out differently across the break before the fix
+  await dailyOn(page, day);
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  const straight = await dailyRun(page, 5, { fresh: 'menu' });
+  const other = await dailyPhone(server, { seed: 7, day });
+  try {
+    const p = other.page;
+    const before = await dailyRun(p, 1, { fresh: 'menu', stop: 2 });                       // two pieces of tray 1, then the phone saves and closes
+    assert.deepEqual(before, [], 'tray 1 is not finished yet');
+    await p.evaluate(() => saveRun());
+    await reloadGame(p);
+    assert.deepEqual(await p.evaluate(() => [state, mode, trayNo, tray.filter(Boolean).length]), ['play', 'daily', 1, 1], 'reopened with one piece left in tray 1');
+    const after = await dailyRun(p, 5, { fresh: false });
+    assert.equal(straight.length, 5, 'the run reaches tray 5');
+    assert.deepEqual(after, straight, 'the same golden roll after tray 1 and the same trays after it');
+  } finally { await other.browser.close(); }
 });
 
 test('Daily: from the menu; the run is its own, resumes, and a new day drops yesterday\'s run but keeps its score', async ({ page }) => {
