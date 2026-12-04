@@ -5,7 +5,7 @@
 // Integrations -> App Store Connect API, role App Manager). The .p8 key stays on the Mac; never commit it.
 // Safe to run again: anything whose id already exists is left alone.
 // The ids must match GC in js/native.js. Achievement names come from GOAL_FAMILIES in js/goals.js, so the two
-// never drift. Achievement images are not uploaded here; Apple only needs them for App Store review.
+// never drift. Achievement images are not uploaded here: tools/gc-badges.mjs draws them (and uploads with --upload).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -23,10 +23,13 @@ const FAMILIES = new Function('return ' + famSrc)();          // val() closures 
 const native = fs.readFileSync(path.join(ROOT, 'js/native.js'), 'utf8');
 const BEST = native.match(/BEST:'([^']+)'/)[1], DAILY = native.match(/DAILY:'([^']+)'/)[1];
 const ACH_PREFIX = native.match(/ach:id=>'([^']+)'/)[1];
+// The Daily board is held back while CFG.GC_DAILY_BOARD is false (js/config.js says why). If it already exists in
+// App Store Connect it is left as it is; it is just not made or filled in here.
+const DAILY_ON = /^\s*GC_DAILY_BOARD:\s*true\b/m.test(fs.readFileSync(path.join(ROOT, 'js/config.js'), 'utf8'));
 
 const LEADERBOARDS = [
   { id: BEST, name: 'Best score', recurring: false },
-  { id: DAILY, name: 'Daily', recurring: true }
+  ...(DAILY_ON ? [{ id: DAILY, name: 'Daily', recurring: true }] : [])
 ];
 const ACHIEVEMENTS = [];
 for (const f of FAMILIES) f.rungs.forEach((n, i) => {
@@ -38,6 +41,7 @@ if (total > 1000) throw new Error('Game Center allows 1000 achievement points in
 
 if (DRY) {
   console.log('Leaderboards:'); LEADERBOARDS.forEach(l => console.log('  ' + l.id + '  "' + l.name + '"' + (l.recurring ? '  (resets daily)' : '')));
+  if (!DAILY_ON) console.log('  (' + DAILY + ' skipped: CFG.GC_DAILY_BOARD is false)');
   console.log(`Achievements (${ACHIEVEMENTS.length}, ${total} points):`);
   ACHIEVEMENTS.forEach(a => console.log(`  ${a.id.padEnd(30)} ${String(a.points).padStart(3)}  "${a.name}"`));
   process.exit(0);
