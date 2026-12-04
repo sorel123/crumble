@@ -514,7 +514,7 @@ let pendingPress=null;
 const inTrayZone=(x,y)=>y>=by+B&&x>=bx-B/6&&x<=bx+B+B/6;
 function endPending(out){                             // out: up | cancel | bg | pause | lost | miss (the drag log keeps how every queued press ended)
   const p=pendingPress; pendingPress=null;
-  if(p) dragLogQueued(p,out);
+  if(p) try{ dragLogQueued(p,out); }catch(_){}          // the log is best-effort: it can never keep a press alive
 }
 function onDown(e){
   if(drag&&e.isPrimary&&e.pointerType==='touch'&&e.pointerId!==drag.id&&state==='play'&&!paused){   // a first finger lands while a piece is still "held": that finger's lift was lost, so the piece goes home instead of hanging there
@@ -566,7 +566,7 @@ function stepPending(){                               // called each frame: the 
   const p=pendingPress;
   if(!(state==='play'&&!paused&&!(stuck&&toyLast())&&!labBusy())){ endPending('pause'); return; }
   pendingPress=null;
-  if(!startDrag(p.id,p.x,p.y,p.pt,p)) dragLogQueued(p,'miss');     // no piece there to take
+  if(!startDrag(p.id,p.x,p.y,p.pt,p)) try{ dragLogQueued(p,'miss'); }catch(_){}     // no piece there to take
 }
 function onMove(e){
   if(pendingPress&&e.pointerId===pendingPress.id){ const p=pendingPress; p.path+=Math.hypot(e.clientX-p.x,e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; }
@@ -586,7 +586,7 @@ function onUp(e){
   const t=tray[drag.i];
   if(t){
     updateSlot();
-    dragLogDrop(e,t.s);                               // before place(): it reads the board as the player saw it
+    try{ dragLogDrop(e,t.s); }catch(_){}               // before place(): it reads the board as the player saw it (best-effort: a log error never blocks the move)
     if(drag.slot) place(drag.i,drag.slot.r,drag.slot.c);
     else sendBack();
   }

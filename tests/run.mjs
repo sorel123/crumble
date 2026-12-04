@@ -513,6 +513,36 @@ test('feel: a queued press that is lifted, cancelled, backgrounded or paused bef
   assert.equal(await page.evaluate(() => drag), null);
 });
 
+test('feel: a drag log that throws never blocks a move: the piece is placed once and the next one can be picked up', async ({ page }) => {
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
+  const g = await geometry(page), f = await fingers(page);
+  await page.evaluate(() => { dragLogDrop = dragLogQueued = () => { throw new Error('log broke'); }; });
+  const from = g.trayCenters[0], to = touchFor(g, { rows: 2, cols: 2 }, 3, 3, from, 0);
+  await f.down(1, from.x, from.y);
+  await f.move(1, to.x, to.y, 4);
+  await frames(page, 6);
+  await f.up(1);
+  await frames(page, 2);
+  assert.deepEqual(await placed(page), [[0, 3, 3]], 'exactly one placement');
+  assert.equal(await page.evaluate(() => drag), null, 'the drag is cleaned up');
+  // a queued press lifted before play unlocks is dropped too, with the log still broken
+  await lockPlay(page, 'deal');
+  await f.down(1, g.trayCenters[1].x, g.trayCenters[1].y);
+  assert.ok(await page.evaluate(() => !!pendingPress));
+  await f.up(1);
+  assert.equal(await page.evaluate(() => pendingPress), null, 'the queued press is gone');
+  await unlockPlay(page);
+  await f.down(1, g.trayCenters[1].x, g.trayCenters[1].y);
+  await frames(page, 2);
+  assert.equal(await page.evaluate(() => drag && drag.i), 1, 'the next piece picks up');
+  await f.up(1);
+  await frames(page, 2);
+  assert.equal(await page.evaluate(() => drag), null);
+  assert.deepEqual(await placed(page), [], 'lifted where it was picked up: nothing else is placed');
+});
+
 // The release rule is unchanged: the slot after the last move is where the piece goes, drawn or not.
 for (const drawn of [false, true])
   test(`feel: move to another cell and lift ${drawn ? 'after' : 'before'} the next frame: the piece lands on the new cell, the log says what was drawn`, async ({ page }) => {
