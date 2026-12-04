@@ -457,6 +457,10 @@
   .adv[open]>summary{margin-bottom:10px}
   .adv[open]{align-items:center}
   .setnote{font-size:13px;opacity:.65}
+  #tiltTog>span{text-align:left}
+  .setfoot{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 12px}
+  .privLink{font-family:var(--font);font-size:14px;font-weight:700;color:var(--fg);background:none;border:0;padding:12px 4px;margin:-12px 0;
+            text-decoration:underline;text-underline-offset:3px;cursor:pointer}
   /* Settings > Privacy Policy: the policy itself, over Settings */
   #privCard{z-index:5;justify-content:flex-start;gap:10px;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px))}
   .privText{flex:1 1 auto;min-height:0;width:min(380px,100%);overflow-y:auto;touch-action:pan-y;text-align:left;
@@ -752,18 +756,15 @@
         <p class="lbl section-lbl">Motif</p>
         <div class="motifs" id="motifRow"></div>
       </details>
+      <label class="tog" id="tiltTog"><span>Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery</span><input type="checkbox" id="tiltOn"></label>
       <p class="setgroup">Sound</p>
       <div class="togpair"><label class="tog"><span>Sound effects</span><input type="checkbox" id="sndOn"></label>
       <label class="tog"><span>Music</span><select id="musicPick" aria-label="Music"></select></label></div>
       <div class="togpair" id="hapTog" hidden><label class="tog"><span>Haptics</span><input type="checkbox" id="hapOn"></label></div>
       <p class="lbl section-lbl">Sound style</p>
       <div class="motifs" id="sndSetRow"></div>
-      <p class="setgroup">Motion</p>
-      <label class="tog"><span>Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery</span><input type="checkbox" id="tiltOn"></label>
-      <p class="setgroup">About</p>
-      <button class="ghost" id="privBtn" type="button">Privacy Policy</button>
     </div>
-    <p class="setnote" id="setNote">Saved as your default for every game.</p>
+    <div class="setfoot"><p class="setnote" id="setNote">Saved as your default for every game.</p><button class="privLink" id="privBtn" type="button">Privacy Policy</button></div>
     <div class="devbtns">
       <button class="ghost" id="adminBtn" hidden>Admin</button>
       <button class="ghost" id="gcSetBtn" type="button" hidden>🏆 Leaderboards</button>
