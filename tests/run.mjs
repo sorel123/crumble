@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, fingerFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog } from './harness.mjs';
 import { expectedAssets } from '../tools/stamp-sw.mjs';
+import { TimingMiss, timingBound, realErrors, verdict } from './timing.mjs';
 // A launch with a saved run opens on the front menu (Continue / Back to the game); tests that reload go straight back to the game.
 const toGame = async page => {
   await page.waitForFunction(() => typeof state !== 'undefined' && !!cell && typeof closeMenu === 'function');
@@ -13,7 +14,10 @@ const toGame = async page => {
 const SCORE_SCALE = 10;                      // the game's SCORE_SCALE (js/config.js); a test that sets a score thinks in boosted points
 const EMPTY = Array(8).fill('00000000');
 const tests = [];
-const test = (name, fn, opts = {}) => tests.push({ name, fn, opts });   // opts.viewport: open at another screen size (harness SIZES); opts.timing: see the runner at the end
+const test = (name, fn, opts = {}) => {   // opts.viewport: open at another screen size (harness SIZES); opts.timing: see the runner at the end
+  if (opts.timing && !/\btimingBound\(/.test(String(fn))) throw new Error(`"${name}" is tagged timing but holds no timingBound`);
+  tests.push({ name, fn, opts });
+};
 // (8.4) in a game, Settings is on the pause card; Done goes back to it, and Resume back to the game
 const openSet = async page => { await page.click('#pauseBtn'); await page.click('#setBtn'); };
 const closeSet = async page => { await page.click('#setDone'); if (await page.isVisible('#pauseCard')) await page.click('#pauseResume'); };
@@ -941,8 +945,8 @@ test('slow frames shrink the particle budget, and it grows back', async ({ page 
   }));
   await frames(page, 2);
   const slow = await page.evaluate(() => ({ fx: perf.fx, over: perf.over }));
-  assert.ok(slow.fx < before && slow.fx <= 0.5, `budget cut (${before} -> ${slow.fx})`);
-  assert.ok(slow.over >= 6, `long frames counted (${slow.over})`);
+  timingBound(slow.fx < before && slow.fx <= 0.5, `budget cut (${before} -> ${slow.fx})`);   // (frames the browser actually ran long)
+  timingBound(slow.over >= 6, `long frames counted (${slow.over})`);
   const capped = await page.evaluate(() => {
     for (let k = 0; k < 40; k++) spawnFirework(W / 2, H / 2);
     return { live: fxLive(), cap: Math.round(CFG.PARTICLE_CAP * perf.fx) };
@@ -952,7 +956,7 @@ test('slow frames shrink the particle budget, and it grows back', async ({ page 
   await page.waitForFunction(() => perf.fx > 0.9, null, { timeout: 5000 }).catch(() => {});
   // headless frames aren't always on time; when they are, the budget must have come back
   const gaps = await page.evaluate(() => Math.max(...perf.gaps));
-  if (gaps <= 20) assert.ok(await page.evaluate(() => perf.fx > 0.9), 'budget recovered');
+  if (gaps <= 20) timingBound(await page.evaluate(() => perf.fx > 0.9), 'budget recovered');
   // a phone held at 30 Hz (Low Power Mode) runs every frame at ~33 ms: that is its normal pace, not a slow moment
   const lowPower = await page.evaluate(() => { perf.gaps.fill(0); perf.fx = 1; for (let k = 0; k < 200; k++) perfFrame(33.3); return perf.fx; });
   assert.equal(lowPower, 1, 'a steady 30 Hz keeps the full particle budget');
@@ -3175,7 +3179,7 @@ test('journey sky (7.5b): the wipe stays behind the board, a bonus hands back wi
   const work = (await frameLog(page)).work.sort((a, b) => a - b);
   const p90 = work[Math.floor(work.length * 0.9)];
   console.log(`     (wipe: ${work.length} frames, p90 ${p90.toFixed(1)} ms, max ${work[work.length - 1].toFixed(1)} ms)`);
-  assert.ok(p90 < 12, 'wipe frames stay cheap: p90 ' + p90.toFixed(1) + ' ms');
+  timingBound(p90 < 12, 'wipe frames stay cheap: p90 ' + p90.toFixed(1) + ' ms');
   const b = await page.evaluate(async () => {
     startBonus(); score = CFG.JOURNEY_AT[2]; journeyDealt(); jPend.t = 1;
     await new Promise(res => setTimeout(res, 300));
@@ -3789,7 +3793,7 @@ test('crumb cannonball: a streak charges the crumb (Endless only, once per strea
   await flickCrumb(page, 10, 26);
   await page.waitForFunction(() => toy.mode === 'rim', null, { timeout: 9000 });
   assert.equal(await page.evaluate(() => grid.flat().filter(Boolean).length), g0, 'cold: it passes over the gems');
-}, { timing: true });   // the throws are pointer drags played through the frame loop: a loaded machine changes the flight
+});
 
 test('crumb last chance: out of room with a charged crumb the run holds; a cannonball that makes room saves it; without the charge it ends as before', async ({ page }) => {
   await play(page);
@@ -7830,29 +7834,58 @@ for (const size of IPADS) {
   }, { viewport: SIZES[size] });
 }
 
-// opts.timing: the test holds a bound on time or frame cost, which a loaded machine can miss. A failure is run once more on a
-// fresh page; failing twice it is reported, but on CI (CI=true) it does not fail the run: it is listed as a timing miss.
+test('test runner: in a timing test only a missed time or frame bound is retried and, on CI, excused; anything else fails', async () => {
+  const miss = (() => { try { timingBound(false, 'p90 14 ms'); } catch (e) { return e; } })();
+  assert.ok(miss instanceof TimingMiss && /p90 14 ms/.test(miss.message), 'timingBound throws a TimingMiss');
+  assert.doesNotThrow(() => timingBound(true, 'in time'));
+  const functional = (() => { try { assert.equal(1, 2); } catch (e) { return e; } })();
+  const thrown = new TypeError("Cannot read properties of null (reading 'x')");
+  const tagged = { timing: true, ci: true };
+  assert.equal(verdict(null, tagged), 'ok');
+  assert.equal(verdict(miss, tagged), 'retry', 'a missed bound runs once more');
+  assert.equal(verdict(miss, { ...tagged, last: true }), 'miss', 'twice on CI: a miss');
+  assert.equal(verdict(miss, { ...tagged, last: true, ci: false }), 'fail', 'twice locally: a failure');
+  assert.equal(verdict(miss, { ...tagged, last: true, errors: ['net::ERR_FAILED'] }), 'miss', 'the blocked web font is not a page error');
+  assert.equal(verdict(miss, { ...tagged, errors: [String(thrown)] }), 'fail', 'a missed bound with a page error behind it fails');
+  assert.equal(verdict(functional, tagged), 'fail', 'a functional assertion fails at once');
+  assert.equal(verdict(thrown, tagged), 'fail', 'an exception fails at once');
+  assert.equal(verdict(Object.assign(new Error('Timeout 3000ms exceeded.'), { name: 'TimeoutError' }), tagged), 'fail', 'a wait that timed out is not a bound');
+  assert.equal(verdict(miss, { ci: true, last: true }), 'fail', 'a bound in an untagged test is never excused');
+});
+
+// opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
+// machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run
+// locally but on CI (CI=true) is listed and counted as a timing miss. A functional assertion, a page error or an exception in
+// a tagged test fails the run like in any other test (verdict() in tests/timing.mjs).
 const ciRun = !!process.env.CI, timingMiss = [];
+let passed = 0;
 const runOne = async (name, fn, opts) => {
   for (const k of Object.keys(server.patches)) delete server.patches[k];
   const { browser, page, errors } = await openGame(server.url, opts);
-  try { await fn({ page, errors, server }); return null; }
-  catch (e) { await page.screenshot({ path: `tests/out/${name.replace(/\W+/g, '-')}.png` }).catch(() => {}); return e; }
+  try { await fn({ page, errors, server }); return { e: null, errors }; }
+  catch (e) { await page.screenshot({ path: `tests/out/${name.replace(/\W+/g, '-')}.png` }).catch(() => {}); return { e, errors }; }
   finally { await browser.close(); }
 };
+const indent = e => String(e && e.message).split('\n').join('\n     ');
 for (const { name, fn, opts } of tests) {
   if (only && !only.test(name)) continue;
-  let e = await runOne(name, fn, opts);
-  if (e && opts.timing) {
-    console.log(`     (timing test missed once, run again: ${String(e.message).split('\n')[0]})`);
-    e = await runOne(name, fn, opts);
+  let r = await runOne(name, fn, opts), v = verdict(r.e, { timing: opts.timing, ci: ciRun, errors: r.errors });
+  if (v === 'retry') {
+    console.log(`     (timing bound missed once, run again: ${String(r.e.message).split('\n')[0]})`);
+    r = await runOne(name, fn, opts); v = verdict(r.e, { timing: opts.timing, ci: ciRun, errors: r.errors, last: true });
   }
-  if (!e) console.log(`ok   ${name}`);
-  else if (opts.timing && ciRun) { timingMiss.push(name); console.log(`MISS ${name} (timing, not counted on CI)\n     ${String(e.message).split('\n').join('\n     ')}`); }
-  else { failed++; console.log(`FAIL ${name}\n     ${String(e.message).split('\n').join('\n     ')}`); }
+  if (v === 'ok') { passed++; console.log(`ok   ${name}`); }
+  else if (v === 'miss') { timingMiss.push(name); console.log(`MISS ${name} (timing bound, not counted as a failure on CI)\n     ${indent(r.e)}`); }
+  else {
+    failed++;
+    const why = r.e instanceof TimingMiss ? (opts.timing ? ' (timing bound missed twice)' : ' (a timing bound in a test not tagged timing)') : '';
+    const errs = realErrors(r.errors);
+    console.log(`FAIL ${name}${why}\n     ${indent(r.e)}${r.e instanceof TimingMiss && errs.length ? '\n     page errors: ' + errs.join(' | ') : ''}`);
+  }
 }
 await server.close();
 if (timingMiss.length) console.log(`\n${timingMiss.length} timing test(s) missed their bound twice (not counted on CI): ${timingMiss.join(' | ')}`);
-console.log(failed ? `\n${failed} of ${tests.length} failed` : `\nall ${tests.length} passed`);
+const ran = passed + failed + timingMiss.length, misses = `${timingMiss.length} timing miss${timingMiss.length === 1 ? '' : 'es'}`;
+console.log(failed ? `\n${failed} of ${ran} failed, ${passed} passed, ${misses}`
+  : timingMiss.length ? `\n${passed} of ${ran} passed, none failed, ${misses}` : `\nall ${ran} passed, ${misses}`);
 process.exit(failed ? 1 : 0);
-
