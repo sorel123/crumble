@@ -3649,6 +3649,16 @@ test('crumb toy: leaning the phone rolls it to the low side and it stays; too ma
   assert.ok(await page.evaluate(() => !/\btoy\b/.test(el('mascot').className) && getComputedStyle(el('mascot')).pointerEvents === 'none' && JSON.parse(localStorage.getItem('crumble.skins')).toy === false), 'off: touches pass through it, and it is saved');
 });
 
+test('crumb toy: the Admin Tilt switch takes the Settings switch\'s paths (off stops listening and the lean is gone)', async ({ page, server }) => {
+  await page.goto(server.url + '?dev'); await toGame(page);
+  const flip = on => page.evaluate(on => { const inp = [...document.querySelectorAll('#devList label')].find(l => /tilt to roll/.test(l.textContent)).querySelector('input'); inp.checked = on; inp.dispatchEvent(new Event('change')); }, on);
+  await flip(true);
+  await page.evaluate(() => { toyTiltListen(); toy.gRaw = toy.gx = .5; });
+  assert.deepEqual(await page.evaluate(() => [CFG.TILT, toy.tiltOn, el('tiltOn').checked]), [true, true, true], 'on: the Settings switch agrees');
+  await flip(false);
+  assert.deepEqual(await page.evaluate(() => [CFG.TILT, toy.tiltOn, toy.gRaw, toy.gx, el('tiltOn').checked]), [false, false, 0, 0, false], 'off: not listening, no lean left');
+});
+
 test('crumb cannonball: a streak charges the crumb (Endless only, once per streak); thrown charged it breaks the gems it flies over, pays per gem, and goes cold; the charge survives a resume', async ({ page }) => {
   await play(page);
   await dealt(page);

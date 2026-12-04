@@ -24,7 +24,7 @@
    Reduced motion: the cannonball is a game ability, so it stays (charge, throw, the last chance: same flight, same gems, same
    points); the play around it is off: the crumb can only be picked up while it is charged, a throw that is not a cannonball puts
    it straight back, and there is no spin, sway, dizzy, tilt roll or hop home (it lands and is back on the rim at once).
-   Switches: CFG.FX_CRUMB_TOY (Settings > Look > Advanced "Crumb is a toy", saved `toy`) and CFG.TILT (Settings > Motion "Tilt", saved `tilt`, off on a fresh install). Motion is asked for only once the player has switched Tilt on: from the switch itself, or the first finger lifted off the crumb after that. */
+   Switches: CFG.FX_CRUMB_TOY (Settings > Look > Advanced "Crumb is a toy", saved `toy`) and CFG.TILT (Settings > Look "Tilt", below Advanced, saved `tilt`, off on a fresh install). Motion is asked for only once the player has switched Tilt on: from the switch itself, or the first finger lifted off the crumb after that. */
 const toy={mode:'rim',x:0,y:0,vx:0,vy:0,a:0,va:0,last:0,id:-1,ox:0,oy:0,pts:[],speed:0,bounces:0,
            dizzyTo:0,sulkTo:0,hot:false,fire:null,lastCombo:0,pow:0,sc:1,sl:null,demo:null,warned:false,sputSaid:false,aimKey:'',flicks:[],bx0:0,by0:0,bt:0,btx:0,restT:0,css:'',gx:0,gRaw:0,tiltOn:false,tiltAsked:false,hapAt:0,sndAt:0};
 const toyOn=()=>CFG.FX_CRUMB_TOY&&CFG.FX_MASCOT&&!!masc.el;           // the toy exists (the cannonball and the last chance need only this)
