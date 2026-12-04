@@ -4783,6 +4783,55 @@ test('closet: the dot shows on the Goals tile and the closet button when somethi
   assert.equal(await tileText(page, 'cape'), 'Tap to wear');
 });
 
+test('closet: a Closet button on both home cards opens the closet and Back returns to that card; its label shows the cookies to spend; the dot follows the Goals tile\'s rule', async ({ page }) => {
+  const info = id => page.evaluate(i => ({ t: el(i).textContent, dot: el(i).classList.contains('dot') }), id);
+  const cards = page.evaluate(() => [el('startCard').hidden, el('menuCard').hidden, el('goalsCard').hidden, el('closetCard').hidden]);
+  await frames(page, 2);
+  assert.deepEqual(await info('startCloset'), { t: '🎩 Closet', dot: false }, 'no cookies: plain label, no dot');
+  assert.deepEqual(await cards, [false, true, true, true]);
+  await page.evaluate(() => { dare.st.cookies = 2; });
+  await page.waitForFunction(() => el('startCloset').classList.contains('dot'));
+  assert.deepEqual(await info('startCloset'), { t: '🎩 Closet · 🍪 2', dot: true }, 'two cookies: the count and the dot, as on the Goals tile');
+  assert.equal(await page.evaluate(() => el('startGoals').classList.contains('dot')), true);
+  await page.click('#startCloset'); await page.waitForSelector('#closetCard:not([hidden])');
+  assert.equal(await page.evaluate(() => closet.from), 'home');
+  assert.deepEqual(await info('startCloset'), { t: '🎩 Closet · 🍪 2', dot: false }, 'opening the closet clears the dot');
+  assert.equal(await tileText(page, 'party'), '🍪 2');
+  await page.click('.clTile[data-id="party"]'); await page.click('.clTile[data-id="party"]');
+  await page.click('#closetBack');
+  assert.deepEqual(await page.evaluate(() => [el('startCard').hidden, el('closetCard').hidden]), [false, true], 'Back: the start card');
+  assert.deepEqual(await info('startCloset'), { t: '🎩 Closet', dot: false }, 'the count is current after buying');
+  // the mode menu's own button
+  await page.evaluate(() => { dare.st.cookies = 7; openMenu(); });   // 2 are spent on the party hat
+  await page.waitForFunction(() => hero.card === el('menuCard'));
+  assert.deepEqual(await info('menuCloset'), { t: '🎩 Closet · 🍪 5', dot: true });
+  await page.click('#menuCloset'); await page.waitForSelector('#closetCard:not([hidden])');
+  await page.click('#closetBack');
+  assert.deepEqual(await page.evaluate(() => [el('menuCard').hidden, el('startCard').hidden, el('closetCard').hidden]), [false, true, true], 'Back: the menu card');
+  assert.equal((await info('menuCloset')).dot, false);
+});
+
+test('closet: both home cards still fit at 390x844 and 375x667 with the Closet button, the row on one line', async ({ page }) => {
+  await page.evaluate(() => { dare.st.cookies = 12; });
+  await page.waitForFunction(() => el('startCloset').textContent.endsWith('12'));
+  for (const [w, h] of [[390, 844], [375, 667]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const k of ['start', 'menu']) {
+      await page.evaluate(k => { if (k === 'menu') openMenu(); else { el('menuCard').hidden = true; el('startCard').hidden = false; } }, k);
+      await page.waitForFunction(k => hero.card === el(k + 'Card'), k); await frames(page, 3);
+      const r = await page.evaluate(k => {
+        const R = id => el(id).getBoundingClientRect(), ids = ['Settings', 'Lab', 'Closet'].map(n => R(k + n));
+        return { tops: ids.map(b => Math.round(b.top)), left: Math.min(...ids.map(b => b.left)), right: Math.max(...ids.map(b => b.right)), bottom: Math.max(...ids.map(b => b.bottom)),
+          lines: ['Settings', 'Lab', 'Closet'].map(n => el(k + n).getBoundingClientRect().height), card: el(k + 'Card').scrollHeight <= innerHeight + 1, dot: el(k + 'Closet').classList.contains('dot'), text: el(k + 'Closet').textContent };
+      }, k);
+      assert.ok(new Set(r.tops).size === 1, `${k} ${w}x${h}: one line ${JSON.stringify(r)}`);
+      assert.ok(r.left >= 0 && r.right <= w && r.bottom <= h && r.card, `${k} ${w}x${h}: inside the screen ${JSON.stringify(r)}`);
+      assert.ok(Math.max(...r.lines) < 50, `${k} ${w}x${h}: no label wraps ${JSON.stringify(r)}`);
+      assert.equal(r.text, '🎩 Closet · 🍪 12');
+    }
+  }
+});
+
 // ── Avalanche (js/avalanche.js) ──
 const AVA_ROWS = ['01111111', '10000000', '11100000', '00011100', '00000011', '11011000', '00100111', '10110110'];
 const boardStr = page => page.evaluate(() => grid.map(r => r.map(g => g ? 1 : 0).join('')));
