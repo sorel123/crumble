@@ -4121,6 +4121,7 @@ test('crumb toy: a finger grabs it, a flick sends it flying and it lands back on
 });
 
 test('crumb toy: leaning the phone rolls it to the low side and it stays; too many throws and it sulks; the switches (saved) turn it off', async ({ page }) => {
+  await page.evaluate(() => { CFG.TILT = true; });              // Tilt is off on a fresh install: as if the player had switched it on
   await play(page);
   await dealt(page);
   await mascotMood(page, /^idle\b/);
@@ -4149,6 +4150,16 @@ test('crumb toy: leaning the phone rolls it to the low side and it stays; too ma
   await closeSet(page);
   await frames(page, 3);
   assert.ok(await page.evaluate(() => !/\btoy\b/.test(el('mascot').className) && getComputedStyle(el('mascot')).pointerEvents === 'none' && JSON.parse(localStorage.getItem('crumble.skins')).toy === false), 'off: touches pass through it, and it is saved');
+});
+
+test('crumb toy: the Admin Tilt switch takes the Settings switch\'s paths (off stops listening and the lean is gone)', async ({ page, server }) => {
+  await page.goto(server.url + '?dev'); await toGame(page);
+  const flip = on => page.evaluate(on => { const inp = [...document.querySelectorAll('#devList label')].find(l => /tilt to roll/.test(l.textContent)).querySelector('input'); inp.checked = on; inp.dispatchEvent(new Event('change')); }, on);
+  await flip(true);
+  await page.evaluate(() => { toyTiltListen(); toy.gRaw = toy.gx = .5; });
+  assert.deepEqual(await page.evaluate(() => [CFG.TILT, toy.tiltOn, el('tiltOn').checked]), [true, true, true], 'on: the Settings switch agrees');
+  await flip(false);
+  assert.deepEqual(await page.evaluate(() => [CFG.TILT, toy.tiltOn, toy.gRaw, toy.gx, el('tiltOn').checked]), [false, false, 0, 0, false], 'off: not listening, no lean left');
 });
 
 test('crumb cannonball: a streak charges the crumb (Endless only, once per streak); thrown charged it breaks the gems it flies over, pays per gem, and goes cold; the charge survives a resume', async ({ page }) => {
@@ -4955,7 +4966,7 @@ test('Avalanche lean: the way is fixed when it fires (leaning back mid-slide cha
   await dealt(page);
   const L = leanRows(AVA_ROWS, 'left');
   await setup(page, { rows: L, trayShapes: [0, 0, 0] });
-  await page.evaluate(() => { CFG.AVALANCHE = true; CFG.AVA_CHANCE = 1; CFG.AVA_MAX = 1; CFG.TRANSFORM_COMBO = 99; combo = 4; toy.tiltOn = true; toy.gRaw = toy.gx = -.6; });
+  await page.evaluate(() => { CFG.AVALANCHE = true; CFG.AVA_CHANCE = 1; CFG.AVA_MAX = 1; CFG.TRANSFORM_COMBO = 99; combo = 4; CFG.TILT = true; toy.tiltOn = true; toy.gRaw = toy.gx = -.6; });
   await dragPiece(page, 0, 0, 7);
   assert.equal(await page.evaluate(() => [ava.live, ava.dir].join()), 'true,left', 'a left avalanche');
   const settled = leanRows(AVA_DOWN, 'left');
@@ -4991,7 +5002,7 @@ test('Avalanche lean: the first avalanche down with tilt live says "next time, l
     await frames(page, 3);
     const dir = lean < -.3 ? 'left' : 'down';
     await setup(page, { rows: leanRows(AVA_ROWS, dir), trayShapes: [0, 0, 0] });
-    await page.evaluate(([lean, tilt]) => { CFG.AVALANCHE = true; CFG.AVA_CHANCE = 1; CFG.AVA_MAX = 1; CFG.TRANSFORM_COMBO = 99; combo = 4; toy.tiltOn = tilt; toy.gRaw = toy.gx = lean; }, [lean, tilt]);
+    await page.evaluate(([lean, tilt]) => { CFG.AVALANCHE = true; CFG.AVA_CHANCE = 1; CFG.AVA_MAX = 1; CFG.TRANSFORM_COMBO = 99; combo = 4; CFG.TILT = true; toy.tiltOn = tilt; toy.gRaw = toy.gx = lean; }, [lean, tilt]);
     const [r, c] = leanAt(dir, 0, 0);
     await dragPiece(page, 0, r, c);
     await page.waitForFunction(() => ava.live && say.avaOn, null, { timeout: 3000 });
@@ -5018,7 +5029,7 @@ test('Avalanche lean: with Reduce Motion the same lean gives the same fall and s
   await dealt(page);
   assert.equal(await page.evaluate(() => reduce), true);
   // the toy's lean reading still follows the phone under reduced motion (only its roll is off)
-  const x0 = await page.evaluate(() => { toy.tiltOn = true; toy.gx = 0; toy.gRaw = -.6; return toy.x; });
+  const x0 = await page.evaluate(() => { CFG.TILT = true; toy.tiltOn = true; toy.gx = 0; toy.gRaw = -.6; return toy.x; });
   await frames(page, 30);
   assert.deepEqual(await page.evaluate(() => [avaDir(), toy.x]), ['left', x0], 'the lean is read; the crumb does not roll');
   await page.evaluate(() => { borderFlash = null; toy.mode = 'rim'; });
@@ -8233,6 +8244,99 @@ test('bakery: the first-play hint: the first time (a link too) until the player�
   await page.evaluate(() => { if (!el('menuCard').hidden) closeMenu(); });
   await bkOpenIt(page); await page.evaluate(() => bkDomStep(performance.now()));
   assert.deepEqual(await vis(), { on: true, text: '👆Drag. Let go. Match two the same.', fing: false });
+});
+
+// ── Privacy Policy in Settings, the bundled font, Tilt off until the player switches it on ──
+test('privacy: Settings > Privacy Policy opens the policy over a paused game; Back returns to Settings and the game is as it was', async ({ page }) => {
+  await play(page); await dealt(page);
+  const game = () => page.evaluate(() => JSON.stringify({ grid, tray: tray.map(t => t && t.s.id), score, state, mode }));
+  const before = await game();
+  await openSet(page);
+  assert.equal(await page.isVisible('#privBtn'), true, 'in ordinary Settings, without opening Advanced');
+  assert.equal(await page.evaluate(() => !!el('privBtn').closest('details')), false, 'not inside a drawer');
+  await page.click('#privBtn');
+  const r = await page.evaluate(() => ({ open: !el('privCard').hidden, paused, state, url: location.pathname,
+    tilt: /When Tilt is on, Crumble uses motion readings on your iPhone to roll Crumb and change game gravity\. The readings stay on your iPhone, and you can turn Tilt off in Settings\./.test(el('privText').textContent),
+    link: el('privText').querySelector('a[href="https://crumble.win/privacy/"]')?.target }));
+  assert.deepEqual(r, { open: true, paused: true, state: 'play', url: '/', tilt: true, link: '_blank' });
+  await page.click('#privBack');
+  assert.deepEqual(await page.evaluate(() => ({ priv: el('privCard').hidden, set: !el('setPanel').hidden, paused })), { priv: true, set: true, paused: true }, 'back on Settings, the game still waits');
+  await closeSet(page);
+  assert.equal(await page.evaluate(() => paused), false);
+  assert.equal(await game(), before, 'the same game');
+});
+test('privacy: the card in Settings carries the same text as privacy/index.html', async ({ page, server }) => {
+  const norm = s => s.replace(/\s+/g, ' ').trim();
+  const card = await page.evaluate(() => [...el('privText').children].slice(0, -1).map(n => n.textContent));   // (the last line is the link to the web page)
+  await page.goto(server.url + 'privacy/index.html');
+  const pg = await page.evaluate(() => [...document.querySelectorAll('main > :not(.back):not(h1)')].map(n => n.textContent));
+  assert.deepEqual(card.map(norm), pg.map(norm));
+  assert.ok(pg.some(t => /general-audience game for all ages/.test(t)) && !pg.some(t => /famil|children/i.test(t)), 'general-audience wording');
+});
+test('font: Fredoka is loaded from the game itself; no request goes to Google loading the game, opening the policy, or the privacy and support pages', async ({ page, server }) => {
+  const reqs = [];
+  page.on('request', q => reqs.push(q.url()));
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await page.click('#startSettings'); await page.click('#privBtn');
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(await page.evaluate(() => document.fonts.check('600 16px Fredoka')), true, 'the game has its font');
+  for (const p of ['privacy/index.html', 'support/index.html']) {
+    await page.goto(server.url + p);
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.evaluate(() => [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Fredoka' && f.status === 'loaded')), true, p + ' has the font');
+  }
+  assert.deepEqual(reqs.filter(u => /fonts\.(googleapis|gstatic)\.com/.test(u)), [], 'nothing from Google');
+  assert.ok(reqs.some(u => u.endsWith('/fonts/fredoka-latin-wght.woff2')), 'the bundled font file');
+});
+// counts devicemotion listeners added and removed (toyTiltListen and toyTiltStop call the global addEventListener)
+const motionSpy = page => page.evaluate(() => {
+  window.__dm = { add: 0, rm: 0 };
+  const a = window.addEventListener, r = window.removeEventListener;
+  window.addEventListener = function (t, ...x) { if (t === 'devicemotion') __dm.add++; return a.call(this, t, ...x); };
+  window.removeEventListener = function (t, ...x) { if (t === 'devicemotion') __dm.rm++; return r.call(this, t, ...x); };
+});
+const touchCrumb = async page => { const c = await crumbAt(page); await page.mouse.move(c.x, c.y); await page.mouse.down(); await frames(page, 2); await page.mouse.up(); await frames(page, 2); };
+test('tilt: off on a fresh install; touching Crumb or the Bakery asks for no motion and adds no listener (once switched on, the crumb does)', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => ({ tilt: CFG.TILT, saved: localStorage.getItem('crumble.skins') })), { tilt: false, saved: null }, 'fresh storage');
+  await motionSpy(page);
+  await bkOpenIt(page);
+  await page.evaluate(() => { const r = bkCv.getBoundingClientRect(), o = { pointerId: 7, clientX: r.width / 2, clientY: r.height / 2, bubbles: true }; bkCv.dispatchEvent(new PointerEvent('pointerdown', o)); bkCv.dispatchEvent(new PointerEvent('pointerup', o)); });
+  assert.deepEqual(await page.evaluate(() => ({ dm: __dm.add, on: toy.tiltOn, asked: toy.tiltAsked })), { dm: 0, on: false, asked: false }, 'the Bakery');
+  await page.click('#bkPauseBtn'); await page.click('#bkPauseHome');
+  await page.click('#menuEndless'); await dealt(page); await mascotMood(page, /^idle\b/);
+  await touchCrumb(page);
+  assert.deepEqual(await page.evaluate(() => ({ dm: __dm.add, on: toy.tiltOn, asked: toy.tiltAsked })), { dm: 0, on: false, asked: false }, 'Crumb');
+  await page.evaluate(() => { CFG.TILT = true; }); await onRim(page);
+  await touchCrumb(page); await page.waitForFunction(() => toy.tiltOn);
+  assert.deepEqual(await page.evaluate(() => ({ dm: __dm.add, on: toy.tiltOn })), { dm: 1, on: true }, 'with Tilt on, the same touch listens');
+});
+test('tilt: a saved tilt: true is kept, and the switch (in ordinary Settings, not the Advanced drawer) shows it', async ({ page }) => {
+  await page.evaluate(() => { localStorage.setItem('crumble.skins', JSON.stringify({ tilt: true, lookV: 2, sndV: 3 })); });
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await page.click('#startSettings');
+  assert.deepEqual(await page.evaluate(() => ({ tilt: CFG.TILT, box: el('tiltOn').checked, drawer: !!el('tiltOn').closest('details'),
+    label: el('tiltOn').closest('label').textContent })), { tilt: true, box: true, drawer: false, label: 'Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery' });
+  assert.equal(await page.isVisible('#tiltOn'), true);
+  await page.evaluate(() => { localStorage.setItem('crumble.skins', JSON.stringify({ tilt: false, lookV: 2, sndV: 3 })); });
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.equal(await page.evaluate(() => CFG.TILT), false, 'a saved off stays off');
+});
+test('tilt: switching it on listens; switching it off removes the devicemotion listener and clears the lean (saved)', async ({ page }) => {
+  await motionSpy(page);
+  await play(page); await dealt(page);
+  await openSet(page);
+  await page.click('#tiltOn');
+  await page.waitForFunction(() => toy.tiltOn);                 // (the browser answers the motion request asynchronously)
+  const lean = x => page.evaluate(x => { dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x, y: -8, z: -2 } })); return toy.gRaw; }, x);
+  assert.deepEqual(await page.evaluate(() => ({ tilt: CFG.TILT, on: toy.tiltOn, dm: __dm.add, saved: JSON.parse(localStorage.getItem('crumble.skins')).tilt })), { tilt: true, on: true, dm: 1, saved: true });
+  assert.notEqual(await lean(-4), 0, 'readings arrive');
+  await page.evaluate(() => { toy.gx = .3; });
+  await page.click('#tiltOn');
+  assert.deepEqual(await page.evaluate(() => ({ tilt: CFG.TILT, on: toy.tiltOn, rm: __dm.rm, gRaw: toy.gRaw, gx: toy.gx, saved: JSON.parse(localStorage.getItem('crumble.skins')).tilt })), { tilt: false, on: false, rm: 1, gRaw: 0, gx: 0, saved: false });
+  assert.equal(await lean(-4), 0, 'no more readings: the listener is gone');
+  await page.click('#tiltOn');
+  await page.waitForFunction(() => toy.tiltOn);
+  assert.equal(await page.evaluate(() => __dm.add), 2, 'back on: listening again');
 });
 
 // ── iPad: every size opens cleanly; the board, the tray and the top bar are on screen ──

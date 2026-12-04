@@ -3,14 +3,15 @@ import fs from 'node:fs';
 import { chromium } from 'playwright';
 const [specFile, out] = process.argv.slice(2);
 const spec = JSON.parse(fs.readFileSync(specFile, 'utf8'));
+const font = 'data:font/woff2;base64,' + fs.readFileSync(new URL('../../fonts/fredoka-latin-wght.woff2', import.meta.url)).toString('base64');   // the game's own Fredoka
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1320, height: 2868 }, deviceScaleFactor: 1 });
 for (const [n, s] of spec.entries()) {
   const img = 'data:image/jpeg;base64,' + fs.readFileSync(s.img).toString('base64');
   await page.setContent(`<!doctype html><html><head>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Fredoka;font-weight:300 700;src:url(${font}) format("woff2")}
 html,body{margin:0;width:1320px;height:2868px;overflow:hidden}
 body{background:radial-gradient(120% 60% at 50% 0%,${s.glow||'#5b2a86'} 0%,#2a1446 45%,#150B26 100%);font-family:Fredoka,sans-serif;color:#fff;text-align:center}
 h1{margin:150px 60px 0;font-size:124px;font-weight:700;line-height:1.02;letter-spacing:-1px;text-shadow:0 6px 0 rgba(0,0,0,.25)}

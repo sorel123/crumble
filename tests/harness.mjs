@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
 // `patches` lets a test change what the server returns for a path (e.g. pretend a new deploy):
 //   srv.patches['/sw.js'] = text => text + '// v2'
@@ -50,7 +50,7 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone } = {}) {
   const context = await browser.newContext({
     viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   });
-  await context.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // the game degrades fine without its font
+  await context.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // the font ships in fonts/; a stray request to Google is cut off here (and a test checks none is made)
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
