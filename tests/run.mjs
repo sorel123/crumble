@@ -589,14 +589,19 @@ test('feel: the menu, a new run and the Admin panel each drop a press queued beh
 test('feel: the hidden panel goes below the Settings footer row when the note sits in one', async ({ page }) => {
   await play(page); await dealt(page);
   const r = await page.evaluate(() => {
-    const note = el('setNote'), foot = document.createElement('div');
-    foot.className = 'setfoot'; note.before(foot); foot.append(note);
+    // Works whether or not Settings already has a footer row around the note.
+    const note = el('setNote'), real = note.closest('.setfoot');
+    let foot = real;
+    if (!foot) { foot = document.createElement('div'); foot.className = 'setfoot'; note.before(foot); foot.append(note); }
     toggleFeelLab();
     const box = el('feelLab'), res = { inFoot: foot.contains(box), after: foot.nextElementSibling === box };
-    toggleFeelLab(); foot.before(note); foot.remove();
     toggleFeelLab();
-    res.plain = el('setNote').nextElementSibling === el('feelLab');
+    const home = note.parentNode, next = note.nextSibling;
+    foot.before(note);
     toggleFeelLab();
+    res.plain = note.nextElementSibling === el('feelLab');
+    toggleFeelLab();
+    if (real) home.insertBefore(note, next); else foot.remove();
     return res;
   });
   assert.deepEqual(r, { inFoot: false, after: true, plain: true });
