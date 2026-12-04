@@ -557,6 +557,35 @@ test('feel: a drag log that throws never blocks a move: the piece is placed once
   assert.deepEqual(await placed(page), [], 'lifted where it was picked up: nothing else is placed');
 });
 
+test('feel: the menu, a new run and the Admin panel each drop a press queued behind an Avalanche', async ({ page, server }) => {
+  await page.goto(server.url + '?dev');
+  await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await play(page); await dealt(page);
+  await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0];
+  const paths = {
+    menu: () => page.evaluate(() => { openMenu(); }),
+    reset: () => page.evaluate(() => { start(); }),
+    admin: () => page.evaluate(() => { el('adminBtn').click(); }),
+  };
+  const resume = () => page.evaluate(() => { hideMenus(); el('devPanel').hidden = true; el('setPanel').hidden = true; paused = false; });
+  for (const out of Object.keys(paths)) {
+    await dealt(page);
+    await lockPlay(page, 'ava');
+    await f.down(1, from.x, from.y);
+    assert.ok(await page.evaluate(() => !!pendingPress), `${out}: queued`);
+    await paths[out]();
+    assert.equal(await page.evaluate(() => pendingPress), null, `${out}: the queued press is gone`);
+    assert.deepEqual([(await lastLog(page)).type, (await lastLog(page)).out], ['q', 'pause'], `${out}: logged as paused`);
+    await resume();
+    await page.evaluate(() => { ava.live = false; ava.end = 0; });
+    await frames(page, 4);
+    assert.equal(await page.evaluate(() => drag), null, `${out}: nothing is picked up afterwards`);
+    await f.up(1);
+    await frames(page, 2);
+  }
+});
+
 // The release rule is unchanged: the slot after the last move is where the piece goes, drawn or not.
 for (const drawn of [false, true])
   test(`feel: move to another cell and lift ${drawn ? 'after' : 'before'} the next frame: the piece lands on the new cell, the log says what was drawn`, async ({ page }) => {
