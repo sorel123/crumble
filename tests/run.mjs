@@ -502,11 +502,25 @@ test('feel: a queued press that is lifted, cancelled, backgrounded or paused bef
   await f.down(1, g.bx + 4 * g.cell, g.by + 4 * g.cell);
   assert.equal(await page.evaluate(() => pendingPress), null, 'only presses below the board wait');
   await f.up(1);
-  // a new first finger while one is queued: the queued one's lift was lost
-  await page.evaluate(({ x, y }) => { onDown({ pointerId: 71, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, target: document.body }); onDown({ pointerId: 72, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, target: document.body }); }, from);
-  assert.equal(await page.evaluate(() => pendingPress), null);
+  // a new first finger while one is queued: the queued one's lift was lost, and the new press takes its place (still dealing: it waits)
+  const down = (id, primary = true) => page.evaluate(({ x, y, id, primary }) => onDown({ pointerId: id, pointerType: 'touch', isPrimary: primary, clientX: x, clientY: y, target: document.body }), { ...from, id, primary });
+  await down(71); await down(72);
+  assert.equal(await page.evaluate(() => pendingPress && pendingPress.id), 72, 'the new first finger is queued in place of the lost one');
   assert.equal((await lastLog(page)).out, 'lost');
+  const nLost = (await dragLog(page)).length;
+  await down(74, false);                                          // a genuine second finger still changes nothing
+  assert.equal(await page.evaluate(() => pendingPress && pendingPress.id), 72, 'a second finger does not replace the queued press');
+  assert.equal((await dragLog(page)).length, nLost, 'nor is anything logged for it');
+  // the same with play already unlocked (the deal ended this very frame): the new first finger picks the piece up at once
+  await page.evaluate(({ x, y }) => { window.__go = true; dealing = null; onDown({ pointerId: 75, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, target: document.body }); }, from);
+  assert.deepEqual(await page.evaluate(() => [pendingPress, drag && drag.id, drag && drag.i]), [null, 75, 0], 'the new press starts a drag');
+  assert.equal((await lastLog(page)).out, 'lost');
+  await page.evaluate(({ x, y }) => onUp({ pointerId: 75, clientX: x, clientY: y }), from);
+  assert.equal(await page.evaluate(() => drag), null);
+  assert.deepEqual(await placed(page), [], 'lifted over the tray: it goes home');
   // an empty tray when play unlocks: no piece to take
+  await frames(page, 2);
+  await lockPlay(page, 'deal');
   await page.evaluate(({ x, y }) => { onDown({ pointerId: 73, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, target: document.body }); tray = [null, null, null]; }, from);
   await unlockPlay(page);
   assert.equal((await lastLog(page)).out, 'miss');

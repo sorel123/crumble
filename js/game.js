@@ -521,8 +521,8 @@ function onDown(e){
     if(tray[drag.i]) sendBack(); hapSelect('end'); drag=null; return;
   }
   if(pendingPress&&e.pointerId!==pendingPress.id){     // a press is already waiting: a second finger changes nothing...
-    if(e.isPrimary&&e.pointerType==='touch') endPending('lost');   // ...but a new first finger means the waiting one's lift was lost
-    return;
+    if(!(e.isPrimary&&e.pointerType==='touch')) return;
+    endPending('lost');                                // ...but a new first finger means the waiting one's lift was lost: it is dropped and this press goes on as usual
   }
   if(state!=='play'||paused||drag) return;   // one drag at a time (a second finger can't pick up another piece)
   if(stuck&&toyLast()) return;               // (toy) the last chance: no piece fits, the only move is the crumb
