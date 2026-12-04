@@ -1531,6 +1531,17 @@ test('golden hand: finding it pays ×3, a miss pays nothing extra, and the next 
   assert.ok(miss.gained < 100 * SCORE_SCALE, 'a miss pays no multiplier: ' + miss.gained);
 });
 
+test('score orbs: an orb that lands in the first half second after the page opens (no score counter measured yet) lands safely', async ({ page, errors }) => {
+  const r = await page.evaluate(() => {
+    orbTarget = null; orbTargetAt = performance.now();   // as on a page opened a moment ago (orbTargetAt 0, now < 500 ms)
+    orbs.push({ x: 50, y: 50, sx: 50, sy: 50, cx: 60, cy: 30, gi: 0, t: 0.99, dir: 0, trail: [] });
+    stepOrbs(performance.now(), 16);
+    return { left: orbs.length, target: !!orbTarget };
+  });
+  assert.deepEqual(r, { left: 0, target: true }, 'it measured the counter and landed');
+  assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
+});
+
 test('golden hand: celebration never blocks play, rains only outside the board, and the next tray arrives within 1.5 s', async ({ page, errors }) => {
   await play(page);
   await page.evaluate(goldHand);
@@ -1539,13 +1550,14 @@ test('golden hand: celebration never blocks play, rains only outside the board, 
   assert.ok(rain.n > 0, 'a rain of gold falls'); assert.equal(rain.inside, 0, 'no rain particle is aimed across the board'); assert.equal(rain.spark, true, 'board sparkles sit on empty cells');
   await dealt(page);
   const ms = await page.evaluate(t => performance.now() - t, t0);
+  console.log(`     (next tray playable after ${Math.round(ms)} ms)`);
   assert.ok(ms < 1500, 'the next tray was playable after ' + Math.round(ms) + ' ms');
   const m = await page.evaluate(() => { for (let i = 0; i < 3; i++) if (tray[i]) for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (canPlace(tray[i].s, r, c, grid)) return { i, r, c }; });
   await dragPiece(page, m.i, m.r, m.c);                // the player can play straight away, through the glow
   await page.waitForFunction(() => goldRain.length + (goldenCele ? 1 : 0) === 0, null, { timeout: 15000, polling: 100 });   // waits for the celebration to end, however long a slow runner takes
   assert.equal(await page.evaluate(() => goldRain.length + (goldenCele ? 1 : 0)), 0, 'everything has finished');
   assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
-}, { timing: true });
+});
 
 test('golden hand: the arrival sequence does not block input and the plan draws under a drag without errors', async ({ page, errors }) => {
   await play(page);
