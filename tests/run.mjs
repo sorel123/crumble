@@ -586,6 +586,22 @@ test('feel: the menu, a new run and the Admin panel each drop a press queued beh
   }
 });
 
+test('feel: the hidden panel goes below the Settings footer row when the note sits in one', async ({ page }) => {
+  await play(page); await dealt(page);
+  const r = await page.evaluate(() => {
+    const note = el('setNote'), foot = document.createElement('div');
+    foot.className = 'setfoot'; note.before(foot); foot.append(note);
+    toggleFeelLab();
+    const box = el('feelLab'), res = { inFoot: foot.contains(box), after: foot.nextElementSibling === box };
+    toggleFeelLab(); foot.before(note); foot.remove();
+    toggleFeelLab();
+    res.plain = el('setNote').nextElementSibling === el('feelLab');
+    toggleFeelLab();
+    return res;
+  });
+  assert.deepEqual(r, { inFoot: false, after: true, plain: true });
+});
+
 // The release rule is unchanged: the slot after the last move is where the piece goes, drawn or not.
 for (const drawn of [false, true])
   test(`feel: move to another cell and lift ${drawn ? 'after' : 'before'} the next frame: the piece lands on the new cell, the log says what was drawn`, async ({ page }) => {

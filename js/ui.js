@@ -300,7 +300,7 @@ function toggleFeelLab(){
   const old=el('feelLab'); if(old){ old.remove(); return; }
   const box=document.createElement('div'); box.id='feelLab'; box.style.cssText='display:flex;flex-direction:column;gap:8px;align-items:center;width:100%';
   box.onclick=e=>e.stopPropagation();
-  el('setNote').after(box); renderFeelLab();
+  (el('setNote').closest('.setfoot')||el('setNote')).after(box); renderFeelLab();   // below the Settings footer row, wherever the note sits
 }
 el('startBtn').onclick=e=>{e.stopPropagation();ac();homeCrumble();mode='endless';lvl=null;saveMode();start();};   // (8.3) the logo crumbles as the game starts
 el('againBtn').onclick=e=>{e.stopPropagation();el('overCard').hidden=true;start();};
