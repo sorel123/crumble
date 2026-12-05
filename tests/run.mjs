@@ -5399,6 +5399,127 @@ test('fix: an Avalanche that empties the board is a clean sweep whose show start
   assert.ok(r.banners.indexOf('AVALANCHE!') < r.banners.indexOf('CLEAN SWEEP'), 'AVALANCHE! first, then CLEAN SWEEP, one at a time');
 });
 
+// ── Lonely gems crumble (js/avalanche.js lonelyCrumble; CFG.LONELY, off by default) ──
+// Row 0 fills with a 1x1 at (0,0). Left after the clear: a lonely gem (3,3), a pair (5,1)-(5,2), a gem against the left wall (4,0)
+// and two gems touching only at a corner (2,5), (3,6): four lonely gems, the pair stays
+const LONE_ROWS = ['01111111', '00000000', '00000100', '00010010', '10000000', '01100000', '00000000', '00000000'];
+const LONE_LEFT = ['00000000', '00000000', '00000000', '00000000', '00000000', '01100000', '00000000', '00000000'];
+const loneDrop = (page, rows, at = [0, 0], pre = '') => page.evaluate(([rows, at, pre]) => {
+  grid = rows.map(r => [...r].map((ch, c) => ch === '1' ? { gi: c % 6, t: 1, f: 0, l: 0 } : null));
+  tray = [{ s: SHAPES[0], gi: 0 }, { s: SHAPES[0], gi: 0 }, { s: SHAPES[0], gi: 0 }];
+  combo = 0; comboMiss = 0; banners.length = 0; shatters.length = 0; tags.length = 0;
+  if (pre) (0, eval)(pre);
+  const s0 = score, sw0 = stats.sweeps, l0 = lonely.gems, ls0 = lonely.swept, j0 = jJumps;
+  place(0, at[0], at[1]);
+  return { board: grid.map(r => r.map(g => g ? 1 : 0).join('')), gained: score - s0, combo, sweeps: stats.sweeps - sw0, gems: lonely.gems - l0, swept: lonely.swept - ls0,
+    jumps: jJumps - j0, banners: banners.map(b => b.txt), lone: shatters.filter(s => s.lone).map(s => ({ r: s.r, c: s.c, tier: s.tier, wait: -s.t0 })),
+    clearWait: Math.max(0, ...shatters.filter(s => !s.lone).map(s => -s.t0)), tags: tags.map(t => t.txt), ava: ava.live ? ava.end : 0 };
+}, [rows, at, pre]);
+
+test('lonely gems: off by default; a clear then leaves single gems alone', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.equal(await page.evaluate(() => CFG.LONELY), false, 'off by default');
+  const r = await loneDrop(page, LONE_ROWS);
+  assert.deepEqual(r.board, ['00000000', ...LONE_ROWS.slice(1)], 'only the row went');
+  assert.deepEqual([r.gems, r.lone.length, r.tags.length], [0, 0, 0], 'nothing crumbled, no tag');
+});
+
+test('lonely gems: on, a clear takes exactly the lonely plain gems (the wall and a corner are no neighbours, a pair stays), LONELY_POINTS each, the combo is the clear\'s own; the cookie\'s gem stays and is a neighbour', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.LONELY = true; });
+  const r = await loneDrop(page, LONE_ROWS);
+  assert.deepEqual(r.board, LONE_LEFT, 'four lonely gems crumbled, the pair stays');
+  assert.equal(r.gems, 4);
+  const [base, lp] = await page.evaluate(() => [SCORE_SCALE + CFG.LINE_POINTS, CFG.LONELY_POINTS]);
+  assert.equal(lp, 5 * SCORE_SCALE);
+  assert.equal(r.gained, base + 4 * lp, 'the piece, the line, and LONELY_POINTS per gem');
+  assert.equal(r.combo, 1, 'the clear alone made the combo');
+  assert.deepEqual(r.tags, ['+' + 4 * lp], 'one small tag');
+  assert.deepEqual(r.lone.map(s => s.r + ',' + s.c).sort(), ['2,5', '3,3', '3,6', '4,0'], 'each breaks in the picture');
+  assert.ok(r.lone.every(s => s.tier === 1 && s.wait > r.clearWait), 'at the smallest size, after the clear\'s pop ' + JSON.stringify(r));
+  assert.equal(r.sweeps, 0);
+  // the cookie on (3,3): its gem never crumbles and keeps (3,4) company; a cookie gem alone on (6,6) stays too, so no sweep
+  const c = await loneDrop(page, ['01111111', '00000000', '00000000', '00011000', '00000000', '00000000', '00000010', '00000000'], [0, 0], 'ck.g = grid[3][3];');
+  assert.deepEqual(c.board, ['00000000', '00000000', '00000000', '00011000', '00000000', '00000000', '00000000', '00000000'], 'the cookie gem and its neighbour stay; the lonely plain gem goes');
+  const c2 = await loneDrop(page, ['01111111', '00000000', '00000000', '00000000', '00000000', '00000000', '00000010', '00000000'], [0, 0], 'ck.g = grid[6][6];');
+  assert.deepEqual([c2.board[6], c2.gems, c2.sweeps], ['00000010', 0, 0], 'a lonely cookie gem stays');
+  await page.evaluate(() => { ck.g = null; });
+});
+
+test('lonely gems: on, a clear that leaves only lonely gems empties the board: exactly one clean sweep (count, sky jump, payoff once)', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.LONELY = true; });
+  const [base, lp, sb, sg] = await page.evaluate(() => [SCORE_SCALE + CFG.LINE_POINTS, CFG.LONELY_POINTS, CFG.SWEEP_BONUS, CFG.SWEEP_PER_GEM]);
+  const r = await loneDrop(page, ['01111111', '00000000', '00000000', '00010000', '00000000', '00000000', '00000010', '00000000']);
+  assert.deepEqual(r.board, Array(8).fill('00000000'));
+  assert.deepEqual([r.sweeps, r.swept, r.jumps, r.banners.filter(b => b === 'CLEAN SWEEP').length], [1, 1, 1, 1], 'one sweep, finished by the crumble');
+  assert.equal(r.gained, base + 2 * lp + sb + 10 * sg, 'the sweep pays once; the crumbled gems count among the swept gems');
+  assert.ok(r.lone.length === 2 && r.lone.every(s => s.tier === 4), 'the sweep breaks them at its size');
+  const q = await loneDrop(page, ['01111111', ...Array(7).fill('00000000')]);   // the clear itself empties the board: nothing to crumble
+  assert.deepEqual([q.sweeps, q.swept, q.gems, q.banners.filter(b => b === 'CLEAN SWEEP').length], [1, 0, 0, 1]);
+  assert.equal(q.gained, base + sb + 8 * sg, 'paid once');
+});
+
+test('lonely gems: on, nothing crumbles in Daily, Challenge, Adventure or the guided first game', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.LONELY = true; });
+  for (const pre of ["mode = 'daily';", "mode = 'challenge';", "mode = 'adventure';", 'guide = { n: 3, ln: 0, sw: false, dn: 0 };']) {
+    const r = await loneDrop(page, LONE_ROWS, [0, 0], pre);
+    await page.evaluate(() => { mode = 'endless'; guide = null; });
+    assert.deepEqual([r.board, r.gems, r.tags.length], [['00000000', ...LONE_ROWS.slice(1)], 0, 0], pre);
+  }
+  assert.deepEqual((await loneDrop(page, LONE_ROWS)).board, LONE_LEFT, 'back in Endless it does');
+});
+
+test('lonely gems: on, a drop that clears nothing crumbles nothing', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.LONELY = true; });
+  const r = await loneDrop(page, LONE_ROWS, [7, 7]);
+  const want = LONE_ROWS.slice(); want[7] = '00000001';
+  assert.deepEqual([r.board, r.gems, r.combo, r.lone.length], [want, 0, 0, 0], 'the lonely gems and the new lonely one stay');
+});
+
+test('lonely gems: the Settings switch is saved and reloads; a run saved mid-crumble resumes on the settled board', async ({ page }) => {
+  await play(page); await dealt(page);
+  await openSet(page);
+  await page.click('#advLook summary');
+  assert.equal(await page.isChecked('#loneOn'), false, 'off');
+  assert.equal(await page.evaluate(() => el('loneOn').closest('label').textContent), 'Lonely gems crumble (new)');
+  await page.click('#loneOn');
+  await closeSet(page);
+  assert.ok(await page.evaluate(() => CFG.LONELY === true && JSON.parse(localStorage.getItem('crumble.skins')).lone === true), 'on, and saved');
+  const r = await loneDrop(page, LONE_ROWS);
+  const mid = await page.evaluate(() => ({ run: localStorage.getItem('crumble.run'), busy: fxBusy(), breaking: shatters.filter(s => s.lone && s.t < 0).length }));
+  assert.ok(mid.busy && mid.breaking === 4, 'the crumble is still to play, and keeps the frame pacer busy');
+  const saved = JSON.parse(mid.run);
+  assert.deepEqual(saved.grid.map(row => row.map(v => v >= 0 ? 1 : 0).join('')), LONE_LEFT, 'the save has the settled board');
+  await page.reload(); await toGame(page);
+  await page.waitForFunction(() => state === 'play');
+  assert.equal(await page.evaluate(() => CFG.LONELY), true, 'the switch came back on');
+  await openSet(page); await page.click('#advLook summary');
+  assert.equal(await page.isChecked('#loneOn'), true, 'and shows it');
+  await closeSet(page);
+  assert.deepEqual(await boardStr(page), r.board, 'resumed: the settled board');
+  assert.equal(await page.evaluate(() => score), saved.score, 'and the score with the crumble in it');
+});
+
+test('lonely gems: with an Avalanche chain the crumble comes once, after the chain has landed', async ({ page }) => {
+  await play(page); await dealt(page);
+  const rows = ['01111111', '10000000', '11100000', '00011100', '00000011', '11011000', '00100111', '10100110'];
+  const pre = 'CFG.AVALANCHE = true; CFG.AVA_CHANCE = 1; CFG.AVA_MAX = 1; CFG.TRANSFORM_COMBO = 99; combo = 4;';
+  const off = await loneDrop(page, rows, [0, 0], pre);
+  await page.waitForFunction(() => !ava.live, null, { timeout: 5000 });
+  assert.deepEqual(off.board.slice(6), ['10000000', '10100110'], 'off: the chain settles with (7,2) alone');
+  await page.evaluate(() => { CFG.LONELY = true; });
+  const on = await loneDrop(page, rows, [0, 0], pre);
+  assert.ok(on.ava > 0, 'an avalanche fell');
+  assert.deepEqual(on.board.slice(6), ['10000000', '10000110'], 'on: the gem the chain left alone crumbled, nothing else');
+  assert.deepEqual([on.gems, on.lone.length, on.tags.length], [1, 1, 1], 'once');
+  assert.equal(on.combo, off.combo, 'the chain\'s combo, untouched');
+  assert.ok(on.lone[0].wait > on.ava - 6, 'it breaks after the chain\'s last landing ' + JSON.stringify(on));
+  assert.equal(on.gained - off.gained, await page.evaluate(() => CFG.LONELY_POINTS));
+});
+
 test('fix: a cannonball that passes the player’s best raises NEW BEST; one that breaks the last gem is a full clean sweep (bonus, count, sky, look, show, save)', async ({ page }) => {
   await play(page);
   await dealt(page);

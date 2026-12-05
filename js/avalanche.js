@@ -128,3 +128,32 @@ function avaStep(dt){                                    // draw.js frame(): the
   for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const g=grid[r][c]; if(g&&g.av) g.av=null; }
 }
 function avaReset(){ ava.live=false; ava.t=0; ava.dir='down'; ava.hint=false; for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const g=grid[r]&&grid[r][c]; if(g&&g.av) g.av=null; } }
+
+/* Lonely gems crumble (CFG.LONELY, a trial, off by default; Settings > Look > Advanced, saved `lone`). Endless only, not the
+   guided first game. After a drop that cleared a line, once its clears and any Avalanche chain are done, every gem with no gem
+   beside it (up, down, left, right; the wall is no neighbour) crumbles: LONELY_POINTS each, never a combo step. Once, on the
+   settled board (no cascade: a pair stays). The cookie's gem and a rescue crumb never crumble, and they count as neighbours.
+   As with the avalanche the grid changes at once inside place(); only the break waits `lead` frames, a gem that fell riding
+   down first (its `av`). Reduce Motion: they just go. place() checks for a clean sweep after this, so a sweep pays once.
+   Draws nothing and changes nothing when off. */
+const lonely={gems:0,swept:0};                           // gems crumbled and sweeps a crumble finished, this page (tools/bot-sim.mjs)
+const lonelyOn=()=>!!CFG.LONELY&&mode==='endless'&&!guide;
+function lonelyCrumble(lead){                            // returns the gems it took
+  const nb=(r,c)=>r>=0&&r<N&&c>=0&&c<N&&!!grid[r][c], lone=[];
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    const g=grid[r][c]; if(!g||g.cr||g===ck.g) continue;
+    if(!nb(r-1,c)&&!nb(r+1,c)&&!nb(r,c-1)&&!nb(r,c+1)) lone.push([r,c,g]);
+  }
+  if(!lone.length) return 0;
+  let x=0, y=0;
+  for(const [r,c,g] of lone){
+    grid[r][c]=null; x+=c+.5; y+=r+.5;
+    // the smallest break (tier 1: four quarters, no dust); `av` draws it plain (and riding down, if it fell) until it goes
+    if(!reduce) shatters.push({r,c,gi:g.gi,horiz:true,star:false,big:false,tier:1,t:-lead,t0:-lead,
+      ox:bx+(c+.5)*cell,oy:by+(r+1.5)*cell,av:g.av||[],lone:true});
+  }
+  tags.push({x:bx+x/lone.length*cell,y:by+y/lone.length*cell,txt:'+'+CFG.LONELY_POINTS*lone.length,t:-(lead+4)});
+  toyPlay(lead/60,t=>{ tone(t,{f0:1500,f1:900,pdur:.04,dur:.06,vol:.035,type:'triangle'}); });   // one soft tick (toyPlay: no Math.random)
+  lonely.gems+=lone.length;
+  return lone.length;
+}
