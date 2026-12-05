@@ -379,7 +379,7 @@ function place(idx,r,c){
     }
     // clean sweep — board completely emptied
     if(boardEmpty()){
-      gained+=sweepPayoff(cleared,maxDelay+6);
+      gained+=sweepPayoff(cleared,Math.max(maxDelay,avaHit&&slammedNow&&!reduce?slamAt+48:0)+6);   // after an Avalanche the show also waits for the COMBO slam to go (48: its life, draw.js)
       swept=true;
     }
     const escaped=wasTight&&!swept&&roomOf(packGrid(grid))>=CFG.ROOM_EDGE;   // (6.3) out of the edge or a recovery

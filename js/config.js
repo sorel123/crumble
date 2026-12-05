@@ -380,11 +380,11 @@ const CFG = {
   AVA_STEP:          .1,     // ... plus this per combo step above it ...
   AVA_MAX:           .7,     // ... up to this. A roll, never a rule
   AVA_MIN_MOVE:      6,      // (Avalanche) only when at least this many gems would fall
-  AVA_G:             .016,   // (Avalanche) gravity, cells per frame squared
-  AVA_LEAD:          10,     // (Avalanche) frames after the clear's own pop before the rumble
-  AVA_RUMBLE:        22,     // (Avalanche) frames the board shakes before it lets go
-  AVA_BEAT:          6,      // (Avalanche) frames a landed row waits before it breaks
-  AVA_GAP:           10,     // (Avalanche) frames between a chain clear and the next fall
+  AVA_G:             .028,   // (Avalanche) gravity, cells per frame squared (was .016)
+  AVA_LEAD:          6,      // (Avalanche) frames after the clear's own pop before the rumble (was 10)
+  AVA_RUMBLE:        10,     // (Avalanche) frames the board shakes before it lets go (was 22)
+  AVA_BEAT:          4,      // (Avalanche) frames a landed row waits before it breaks (was 6)
+  AVA_GAP:           6,      // (Avalanche) frames between a chain clear and the next fall (was 10)
   AVA_LEAN:          true,   // (Avalanche) with tilt live, a leaned phone sends the gems to the low wall and full columns clear (else it falls down)
   AVA_LEAN_MIN:      .3,     // (Avalanche) the lean that counts, share of gravity (.3 = about 17 degrees; held in the hand reads under ~.15, a deliberate 25 degree lean ~.42)
   FX_TIMELAPSE:      true,   // (7.5g) the run's boards are recorded (capped, in the run save) and replay on the game-over card (js/timelapse.js)
