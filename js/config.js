@@ -220,6 +220,18 @@ const CFG = {
   GHOST_ALPHA:    0.6,    // how solid the landing ghost is (the "snap" the player sees on the board while the piece glides)
   MAGNET_REACH:   0.75,   // the slot is the nearest valid spot within this many cells of the floating piece, per axis; none in reach = no slot, release returns it
   MAGNET_HOLD:    0.05,   // hysteresis: the current slot is kept until the piece is this much farther out than REACH (or this much nearer another slot)
+  // ── feel build 1: two drags behind a hidden switch (Settings, five taps on the note). FEEL lists the only four values that differ ──
+  FEEL_LAB:       true,   // the hidden panel and the local drag log. true on the test build only: false in any store build
+  FEEL_PRESET:    'A',    // 'A' = the drag as it was, 'B' = the new one (setFeel() in game.js copies FEEL[preset] over the four keys below)
+  DRAG_REL:       false,  // touch and pen: the piece jumps to a fixed home above its tray slot, then moves exactly as far as the finger does. A mouse keeps MOUSE_LIFT
+  TAP_GUARD:      0,      // cells the finger must travel (straight line from touchdown) before a relative drag can have a landing slot. B = 0.25 (guess)
+  HOME_Y_OFF:     0.07,   // the home's centre is this many cells below the board's bottom edge (measured from reference recordings)
+  DRAG_OX_MAX:    1.35,   // most the home may sit sideways from the touchdown, in cells (guess; just over the slot's half width of 1.333, so only an empty-slot handoff is clamped)
+  DRAG_OY_MIN:    1.2,    // the home sits at least this many cells above the touchdown (guess)
+  DRAG_OY_MAX:    3.8,    // ...and at most this many (guess)
+  GHOST_STYLE:    'gem',  // 'gem' (the ghost as it was) | 'matte' (a flat tinted shape with an outline)
+  GHOST_MATTE_ALPHA: 0.75,// how solid the matte ghost is (guess)
+  BUILD_SHA:      'dev',  // npm run build:www writes the commit here, for the drag log's header
   GUIDE:          1.0,    // how much hand choice favours pieces that clear something RIGHT NOW, no sequence needed (0 = off)
   OBVIOUS:        12,     // plan 3.4: score per piece in a hand with an OBVIOUS clear (a 5-7/8 full line with one plain gap it drops into); 0 = off
   OBVIOUS_MAX:    2,      // ...counted for at most this many pieces: one or two easy moves a tray, not three (every tray a gift is too much)
@@ -338,7 +350,7 @@ const CFG = {
   COOKIE_RUN_MAX:    3,      // (cookie) eaten this many in a run and no more land
   COOKIE_TRAYS:      3,      // (cookie) full trays it stays; a bite each tray shows the time left
   COOKIE_LINE:       [3,6],  // (cookie) it prefers a gem whose fullest line holds this many gems (a little work, not a gift)
-  TILT:              true,   // (toy) with motion allowed, leaning the phone rolls the crumb along the board's rim
+  TILT:              false,  // (toy) with motion allowed, leaning the phone rolls the crumb along the board's rim (and leans Avalanche and Bakery gravity). Off until the player switches it on in Settings; a saved choice is kept
   TILT_FLIP:         false,  // (toy) if the crumb rolls uphill on some device, flip the sign
   TILT_DEAD:         .07,    // (toy) lean (share of gravity, ~4 degrees) the phone forgives before the crumb moves
   TILT_PUSH:         1.1,    // (toy) how hard the lean pushes it along the rim, in gravities
@@ -433,4 +445,10 @@ const CFG = {
   BK_DPR:         3,     // the Bakery's canvas and treat sprites: device pixels, capped here
 
   SHOW_TENSION: false    // debug readout; off for the player (Admin can turn it on)
+};
+// Feel build 1: the four values in which the new drag (B) differs from the drag as it was (A). Nothing else differs.
+// B's home spot, full size on the first frame and reach of 1.0 were measured from reference recordings; TAP_GUARD is a guess.
+const FEEL={
+  A:{DRAG_REL:false, FX_PICKUP_GROW:true,  MAGNET_REACH:0.75, TAP_GUARD:0},
+  B:{DRAG_REL:true,  FX_PICKUP_GROW:false, MAGNET_REACH:1.0,  TAP_GUARD:0.25}
 };

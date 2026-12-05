@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
 // `patches` lets a test change what the server returns for a path (e.g. pretend a new deploy):
 //   srv.patches['/sw.js'] = text => text + '// v2'
@@ -50,7 +50,7 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone } = {}) {
   const context = await browser.newContext({
     viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   });
-  await context.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // the game degrades fine without its font
+  await context.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // the font ships in fonts/; a stray request to Google is cut off here (and a test checks none is made)
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -92,6 +92,7 @@ export const setup = (page, { rows, trayShapes }) => page.evaluate(({ rows, tray
 export const geometry = page => page.evaluate(() => ({
   bx, by, cell, trayCenters: [0, 1, 2].map(i => { const R = slotRect(i); return { x: R.x + R.w / 2, y: R.y + R.h / 2 }; }),
   lift: CFG.LIFT,
+  B, by, homeYOff: CFG.HOME_Y_OFF, rel: CFG.DRAG_REL, oxMax: CFG.DRAG_OX_MAX, oyMin: CFG.DRAG_OY_MIN, oyMax: CFG.DRAG_OY_MAX,
 }));
 
 // Where the finger goes so the floating piece's top-left sits at fractional board cell (r, c).
@@ -100,6 +101,17 @@ export const fingerFor = (g, s, r, c) => ({
   x: g.bx + (c + s.cols / 2) * g.cell,
   y: g.by + (r + s.rows) * g.cell + g.cell * g.lift,
 });
+
+// The same for a touch that went down at `from` and picked up the piece in tray slot `slotIdx`. With the relative drag
+// (g.rel) the piece starts at its home above the slot and keeps that offset from the finger, clamped as the game clamps it;
+// without it a finger drags like fingerFor.
+const clampTo = (v, a, b) => Math.min(b, Math.max(a, v));
+export const touchFor = (g, s, r, c, from, slotIdx) => {
+  if (!g.rel) return fingerFor(g, s, r, c);
+  const ox = clampTo(g.trayCenters[slotIdx].x - from.x, -g.oxMax * g.cell, g.oxMax * g.cell);
+  const oy = clampTo(g.by + g.B + g.homeYOff * g.cell - from.y, -g.oyMax * g.cell, -g.oyMin * g.cell);
+  return { x: g.bx + (c + s.cols / 2) * g.cell - ox, y: g.by + (r + s.rows / 2) * g.cell - oy };
+};
 
 // Drag tray piece `i` so it lands with its top-left cell on board cell (r, c): real pointer events.
 export async function dragPiece(page, i, r, c, { dx = 0, dy = 0 } = {}) {

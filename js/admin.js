@@ -68,16 +68,17 @@ const DEV_ACTIONS=[['Fill bonus meter',()=>{ if(!bonus){ bonusMeter=CFG.BONUS_ME
   ['Copy play log',()=>recCopy()],
   ['Clear play log',()=>{ recClear(); }],
   ['Reset unlocks',()=>{ discoveredWorlds.clear(); newLook=false; saveSkinSave(); renderWorlds(); renderLooks(); syncLookDot(); }]];
-// the play log to the clipboard; where there is no clipboard (an iOS web view) it shows in a box to select and copy by hand
-async function recCopy(){
-  const txt=recText();
-  try{ await navigator.clipboard.writeText(txt); pushBanner('PLAY LOG COPIED',(txt.length/1024).toFixed(0)+' KB','#8FF7FF'); return; }catch(_){}
+// a text to the clipboard (the play log, the drag log); where there is no clipboard (an iOS web view) it shows in a box to select and copy by hand
+async function copyTextBox(txt,label){
+  try{ await navigator.clipboard.writeText(txt); pushBanner(label+' COPIED',(txt.length/1024).toFixed(0)+' KB','#8FF7FF'); return; }catch(_){}
+  const old=el('recBox'); if(old) old.remove();
   const box=document.createElement('div'), ta=document.createElement('textarea'), b=document.createElement('button');
   box.id='recBox'; box.style.cssText='position:fixed;inset:8%;z-index:99;display:flex;flex-direction:column;gap:8px;background:#111;padding:10px;border-radius:12px';
   ta.readOnly=true; ta.value=txt; ta.style.cssText='flex:1;width:100%;font:11px monospace;user-select:text;-webkit-user-select:text';
   b.type='button'; b.textContent='Close'; b.onclick=e=>{ e.stopPropagation(); box.remove(); };
   box.onclick=e=>e.stopPropagation(); box.append(ta,b); document.body.append(box); ta.focus(); ta.select();
 }
+const recCopy=()=>copyTextBox(recText(),'PLAY LOG');
 const opt=(...pairs)=>pairs.map(([value,label])=>({value,label}));
 const DEV_CHOICES=[            // [CFG key, label, options, audition fn]
   ['CLEAR_STYLE','Clear style',opt(['crumble','Crumble to rubble'],['squash','Squash to a bar'],['burst','Blocks fly out']),()=>{}],
@@ -309,6 +310,7 @@ function initDev(){
       if(k==='UNLOCK_ALL') renderSkins();
       if(k==='REC_PLAY') try{ localStorage.setItem('crumble.rec',inp.checked?'1':'0'); }catch(_){}
       if(k==='UNLOCK_ALL_WORLDS') renderWorlds();
+      if(k==='TILT'){ el('tiltOn').checked=inp.checked; if(inp.checked) toyAskTilt(true); else toyTiltStop(); }   // the Settings switch's own paths: off stops listening
     };
     refresh.push(()=>{ inp.checked=!!cfgGet(k); });
     row.append(name,inp); list.append(row);
@@ -379,7 +381,7 @@ function initDev(){
   const sync=()=>refresh.forEach(f=>f());
   el('adminBtn').onclick=e=>{
     e.stopPropagation();
-    paused=true; hapSelect('end'); drag=null; shake=0; hesVoid();          // freeze the game while the panel is up
+    paused=true; hapSelect('end'); drag=null; shake=0; hesVoid(); endPending('pause');   // freeze the game while the panel is up (a queued press is dropped too)
     el('setPanel').hidden=true; sync(); el('devPanel').hidden=false;
   };
   el('devClose').onclick=e=>{ e.stopPropagation(); el('devPanel').hidden=true; paused=false; };
