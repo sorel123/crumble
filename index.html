@@ -432,6 +432,7 @@
   #setPanel{z-index:4;justify-content:flex-start;gap:12px;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px))}
   #setList{flex:1 1 auto;min-height:0;width:min(380px,100%);overflow-y:auto;touch-action:pan-y;
            display:flex;flex-direction:column;align-items:center;gap:8px;padding:2px 4px 8px}   /* gap 8: the Classic drag row still fits 390x844 without scrolling */
+  #setList.more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),rgba(0,0,0,.12));mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),rgba(0,0,0,.12))}   /* more below: the list's bottom edge fades until it is scrolled to the end (ui.js setMore) */
   .setgroup{align-self:stretch;text-align:left;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
             margin-top:4px;padding-top:10px;border-top:1px solid var(--divider)}
   .setgroup:first-child{margin-top:0;padding-top:0;border-top:0}
