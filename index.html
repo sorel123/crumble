@@ -21,10 +21,11 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://crumble.win/og-image.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/fredoka-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  /* Fredoka ships with the game (fonts/, SIL Open Font License: fonts/OFL.txt), so nothing is fetched from elsewhere */
+  @font-face{font-family:"Fredoka";font-style:normal;font-weight:300 700;font-display:swap;src:url(fonts/fredoka-latin-wght.woff2) format("woff2");
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
   :root{ --gold:#FFD45C; --ink:#2A1444; --font:"Fredoka","Trebuchet MS",Verdana,system-ui,sans-serif;
     /* theme tokens — Night by default; applyTheme() rewrites them for the light themes */
     --bg:#150B26; --fg:#fff; --btn:rgba(255,255,255,.09); --chip:rgba(255,255,255,.08); --chip-line:rgba(255,255,255,.16);
@@ -456,6 +457,18 @@
   .adv[open]>summary{margin-bottom:10px}
   .adv[open]{align-items:center}
   .setnote{font-size:13px;opacity:.65}
+  #tiltTog>span{text-align:left}
+  .setfoot{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 12px}
+  .privLink{font-family:var(--font);font-size:14px;font-weight:700;color:var(--fg);background:none;border:0;padding:12px 4px;margin:-12px 0;
+            text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  /* Settings > Privacy Policy: the policy itself, over Settings */
+  #privCard{z-index:5;justify-content:flex-start;gap:10px;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px))}
+  .privText{flex:1 1 auto;min-height:0;width:min(380px,100%);overflow-y:auto;touch-action:pan-y;text-align:left;
+            font-size:14px;font-weight:500;line-height:1.5;padding:2px 4px 8px;user-select:text;-webkit-user-select:text}
+  .privText h3{font-size:16px;font-weight:700;color:var(--gold);margin:16px 0 4px}
+  .privText p{margin:6px 0}
+  .privText .date{font-size:13px;opacity:.65}
+  .privText a{color:inherit;font-weight:600}
 
 
   /* modes (plan 4.1) */
@@ -737,7 +750,6 @@
         <label class="tog"><span>Crumb is a toy: grab it and flick it</span><input type="checkbox" id="toyOn"></label>
         <label class="tog"><span>Crumb talks: signs and remarks</span><input type="checkbox" id="talkOn"></label>
         <label class="tog"><span>Crumb's dares and cookies: win them for hats</span><input type="checkbox" id="dareOn"></label>
-        <label class="tog"><span>Tilt: lean the phone and the crumb rolls</span><input type="checkbox" id="tiltOn"></label>
         <label class="tog"><span>Timelapse: replay your run on game over</span><input type="checkbox" id="tlOn"></label>
         <p class="lbl section-lbl">World</p>
         <div class="skins" id="worldGrid"></div>
@@ -746,6 +758,7 @@
         <p class="lbl section-lbl">Motif</p>
         <div class="motifs" id="motifRow"></div>
       </details>
+      <label class="tog" id="tiltTog"><span>Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery</span><input type="checkbox" id="tiltOn"></label>
       <p class="setgroup">Sound</p>
       <div class="togpair"><label class="tog"><span>Sound effects</span><input type="checkbox" id="sndOn"></label>
       <label class="tog"><span>Music</span><select id="musicPick" aria-label="Music"></select></label></div>
@@ -753,12 +766,39 @@
       <p class="lbl section-lbl">Sound style</p>
       <div class="motifs" id="sndSetRow"></div>
     </div>
-    <p class="setnote" id="setNote">Saved as your default for every game.</p>
+    <div class="setfoot"><p class="setnote" id="setNote">Saved as your default for every game.</p><button class="privLink" id="privBtn" type="button">Privacy Policy</button></div>
     <div class="devbtns">
       <button class="ghost" id="adminBtn" hidden>Admin</button>
       <button class="ghost" id="gcSetBtn" type="button" hidden>🏆 Leaderboards</button>
       <button class="cta" id="setDone">Done</button>
     </div>
+  </div>
+
+  <!-- Settings > Privacy Policy: the same text as privacy/index.html (a test keeps them equal), here so it opens offline and over a paused game -->
+  <div class="overlay" id="privCard" hidden>
+    <p class="eyebrow">Privacy Policy</p>
+    <div class="privText" id="privText">
+      <p class="date">Effective December 4, 2026</p>
+      <p><strong>Crumble does not collect any personal data.</strong> There are no accounts, no ads, no analytics and no tracking of any kind.</p>
+      <h3>What stays on your device</h3>
+      <p>Your scores, goals and settings are saved on your own device. So is the game you were playing in Endless, Adventure, the Daily, Challenge and Crumb's Bakery, so you can pick up where you left off. Lab puzzles and a friend's Bakery dare start again when you leave them, and an unfinished Daily ends when the day changes. None of it is sent to us, except what is in a link you choose to share (see Sharing below). When Tilt is on, Crumble uses motion readings on your iPhone to roll Crumb and change game gravity. The readings stay on your iPhone, and you can turn Tilt off in Settings.</p>
+      <h3>iCloud</h3>
+      <p>On iPhone, Crumble also keeps a copy of your progress (best score, stats, goals, unlocked looks, Crumb's cookies and outfits, Adventure stars, and Daily, Challenge and Lab results) in your own iCloud account, so a new iPhone signed in to the same Apple Account picks it up. Settings and a game in progress are not copied. The copy is stored by Apple under <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple's privacy policy</a>, only you can reach it, and we never receive it. You can turn iCloud off for Crumble in your iPhone's Settings.</p>
+      <h3>Deleting Crumble</h3>
+      <p>Deleting Crumble removes the saved game and settings on this iPhone. If iCloud was available, progress such as your best score, goals and unlocked items can return when you reinstall with the same Apple Account. Settings and a game in progress are not in iCloud, so they do not come back. On the website, clearing the site's data in your browser removes what was saved there.</p>
+      <h3>Game Center</h3>
+      <p>On iPhone, Crumble can post your scores and achievements to Apple's Game Center if you are signed in to it. Game Center is run by Apple under <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple's privacy policy</a>. We do not receive your Game Center account, but Apple lets us, as Crumble's developer, view the top scores on Crumble's leaderboards and the Game Center names of the players who set them. You can sign out of Game Center at any time in your iPhone's Settings.</p>
+      <h3>Sharing</h3>
+      <p>Sharing is optional: it happens only when you tap Share (or Send it back, after a friend's Bakery dare), and you choose where it goes. A score picture and its message show your score and your board. A Challenge link carries which challenge it is, the board and pieces of that round, your score, and, when the game has it, your score after each tray. A Bakery link carries the dice for that run's treats, your score and your biggest treat. A link carries no name and nothing else about you. Whoever opens a shared link opens the Crumble website (crumble.win), and the website receives the whole link, including what it carries.</p>
+      <h3>Who Crumble is for</h3>
+      <p>Crumble is a general-audience game for all ages. Because it collects nothing, there is no personal information from anyone for us to hold, share or sell.</p>
+      <h3>Changes</h3>
+      <p>If this ever changes, this page will be updated first and the date above will change with it.</p>
+      <h3>Contact</h3>
+      <p>Questions? Email <a href="mailto:support@crumble.win">support@crumble.win</a>.</p>
+      <p><a href="https://crumble.win/privacy/" target="_blank" rel="noopener">This policy on the web: crumble.win/privacy</a></p>
+    </div>
+    <button class="ghost" id="privBack" type="button">Back</button>
   </div>
 
   <div class="overlay home" id="menuCard" hidden>

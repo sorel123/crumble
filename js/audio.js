@@ -28,10 +28,13 @@ function buildChain(c){
   const setSpeaker=on=>{ for(const h of [hp1,hp2,ohp1,ohp2,mhp1,mhp2]) h.frequency.value=on?220:10; };   // distorts, like a blown speaker
   setSpeaker(CFG.PHONE_SPEAKER);
   m.connect(hp1); hp1.connect(hp2); hp2.connect(tame); tame.connect(lim); lim.connect(c.destination);
+  // the room and the noise come from their own fixed dice, so building the chain never moves the game's Math.random
+  // (it is ~3 x the sample rate of draws, and the sample rate differs between devices)
+  const nrnd=mulberry(0x5eed);
   const len=Math.floor(c.sampleRate*1.0), ir=c.createBuffer(2,len,c.sampleRate), fade=c.sampleRate*.006;
   for(let ch=0;ch<2;ch++){                                           // a small, dark room — a touch of air, not a hall
     const d=ir.getChannelData(ch);
-    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,4.5)*(i<fade?i/fade:1);
+    for(let i=0;i<len;i++) d[i]=(nrnd()*2-1)*Math.pow(1-i/len,4.5)*(i<fade?i/fade:1);
   }
   const conv=c.createConvolver(); conv.buffer=ir;
   const rin=c.createGain(); rin.gain.value=.35;
@@ -39,7 +42,7 @@ function buildChain(c){
   const thin=c.createBiquadFilter(); thin.type='highpass'; thin.frequency.value=150;
   rin.connect(conv); conv.connect(dark); dark.connect(thin); thin.connect(lim);
   const nb=c.createBuffer(1,c.sampleRate,c.sampleRate), nd=nb.getChannelData(0);
-  for(let i=0;i<nd.length;i++) nd[i]=Math.random()*2-1;             // 1s of white noise, shared by every noise hit
+  for(let i=0;i<nd.length;i++) nd[i]=nrnd()*2-1;                  // 1s of white noise, shared by every noise hit
   // recorded sounds: already mixed and mastered, so no processing at all — not even a limiter (a browser
   // compressor isn't transparent on short hits: it shaved ~5dB off one sitting well under its threshold).
   // Headroom comes from the levels instead: every sample is normalized to -1dBFS and played well below it.

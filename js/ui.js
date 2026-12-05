@@ -224,20 +224,25 @@ function buildSettingsUI(){
   el('talkOn').onchange=()=>{ CFG.FX_CRUMB_TALK=el('talkOn').checked; saveSkinSave(); };   // (talk) off: the bubble goes on the next frame
   el('dareOn').onchange=()=>{ CFG.DARES=el('dareOn').checked; saveSkinSave(); };   // (dares) off: the chip goes on the next frame; back on, the run's dare carries on
   el('toyOn').onchange=()=>{ CFG.FX_CRUMB_TOY=el('toyOn').checked; saveSkinSave(); };   // (toy) off: it goes back to its corner on the next frame
-  el('tiltOn').onchange=()=>{ CFG.TILT=el('tiltOn').checked; saveSkinSave(); if(CFG.TILT) toyAskTilt(true); };   // (toy) the switch is a tap, so iOS may ask for motion here
+  el('tiltOn').onchange=()=>{ CFG.TILT=el('tiltOn').checked; saveSkinSave(); if(CFG.TILT) toyAskTilt(true); else toyTiltStop(); };   // (toy) the switch is a tap, so iOS may ask for motion here; off stops listening
   el('tlOn').onchange=()=>{ CFG.FX_TIMELAPSE=el('tlOn').checked; saveSkinSave(); };   // (7.5g) from the next drop; on mid-run, it starts from there
   el('journeyOn').onchange=()=>{ CFG.JOURNEY_SKY=el('journeyOn').checked; saveSkinSave(); syncHomeSky(); };   // (7.5b)
   renderThemes(); renderSndSet(); el('sndOn').checked=!muted; renderMusicPick(); el('journeyOn').checked=CFG.JOURNEY_SKY; renderFxPicks();
 }
 function openSettings(){
   if(newLook){ newLook=false; syncLookDot(); saveSkinSave(); }
+  endPending('pause');                                // a press queued behind a deal or an Avalanche is dropped: it must not pick a piece up once Settings closes
   if(state==='play'){ paused=true; hapSelect('end'); drag=null; shake=0; hesVoid(); }           // the game waits while Settings is open
   renderLooks(); renderThemes(); renderWorlds(); renderSkins(); renderMotifs(); renderSndSet(); el('sndOn').checked=!muted; renderMusicPick(); el('journeyOn').checked=CFG.JOURNEY_SKY; renderFxPicks();
   el('setPanel').hidden=false;
+  if(el('feelLab')) renderFeelLab();
 }
 el('setBtn').onclick=e=>{ e.stopPropagation(); openSettings(); };
 el('startSettings').onclick=e=>{ e.stopPropagation(); openSettings(); };
 el('setDone').onclick=e=>{ e.stopPropagation(); el('setPanel').hidden=true; if(!overlayOpen()) paused=false; };   // opened over the mode menu, the game still waits
+// Settings > Privacy Policy: a card over Settings with the policy's own text (works offline; the game stays paused behind Settings)
+el('privBtn').onclick=e=>{ e.stopPropagation(); el('privText').scrollTop=0; el('privCard').hidden=false; };
+el('privBack').onclick=e=>{ e.stopPropagation(); el('privCard').hidden=true; };
 // The hesitation log (plan 3.4) for the developer on the player's phone, where the home-screen app has no URL bar for ?dev: five quick
 // taps on the note at the bottom of Settings turn it into the log's medians. Nothing changes for the player's otherwise.
 let hesTaps=[];
@@ -249,7 +254,57 @@ el('setNote').onclick=e=>{
   const d=dragPerf();                                 // (speed) how smoothly a held piece was drawn on this phone
   el('setNote').textContent=(h.n?`Last ${h.n} trays (${h.total} kept): first pickup ${sec(h.pick)}, pickup to drop ${sec(h.place)}, first drop clears ${h.clr}%`:'No hesitation samples yet')
     +(d?` · Drag: ${d.fps} fps, ${d.late}% late frames, worst ${d.worst} ms (${d.n} frames)`:'');
+  if(CFG.FEEL_LAB) toggleFeelLab();
 };
+// Feel build 1 (CFG.FEEL_LAB, test builds only): the same five taps also show, or hide again, a small panel under the note.
+// "Feel 1 / 2" switches between the two drags without naming them (1 is A, the drag as it was; 2 is B, the new one: the key
+// is printed in the panel), "Ghost 1 / 2" switches the landing ghost, and the drag log can be read and copied out.
+function feelStats(p){
+  const D=dlog.buf.filter(e=>e.type==='d'&&e.p===p), n=D.length, k=v=>D.filter(e=>e.kind===v).length;
+  if(!n) return `${p}: no drags yet`;
+  const C=D.filter(e=>e.kind==='commit'), aimed=C.length+k('return'), pct=(a,b)=>b?Math.round(a*100/b)+'%':'-';
+  const mean=f=>C.length?(C.reduce((a,e)=>a+e[f],0)/C.length).toFixed(2):'-', f1=D.map(e=>e.f1Ms).filter(v=>v>=0).sort((a,b)=>a-b);
+  return `${p}: ${n} drags (${C.length} placed, ${k('return')} returned, ${k('cancel')} cancelled, ${k('tap')} taps) · returned ${pct(k('return'),aimed)} of aimed`
+    +` · slot under 60 ms old ${pct(C.filter(e=>e.age<60).length,C.length)} · ghost differed ${pct(C.filter(e=>String(e.dSlot)!==String(e.cSlot)).length,C.length)}`
+    +` · mean dr ${mean('dr')} dc ${mean('dc')} · line nearby ${C.filter(e=>e.altClr).length} · near miss ${D.filter(e=>e.nearRet).length}`
+    +` · queued ${D.filter(e=>e.q).length} · first frame ${f1.length?f1[f1.length>>1]+' ms':'-'}`;
+}
+function renderFeelLab(){
+  const box=el('feelLab'); if(!box) return;
+  dragLogSave();                                      // the panel is open, no piece is held: a safe moment to write the log down
+  const feel=CFG.FEEL_PRESET==='B'?2:1, ghost=CFG.GHOST_STYLE==='matte'?2:1, d=dragPerf();
+  const last=dlog.buf[dlog.buf.length-1], lost=dlog.buf.filter(e=>e.type==='q').length;
+  box.textContent='';
+  const row=(label,cur,pick)=>{
+    const r=document.createElement('div'); r.style.cssText='display:flex;gap:8px;align-items:center;justify-content:center';
+    const t=document.createElement('span'); t.textContent=label; r.append(t);
+    for(const v of [1,2]){
+      const b=document.createElement('button'); b.type='button'; b.className='ghost'; b.textContent=String(v); b.dataset.v=v; b.id='feel'+label+v;
+      b.setAttribute('aria-pressed',String(v===cur)); b.style.cssText='min-width:52px;'+(v===cur?'outline:2px solid currentColor;':'opacity:.55;');
+      b.onclick=e=>{ e.stopPropagation(); pick(v); renderFeelLab(); };
+      r.append(b);
+    }
+    box.append(r);
+  };
+  row('Feel',feel,v=>{ setFeel(v===2?'B':'A'); try{ localStorage.setItem('crumble.feel',CFG.FEEL_PRESET); }catch(e){} });
+  row('Ghost',ghost,v=>{ CFG.GHOST_STYLE=v===2?'matte':'gem'; try{ localStorage.setItem('crumble.ghost',CFG.GHOST_STYLE); }catch(e){} });
+  const out=document.createElement('p'); out.id='feelOut'; out.style.cssText='margin:0;font-size:11px;line-height:1.35;opacity:.8;white-space:pre-wrap;text-align:left';
+  out.textContent=`Key: Feel 1 = A (the drag as it was), Feel 2 = B (the new drag). Ghost 1 = gem, Ghost 2 = matte.\n`
+    +`Now: Feel ${feel} (${CFG.FEEL_PRESET}), Ghost ${ghost} (${CFG.GHOST_STYLE}).\n`
+    +`Log: ${dlog.buf.length} of ${DLOG_MAX} entries, ${lost} queued presses dropped.\n${feelStats('A')}\n${feelStats('B')}\n`
+    +(last?'Last: '+(last.type==='q'?`queued press (${last.why}) ended ${last.out} after ${last.qMs} ms`
+      :`${last.p} ${last.kind}${last.cSlot?' at row '+last.cSlot[0]+' col '+last.cSlot[1]:''}, ${last.ms} ms, ${last.dist} cells${last.q?', queued '+last.qMs+' ms ('+last.q+')':''}`)+'\n':'')
+    +(d?`Frames while dragging: ${d.fps} fps, ${d.late}% late, worst ${d.worst} ms (${d.n} frames)`:'No drag frames yet');
+  const cp=document.createElement('button'); cp.type='button'; cp.className='ghost'; cp.id='feelCopy'; cp.textContent='Copy drag log';
+  cp.onclick=e=>{ e.stopPropagation(); copyTextBox(dragLogExport(),'DRAG LOG'); };
+  box.append(out,cp);
+}
+function toggleFeelLab(){
+  const old=el('feelLab'); if(old){ old.remove(); return; }
+  const box=document.createElement('div'); box.id='feelLab'; box.style.cssText='display:flex;flex-direction:column;gap:8px;align-items:center;width:100%';
+  box.onclick=e=>e.stopPropagation();
+  (el('setNote').closest('.setfoot')||el('setNote')).after(box); renderFeelLab();   // below the Settings footer row, wherever the note sits
+}
 el('startBtn').onclick=e=>{e.stopPropagation();ac();homeCrumble();mode='endless';lvl=null;saveMode();start();};   // (8.3) the logo crumbles as the game starts
 el('againBtn').onclick=e=>{e.stopPropagation();el('overCard').hidden=true;start();};
 el('gcOverBtn').onclick=el('gcSetBtn').onclick=e=>{e.stopPropagation();gcShow();};   // (1.1 F) Game Center's dashboard
