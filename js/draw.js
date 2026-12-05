@@ -994,6 +994,10 @@ function frame(now){
 
   if(drag&&tray[drag.i]){ drag.g=Math.min(1,drag.g+dt*CFG.PICKUP_GROW); updateSlot(); }   // the pickup lift moves the piece without a pointer event
   const gh=drag&&tray[drag.i]&&drag.slot?{r:drag.slot.r,c:drag.slot.c,s:tray[drag.i].s}:null;   // the one landing answer (see updateSlot)
+  if(drag&&tray[drag.i]){                             // (drag log) what this frame shows: the first frame with the piece, the first with a ghost, the ghost drawn last
+    const tn=performance.now(); drag.dSlot=drag.slot; drag.dT=tn;
+    if(drag.f1<0) drag.f1=tn; if(gh&&drag.g1<0) drag.g1=tn;
+  }
   if(gh){
     let L;
     if(gh.s.star) L={rows:[gh.r],cols:[gh.c]};                 // preview the whole cross
@@ -1009,8 +1013,16 @@ function frame(now){
     L.rows.forEach(r=>ctx.fillRect(bx,by+r*cell,B,cell));
     L.cols.forEach(c=>ctx.fillRect(bx+c*cell,by,cell,B));
     ctx.globalAlpha=1;
-    if(!CFG.FX_MAGNET)                                          // gliding (default): a ghost marks exactly where it lands; with the magnet on, the piece itself sits there
-      for(const [dr,dc] of gh.s.cells) gem(tray[drag.i].gi,bx+(gh.c+dc)*cell,by+(gh.r+dr)*cell,cell,1,CFG.GHOST_ALPHA,0);
+    if(!CFG.FX_MAGNET){                                         // gliding (default): a ghost marks exactly where it lands; with the magnet on, the piece itself sits there
+      if(CFG.GHOST_STYLE==='matte'){                            // (feel build) a flat tinted shape with a crisp outline instead of a see-through gem
+        const pd=cell*0.04, rad=cell*0.14, lt=theme().light, ga=CFG.GHOST_MATTE_ALPHA;
+        ctx.fillStyle=lt?`hsla(${hue} 45% 42% / ${ga*0.55})`:`hsla(${hue} 42% 24% / ${ga})`;
+        ctx.strokeStyle=lt?`hsla(${hue} 65% 36% / ${Math.min(1,ga*0.9)})`:`hsla(${hue} 70% 62% / ${Math.min(1,ga*0.85)})`;
+        ctx.lineWidth=1.5;
+        for(const [dr,dc] of gh.s.cells){ roundPath(ctx,bx+(gh.c+dc)*cell+pd,by+(gh.r+dr)*cell+pd,cell-pd*2,cell-pd*2,rad); ctx.fill(); ctx.stroke(); }
+      }
+      else for(const [dr,dc] of gh.s.cells) gem(tray[drag.i].gi,bx+(gh.c+dc)*cell,by+(gh.r+dr)*cell,cell,1,CFG.GHOST_ALPHA,0);
+    }
     if(gh.s.star && CFG.FX_STAR_BURST){            // (4.5b) full-length beams, a twinkle on every gem that would go, and the count
       const bn=starAt(gh.r,gh.c), best=starBest(grid).n, tw=reduce?0.7:0.6+0.4*Math.sin(now*0.012);
       ctx.globalAlpha=0.55*tw; ctx.fillStyle='#fff';
@@ -1464,7 +1476,7 @@ const ORB_MS=430;
 let orbTarget=null, orbTargetAt=0, bumpUntil=0;
 function stepOrbs(now,dt){
   if(!orbs.length) return;
-  if(now-orbTargetAt>500){ const r=el('scoreVal').getBoundingClientRect(); orbTarget={x:r.left+r.width/2,y:r.top+r.height/2}; orbTargetAt=now; }
+  if(!orbTarget || now-orbTargetAt>500){ const r=el('scoreVal').getBoundingClientRect(); orbTarget={x:r.left+r.width/2,y:r.top+r.height/2}; orbTargetAt=now; }
   const T=orbTarget, sec=dt/60;
   ctx.save(); ctx.globalCompositeOperation='lighter';
   for(let i=orbs.length-1;i>=0;i--){
