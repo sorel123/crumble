@@ -2,7 +2,7 @@
 //   npm test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, fingerFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog } from './harness.mjs';
+import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog } from './harness.mjs';
 import { expectedAssets } from '../tools/stamp-sw.mjs';
 import { TimingMiss, timingBound, realErrors, verdict } from './timing.mjs';
 // A launch with a saved run opens on the front menu (Continue / Back to the game); tests that reload go straight back to the game.
@@ -414,6 +414,428 @@ test('every piece floats the same height above the finger', async ({ page }) => 
     await frames(page, 30);
   }
   gaps.forEach(d => near(d, g.cell * g.lift, 'gap below the piece'));
+});
+
+// ── Feel build 1: the queued press, the drag log, and the new drag (preset B) behind the hidden switch ──
+
+const dragLog = page => page.evaluate(() => dlog.buf.slice());
+const lastLog = async page => (await dragLog(page)).at(-1);
+// play is locked the two ways it is in a game: a tray still being dealt, or an Avalanche still falling
+const lockPlay = (page, why) => page.evaluate(why => {
+  if (why === 'ava') { ava.live = true; ava.t = 0; ava.end = 1e9; }
+  else { window.__go = false; dealing = { it: (function* () { while (!window.__go) yield; })(), wait: 0 }; }
+}, why);
+const unlockPlay = async page => {
+  await page.evaluate(() => { window.__go = true; if (ava.live) ava.end = 0; });
+  await page.waitForFunction(() => !dealing && !ava.live, null, { timeout: 5000 });
+  await frames(page, 3);
+};
+// the tests open with no notch or home bar; the home's clamps were chosen for the phone's safe areas (59 pt above, 34 pt below)
+const phoneInsets = page => page.evaluate(() => { safeProbe.style.paddingTop = '59px'; safeProbe.style.paddingBottom = '34px'; layout(); });
+const D_KEYS = ['type', 't', 'ses', 'p', 'gs', 'm', 'sh', 'q', 'qMs', 'ms', 'f1Ms', 'g1Ms', 'tapOx', 'tapOy', 'clx', 'cly', 'path', 'dist', 'spd', 'upOk', 'upDx', 'upDy', 'armed', 'upArm',
+  'dSlot', 'dAt', 'mSlot', 'uSlot', 'cSlot', 'pSlot', 'age', 'kind', 'dr', 'dc', 'rfr', 'rfc', 'nearRet', 'altClr'];
+const Q_KEYS = ['type', 't', 'ses', 'p', 'm', 'why', 'qMs', 'out', 'tapOx', 'tapOy'];
+
+for (const why of ['deal', 'ava'])
+  test(`feel: a swipe that starts ${why === 'deal' ? 'while the tray is dealing' : 'during an Avalanche'} picks up the piece that was pressed, and a second finger does not steal it`, async ({ page }) => {
+    await play(page); await dealt(page);
+    await watchPlace(page);
+    await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
+    const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0];
+    const to = touchFor(g, { rows: 2, cols: 2 }, 3, 3, from, 0);
+    await lockPlay(page, why);
+    await f.down(1, from.x, from.y);
+    await f.move(1, to.x, to.y, 3);                               // onto the board before play unlocks
+    await frames(page, 3);
+    const q = await page.evaluate(() => ({ drag: !!drag, id: pendingPress && pendingPress.id, downX: pendingPress && pendingPress.downX, why: pendingPress && pendingPress.why }));
+    assert.equal(q.drag, false, 'nothing is picked up while play is locked');
+    assert.equal(q.why, why);
+    near(q.downX, from.x, 'the press keeps where it landed');
+    await f.down(2, g.trayCenters[1].x, g.trayCenters[1].y);      // a second finger on another piece
+    await frames(page, 2);
+    assert.deepEqual(await page.evaluate(() => [pendingPress.id, pendingPress.downX]), [q.id, q.downX], 'the second finger does not take the queued press');
+    await f.up(2);
+    assert.equal(await page.evaluate(() => pendingPress && pendingPress.id), q.id, 'nor does its lift end it');
+    await unlockPlay(page);
+    await page.waitForFunction(() => drag && drag.i === 0, null, { timeout: 2000 });
+    await frames(page, 10);
+    assert.deepEqual((await dragView(page)).slot, { r: 3, c: 3 }, 'the drag starts where the finger is now');
+    await f.up(1);
+    assert.deepEqual(await placed(page), [[0, 3, 3]], 'the pressed piece lands where it was aimed');
+    const e = await lastLog(page);
+    assert.deepEqual(Object.keys(e), D_KEYS, 'the drag entry has exactly the agreed fields');
+    assert.deepEqual([e.type, e.q, e.kind, e.cSlot, e.p], ['d', why, 'commit', [3, 3], 'A']);
+    assert.ok(e.qMs > 0, 'the wait is logged: ' + e.qMs);
+    assert.equal((await dragLog(page)).filter(x => x.type === 'q').length, 0, 'a queued press that became a drag leaves no abandoned entry');
+  });
+
+test('feel: a queued press that is lifted, cancelled, backgrounded or paused before play unlocks is logged and picks nothing up', async ({ page }) => {
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0];
+  const to = touchFor(g, { rows: 2, cols: 2 }, 3, 3, from, 0);
+  const ends = {
+    up: () => f.up(1),
+    cancel: () => f.cancel(),
+    bg: () => page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; }),
+    pause: () => page.evaluate(() => { openSettings(); el('setDone').click(); }),
+  };
+  let n = 0;
+  for (const why of ['deal', 'ava']) for (const out of Object.keys(ends)) {
+    await lockPlay(page, why);
+    await f.down(1, from.x, from.y);
+    await f.move(1, to.x, to.y, 3);
+    assert.ok(await page.evaluate(() => !!pendingPress), `${why}/${out}: queued`);
+    await ends[out]();
+    assert.equal(await page.evaluate(() => pendingPress), null, `${why}/${out}: the queued press is gone`);
+    await unlockPlay(page);
+    await frames(page, 4);
+    assert.equal(await page.evaluate(() => drag), null, `${why}/${out}: nothing is picked up when play unlocks`);
+    if (out === 'bg' || out === 'pause') await f.up(1);            // the finger that was still down
+    await frames(page, 2);
+    assert.deepEqual(await placed(page), [], `${why}/${out}: nothing is placed`);
+    const e = await lastLog(page);
+    assert.deepEqual(Object.keys(e), Q_KEYS);
+    assert.deepEqual([e.type, e.why, e.out], ['q', why, out]);
+    assert.ok(e.qMs > 0 && Math.abs(e.tapOx) < 0.05, `${why}/${out}: wait and touchdown offset logged: ${e.qMs}, ${e.tapOx}`);
+    assert.equal((await dragLog(page)).length, ++n, 'one entry per queued press');
+  }
+  // a press on the board while play is locked is not queued at all
+  await lockPlay(page, 'deal');
+  await f.down(1, g.bx + 4 * g.cell, g.by + 4 * g.cell);
+  assert.equal(await page.evaluate(() => pendingPress), null, 'only presses below the board wait');
+  await f.up(1);
+  // a new first finger while one is queued: the queued one's lift was lost, and the new press takes its place (still dealing: it waits)
+  const down = (id, primary = true) => page.evaluate(({ x, y, id, primary }) => onDown({ pointerId: id, pointerType: 'touch', isPrimary: primary, clientX: x, clientY: y, target: document.body }), { ...from, id, primary });
+  await down(71); await down(72);
+  assert.equal(await page.evaluate(() => pendingPress && pendingPress.id), 72, 'the new first finger is queued in place of the lost one');
+  assert.equal((await lastLog(page)).out, 'lost');
+  const nLost = (await dragLog(page)).length;
+  await down(74, false);                                          // a genuine second finger still changes nothing
+  assert.equal(await page.evaluate(() => pendingPress && pendingPress.id), 72, 'a second finger does not replace the queued press');
+  assert.equal((await dragLog(page)).length, nLost, 'nor is anything logged for it');
+  // the same with play already unlocked (the deal ended this very frame): the new first finger picks the piece up at once
+  await page.evaluate(({ x, y }) => { window.__go = true; dealing = null; onDown({ pointerId: 75, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, target: document.body }); }, from);
+  assert.deepEqual(await page.evaluate(() => [pendingPress, drag && drag.id, drag && drag.i]), [null, 75, 0], 'the new press starts a drag');
+  assert.equal((await lastLog(page)).out, 'lost');
+  await page.evaluate(({ x, y }) => onUp({ pointerId: 75, clientX: x, clientY: y }), from);
+  assert.equal(await page.evaluate(() => drag), null);
+  assert.deepEqual(await placed(page), [], 'lifted over the tray: it goes home');
+  // an empty tray when play unlocks: no piece to take
+  await frames(page, 2);
+  await lockPlay(page, 'deal');
+  await page.evaluate(({ x, y }) => { onDown({ pointerId: 73, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, target: document.body }); tray = [null, null, null]; }, from);
+  await unlockPlay(page);
+  assert.equal((await lastLog(page)).out, 'miss');
+  assert.equal(await page.evaluate(() => drag), null);
+});
+
+test('feel: a drag log that throws never blocks a move: the piece is placed once and the next one can be picked up', async ({ page }) => {
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
+  const g = await geometry(page), f = await fingers(page);
+  await page.evaluate(() => { dragLogDrop = dragLogQueued = () => { throw new Error('log broke'); }; });
+  const from = g.trayCenters[0], to = touchFor(g, { rows: 2, cols: 2 }, 3, 3, from, 0);
+  await f.down(1, from.x, from.y);
+  await f.move(1, to.x, to.y, 4);
+  await frames(page, 6);
+  await f.up(1);
+  await frames(page, 2);
+  assert.deepEqual(await placed(page), [[0, 3, 3]], 'exactly one placement');
+  assert.equal(await page.evaluate(() => drag), null, 'the drag is cleaned up');
+  // a queued press lifted before play unlocks is dropped too, with the log still broken
+  await lockPlay(page, 'deal');
+  await f.down(1, g.trayCenters[1].x, g.trayCenters[1].y);
+  assert.ok(await page.evaluate(() => !!pendingPress));
+  await f.up(1);
+  assert.equal(await page.evaluate(() => pendingPress), null, 'the queued press is gone');
+  await unlockPlay(page);
+  await f.down(1, g.trayCenters[1].x, g.trayCenters[1].y);
+  await frames(page, 2);
+  assert.equal(await page.evaluate(() => drag && drag.i), 1, 'the next piece picks up');
+  await f.up(1);
+  await frames(page, 2);
+  assert.equal(await page.evaluate(() => drag), null);
+  assert.deepEqual(await placed(page), [], 'lifted where it was picked up: nothing else is placed');
+});
+
+test('feel: the menu, a new run and the Admin panel each drop a press queued behind an Avalanche', async ({ page, server }) => {
+  await page.goto(server.url + '?dev');
+  await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await play(page); await dealt(page);
+  await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0];
+  const paths = {
+    menu: () => page.evaluate(() => { openMenu(); }),
+    reset: () => page.evaluate(() => { start(); }),
+    admin: () => page.evaluate(() => { el('adminBtn').click(); }),
+  };
+  const resume = () => page.evaluate(() => { hideMenus(); el('devPanel').hidden = true; el('setPanel').hidden = true; paused = false; });
+  for (const out of Object.keys(paths)) {
+    await dealt(page);
+    await lockPlay(page, 'ava');
+    await f.down(1, from.x, from.y);
+    assert.ok(await page.evaluate(() => !!pendingPress), `${out}: queued`);
+    await paths[out]();
+    assert.equal(await page.evaluate(() => pendingPress), null, `${out}: the queued press is gone`);
+    assert.deepEqual([(await lastLog(page)).type, (await lastLog(page)).out], ['q', 'pause'], `${out}: logged as paused`);
+    await resume();
+    await page.evaluate(() => { ava.live = false; ava.end = 0; });
+    await frames(page, 4);
+    assert.equal(await page.evaluate(() => drag), null, `${out}: nothing is picked up afterwards`);
+    await f.up(1);
+    await frames(page, 2);
+  }
+});
+
+test('feel: the hidden panel goes below the Settings footer row when the note sits in one', async ({ page }) => {
+  await play(page); await dealt(page);
+  const r = await page.evaluate(() => {
+    // Works whether or not Settings already has a footer row around the note.
+    const note = el('setNote'), real = note.closest('.setfoot');
+    let foot = real;
+    if (!foot) { foot = document.createElement('div'); foot.className = 'setfoot'; note.before(foot); foot.append(note); }
+    toggleFeelLab();
+    const box = el('feelLab'), res = { inFoot: foot.contains(box), after: foot.nextElementSibling === box };
+    toggleFeelLab();
+    const home = note.parentNode, next = note.nextSibling;
+    foot.before(note);
+    toggleFeelLab();
+    res.plain = note.nextElementSibling === el('feelLab');
+    toggleFeelLab();
+    if (real) home.insertBefore(note, next); else foot.remove();
+    return res;
+  });
+  assert.deepEqual(r, { inFoot: false, after: true, plain: true });
+});
+
+// The release rule is unchanged: the slot after the last move is where the piece goes, drawn or not.
+for (const drawn of [false, true])
+  test(`feel: move to another cell and lift ${drawn ? 'after' : 'before'} the next frame: the piece lands on the new cell, the log says what was drawn`, async ({ page }) => {
+    await play(page); await dealt(page);
+    await watchPlace(page);
+    await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
+    const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0], s = { rows: 2, cols: 2 };
+    const a = touchFor(g, s, 3, 3, from, 0), b = touchFor(g, s, 3, 5, from, 0);
+    await page.evaluate(() => { const of = frame; frame = function (now) { if (window.__hold) { requestAnimationFrame(frame); return; } of(now); }; });
+    await f.down(1, from.x, from.y);
+    await f.move(1, a.x, a.y, 4);
+    await frames(page, 10);                                        // the ghost at (3,3) is on screen
+    await page.evaluate(() => { window.__hold = true; });          // no frame is drawn from here...
+    await f.move(1, b.x, b.y, 1);
+    if (drawn) { await page.evaluate(() => { window.__hold = false; }); await frames(page, 3); await page.evaluate(() => { window.__hold = true; }); }   // ...unless this case lets one through
+    await f.up(1);
+    await page.evaluate(() => { window.__hold = false; });
+    assert.deepEqual(await placed(page), [[0, 3, 5]], 'the piece goes where the last move put it');
+    const e = await lastLog(page);
+    assert.deepEqual([e.dSlot, e.mSlot, e.cSlot], drawn ? [[3, 5], [3, 5], [3, 5]] : [[3, 3], [3, 5], [3, 5]]);
+    assert.deepEqual([e.pSlot, e.kind, e.upOk], [[3, 3], 'commit', 1]);
+    assert.ok(e.dAt >= 0 && e.f1Ms >= 0 && e.g1Ms >= e.f1Ms, `frame times are logged: ${e.dAt}, ${e.f1Ms}, ${e.g1Ms}`);
+  });
+
+test('feel B: a tap or a small wiggle on a tray piece sends it back, a short slide along the bottom row places it, a fast swipe after a queued press places it', async ({ page }) => {
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  await page.evaluate(() => setFeel('B'));
+  await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] });      // flat 1x3 bars: at home each hangs just over the bottom row
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0], c = g.cell;
+  assert.equal(g.rel, true);
+  const back = async (what, kind) => {
+    await frames(page, 2);
+    assert.deepEqual(await placed(page), [], what + ': nothing is placed');
+    assert.equal(await page.evaluate(() => !!tray[0]), true, what + ': the piece is still in the tray');
+    const e = await lastLog(page);
+    assert.deepEqual([e.kind, e.armed, e.cSlot], [kind, 0, null], what);
+    await frames(page, 30);
+  };
+  // 1. tap and lift
+  await f.down(1, from.x, from.y);
+  await frames(page, 3);
+  const v = await dragView(page);
+  assert.equal(v.slot, null, 'a held, unmoved piece has no landing slot');
+  near(v.cx, from.x, 'full size at its home on the first frames'); near(v.cy, g.by + g.B + g.homeYOff * c, 'home height');
+  await f.up(1);
+  await back('tap', 'tap');
+  // 2. small wiggles, always under a quarter of a cell from the touchdown: sideways, then downward
+  await f.down(1, from.x, from.y);
+  for (const dx of [0.2, -0.2, 0.15, 0]) { await f.move(1, from.x + dx * c, from.y, 2); await frames(page, 1); }
+  assert.equal((await dragView(page)).slot, null);
+  await f.up(1);
+  await back('sideways wiggle', 'tap');
+  await f.down(1, from.x, from.y);
+  for (const dy of [0.2, 0.05, 0.22]) { await f.move(1, from.x, from.y + dy * c, 2); await frames(page, 1); }
+  await f.up(1);
+  await back('downward wiggle', 'tap');
+  assert.ok((await lastLog(page)).path > 0.25, 'the wiggle moved farther in total than the guard, but never that far from the touchdown');
+  // 3. a deliberate short slide along the bottom row
+  await f.down(1, from.x, from.y);
+  await f.move(1, from.x + 1.0 * c, from.y, 4);
+  await frames(page, 3);
+  assert.deepEqual((await dragView(page)).slot, { r: 7, c: 1 });
+  await f.up(1);
+  assert.deepEqual(await placed(page), [[0, 7, 1]], 'one cell sideways places it on row 7');
+  assert.deepEqual([(await lastLog(page)).kind, (await lastLog(page)).armed], ['commit', 1]);
+  // 4. a queued press followed by one fast move: armed by the distance from the original touchdown
+  const from1 = g.trayCenters[1], to = touchFor(g, { rows: 1, cols: 3 }, 2, 4, from1, 1);
+  await lockPlay(page, 'deal');
+  await f.down(1, from1.x, from1.y);
+  await f.move(1, to.x, to.y, 1);
+  await unlockPlay(page);
+  await page.waitForFunction(() => drag && drag.i === 1, null, { timeout: 2000 });
+  await f.up(1);                                                   // no further move after the pickup
+  assert.deepEqual(await placed(page), [[1, 2, 4]]);
+  const e = await lastLog(page);
+  assert.deepEqual([e.q, e.kind, e.armed, e.p], ['deal', 'commit', 1, 'B']);
+});
+
+test('feel B: every press inside a piece\'s own slot gives the same home, unclamped; an empty-slot handoff is clamped and still reaches the far column, the bottom row and a cancel', async ({ page }) => {
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  await phoneInsets(page);
+  await page.evaluate(() => setFeel('B'));
+  await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });   // 3x3: at home it reaches no cell, so the home can be read off a held piece
+  const g = await geometry(page), f = await fingers(page), c = g.cell;
+  const T = await page.evaluate(() => ({ top: trayY, bot: trayY + trayH }));
+  const homeY = g.by + g.B + g.homeYOff * c;
+  assert.ok((T.top - homeY) / c >= g.oyMin && (T.bot - homeY) / c <= g.oyMax, `on the phone's layout the whole tray is inside the vertical clamps: ${((T.top - homeY) / c).toFixed(2)}..${((T.bot - homeY) / c).toFixed(2)}`);
+  for (const i of [0, 1, 2]) for (const dx of [-1.25, 0, 1.25]) for (const y of [T.top + 1, (T.top + T.bot) / 2, T.bot - 1]) {
+    const x = g.trayCenters[i].x + dx * c;
+    await f.down(1, x, y);
+    await frames(page, 2);
+    const v = await dragView(page);
+    assert.equal(v.i, i);
+    near(v.cx, g.trayCenters[i].x, `slot ${i}, press ${dx} cells off-centre: home x`); near(v.cy, homeY, 'home y');
+    await f.move(1, x + 2 * c, y - 3 * c, 2);                     // then exactly as far as the finger moves
+    await frames(page, 2);
+    const w = await dragView(page);
+    near(w.cx, g.trayCenters[i].x + 2 * c, 'moves 1:1 sideways'); near(w.cy, homeY - 3 * c, 'moves 1:1 upward');
+    await f.move(1, x, y, 1);                                      // back to the tray: a cancel
+    await f.up(1);
+    const e = await lastLog(page);
+    assert.deepEqual([e.clx, e.cly, e.kind], [0, 0, 'cancel'], `slot ${i}, press at ${dx} cells, y ${Math.round(y)}`);
+    near(e.tapOx * c, dx * c, 'the touchdown offset is logged');
+    await frames(page, 30);
+  }
+  assert.deepEqual(await placed(page), []);
+  // the handoff: a 1x1 in slot 0 only, pressed in slot 2. The home would be 5.3 cells from the finger; it is clamped to 1.35.
+  const drop = async (r, col, rows) => {
+    await setup(page, { rows, trayShapes: [0, null, null] });
+    const from = g.trayCenters[2], to = touchFor(g, { rows: 1, cols: 1 }, r, col, from, 0);
+    assert.ok(to.x <= 390 && to.y <= 844, `the finger stays on the screen: ${to.x}, ${to.y}`);
+    await f.down(1, from.x, from.y);
+    await frames(page, 2);
+    near((await dragView(page)).cx, from.x - g.oxMax * c, 'the piece sits 1.35 cells toward its own slot');
+    await f.move(1, to.x, to.y, 4);
+    await frames(page, 2);
+    await f.up(1);
+    await frames(page, 30);
+    return lastLog(page);
+  };
+  const col6 = EMPTY.map(() => '00000010');
+  let e = await drop(3, 6.35, col6);                           // column 6 taken: column 7 is in reach with the finger at the screen's edge
+  assert.deepEqual([e.clx, e.kind, e.cSlot], [1, 'commit', [3, 7]]);
+  e = await drop(7, 3, EMPTY);
+  assert.deepEqual([e.clx, e.kind, e.cSlot], [1, 'commit', [7, 3]], 'the bottom row');
+  e = await drop(9.2, 3, EMPTY);
+  assert.deepEqual([e.clx, e.kind, e.cSlot], [1, 'cancel', null], 'pulled back below the board: it goes home');
+});
+
+const fiveTaps = page => page.evaluate(() => { for (let k = 0; k < 5; k++) el('setNote').click(); });   // five quick taps on the Settings note
+test('feel B: a legal cell up to one cell away takes the piece (0.75 before), the log keeps the raw release, and Copy drag log exports the drag log', async ({ page }) => {
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  const hole = EMPTY.map((_, r) => (r === 3 ? '11101111' : '11111111'));   // one free cell, (3,3)
+  const g0 = await geometry(page), f = await fingers(page), s = { rows: 1, cols: 1 };
+  const tryAt = async (r, c) => {
+    await setup(page, { rows: hole, trayShapes: [0, 0, 0] });
+    const g = await geometry(page), from = g.trayCenters[0], to = touchFor(g, s, r, c, from, 0);
+    await f.down(1, from.x, from.y);
+    await f.move(1, to.x, to.y, 4);
+    await frames(page, 10);
+    const slot = (await dragView(page)).slot;
+    await f.move(1, to.x + 3, to.y, 1);
+    await f.up(1);
+    await frames(page, 30);
+    return slot;
+  };
+  assert.equal(g0.rel, false);
+  assert.equal(await tryAt(3.9, 3), null, 'A: 0.9 cells away is out of reach');
+  let e = await lastLog(page);
+  assert.deepEqual([e.p, e.kind, e.cSlot, e.nearRet], ['A', 'return', null, 1], 'a return with a legal cell near by is flagged');
+  assert.ok(Math.abs(e.rfr - 3.9) < 0.05 && e.dr === null, 'a return logs where the piece was, not a residual');
+  await page.evaluate(() => setFeel('B'));
+  assert.deepEqual(await page.evaluate(() => [CFG.DRAG_REL, CFG.FX_PICKUP_GROW, CFG.MAGNET_REACH, CFG.TAP_GUARD, CFG.MAGNET_HOLD]), [true, false, 1.0, 0.25, 0.05], 'B differs in exactly these four (the hold is unchanged)');
+  assert.deepEqual(await tryAt(3.9, 3.9), { r: 3, c: 3 }, 'B: 0.9 cells away on both axes is in reach');
+  assert.deepEqual(await placed(page), [[0, 3, 3]]);
+  e = await lastLog(page);
+  assert.deepEqual(Object.keys(e), D_KEYS);
+  assert.deepEqual([e.p, e.kind, e.cSlot, e.upOk, e.rfr], ['B', 'commit', [3, 3], 1, null]);
+  assert.ok(Math.abs(e.dr - 0.9) < 0.05 && Math.abs(e.dc - 0.97) < 0.08, `the commit residual: ${e.dr}, ${e.dc}`);
+  assert.ok(typeof e.upDx === 'number' && typeof e.upDy === 'number' && e.dist > 2 && e.path >= e.dist, 'the release sample and the stroke are logged as they were');
+  assert.equal(await tryAt(4.1, 3), null, 'B: 1.1 cells away is out of reach');
+  assert.equal(await page.evaluate(() => localStorage.getItem('crumble.draglog')), null, 'nothing is written to storage while playing');
+  // the hidden panel: five taps on the Settings note
+  await page.evaluate(() => { setFeel('A'); window.__copied = []; copyTextBox = (txt, label) => { window.__copied.push([txt, label]); }; });
+  await openSet(page);
+  assert.equal(await page.locator('#feelLab').count(), 0, 'not there until asked for');
+  await fiveTaps(page);
+  assert.equal(await page.isVisible('#feelLab'), true);
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('crumble.draglog'))).length, 3, 'opening the panel writes the log down');
+  assert.match(await page.textContent('#feelOut'), /Feel 1 = A .*Feel 2 = B[\s\S]*Now: Feel 1 \(A\), Ghost 1 \(gem\)[\s\S]*A: 1 drags[\s\S]*B: 2 drags \(1 placed, 1 returned/);
+  await page.click('#feelFeel2');
+  assert.deepEqual(await page.evaluate(() => [CFG.FEEL_PRESET, CFG.DRAG_REL, CFG.MAGNET_REACH, localStorage.getItem('crumble.feel')]), ['B', true, 1, 'B']);
+  await page.click('#feelGhost2');
+  assert.deepEqual(await page.evaluate(() => [CFG.GHOST_STYLE, CFG.FEEL_PRESET]), ['matte', 'B'], 'the ghost switch is separate');
+  await page.click('#feelGhost1'); await page.click('#feelFeel1');
+  assert.deepEqual(await page.evaluate(() => [CFG.FEEL_PRESET, CFG.DRAG_REL, CFG.FX_PICKUP_GROW, CFG.MAGNET_REACH, CFG.TAP_GUARD, CFG.GHOST_STYLE]), ['A', false, true, 0.75, 0, 'gem'], 'and back');
+  await page.click('#feelCopy');
+  const [txt, label] = (await page.evaluate(() => window.__copied))[0];
+  const out = JSON.parse(txt);
+  assert.equal(label, 'DRAG LOG');
+  assert.deepEqual(Object.keys(out), ['ver', 'sha', 'ua', 'dpr', 'W', 'H', 'cell', 'reduce', 'ses', 'presetMap', 'gs', 'hap', 'ava', 'perf', 'entries']);
+  assert.deepEqual([out.presetMap, out.W, out.H, out.entries.length, out.entries.map(x => x.p + x.kind)], [{ 1: 'A', 2: 'B' }, 390, 844, 3, ['Areturn', 'Bcommit', 'Breturn']]);
+  assert.notEqual(txt, await page.evaluate(() => recText()), 'not the play log');
+  await page.evaluate(() => recCopy());
+  assert.deepEqual((await page.evaluate(() => window.__copied))[1], [await page.evaluate(() => recText()), 'PLAY LOG'], 'the play log goes through the same helper');
+  await fiveTaps(page);
+  assert.equal(await page.locator('#feelLab').count(), 0, 'five more taps put it away');
+  await closeSet(page);
+  // the switch survives a restart, and with FEEL_LAB off there is no panel and no log
+  await page.evaluate(() => { localStorage.setItem('crumble.feel', 'B'); });
+  await page.reload(); await toGame(page);
+  assert.deepEqual(await page.evaluate(() => [CFG.FEEL_PRESET, CFG.DRAG_REL, dlog.buf.length]), ['B', true, 3]);
+  await page.evaluate(() => { setFeel('A'); CFG.FEEL_LAB = false; dlog.buf = []; });
+  await page.waitForFunction(() => state === 'play' && !dealing);
+  const m = await page.evaluate(() => { for (let i = 0; i < 3; i++) if (tray[i]) for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (canPlace(tray[i].s, r, c, grid)) return { i, r, c }; });
+  await dragPiece(page, m.i, m.r, m.c);
+  assert.equal(await page.evaluate(() => dlog.buf.length), 0, 'no log with the lab off');
+  await openSet(page);
+  await fiveTaps(page);
+  assert.equal(await page.locator('#feelLab').count(), 0, 'no panel with the lab off');
+  assert.match(await page.textContent('#setNote'), /^(Last|No hesitation)/, 'the five taps still show the hesitation numbers');
+});
+
+test('feel: the matte ghost draws a flat shape where the gem ghost was', async ({ page }) => {
+  await play(page); await dealt(page);
+  await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0];
+  const to = touchFor(g, { rows: 2, cols: 2 }, 5.45, 1.45, from, 0);   // the held piece sits off the cell's corner, so the ghost shows there
+  const px = () => page.evaluate(() => { shake = 0; const at = (x, y) => [...ctx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data.slice(0, 3)];
+    return { ghost: at(bx + 1.25 * cell, by + 5.25 * cell), empty: at(bx + 5.25 * cell, by + 5.25 * cell) }; });
+  const diff = (a, b) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
+  await f.down(1, from.x, from.y);
+  await f.move(1, to.x, to.y, 4);
+  await frames(page, 12);
+  assert.deepEqual((await dragView(page)).slot, { r: 5, c: 1 });
+  const gem = await px();
+  await page.evaluate(() => { CFG.GHOST_STYLE = 'matte'; });
+  await frames(page, 3);
+  const matte = await px();
+  assert.ok(diff(gem.ghost, gem.empty) > 12 && diff(matte.ghost, matte.empty) > 12, `both ghosts show on the cell: ${gem.ghost} / ${matte.ghost} against ${matte.empty}`);
+  assert.ok(diff(gem.ghost, matte.ghost) > 12, `and they are not the same picture: ${gem.ghost} vs ${matte.ghost}`);
+  await f.up(1);
 });
 
 // ── Frame budget (plan 2.2) ──

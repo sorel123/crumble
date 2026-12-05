@@ -226,7 +226,7 @@ function levelFailed(){
 
 /* ── switching modes ── */
 function overlayOpen(){ return ['pauseCard','setPanel','menuCard','mapCard','dailyCard','goalsCard','chalCard','devPanel','closetCard',...LAB_CARDS].some(id=>!el(id).hidden); }
-function pauseForMenu(){ if(state==='play'){ paused=true; hapSelect('end'); drag=null; shake=0; hesVoid(); } }
+function pauseForMenu(){ endPending('pause'); if(state==='play'){ paused=true; hapSelect('end'); drag=null; shake=0; hesVoid(); } }
 function hideMenus(){ el('closetCard').hidden=true; el('goalsCard').hidden=true; el('menuCard').hidden=true; el('mapCard').hidden=true; el('dailyCard').hidden=true; el('chalCard').hidden=true; el('winCard').hidden=true; labHide(); paused=false; }
 function leaveMode(){ if(state==='play') saveRun(); lastRunJson=null; rndSrc=null; labLeave(); }      // keep what the player was doing; it is waiting when the player comes back
 function openMenu(){
