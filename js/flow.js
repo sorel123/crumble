@@ -8,14 +8,15 @@ async function gameOver(){
   const prevBest=best;
   stats.totalScore+=score;
   el('overEye').textContent='Endless'; el('overTitle').textContent='Out of moves'; el('againBtn').textContent='Play again'; el('overMenuBtn').textContent='Home';
-  el('overMedals').hidden=true; el('chalNewBtn').hidden=true; el('overStop').hidden=true; el('overMsg').hidden=false; reportHide();
+  el('overMedals').hidden=true; el('chalNewBtn').hidden=true; el('overStop').hidden=true; el('overBest').hidden=true; el('overMsg').hidden=false; reportHide();
   if(mode==='adventure'&&lvl) levelFailed();
   else if(mode==='daily') dailyOver();
   else if(mode==='challenge'&&chal) chalOver();   // (E1) the round's medal card
   else {
     best=Math.max(best,score); syncHud(); saveStats(); gcSync();
     const newSkins=checkUnlocks();
-    el('overScore').textContent=score;
+    el('overScore').textContent=score.toLocaleString();
+    overBest(chaseBest);                             // (over) how close the run came to the best it chased
     const rcOn=!!CFG.REPORT_CARD;                     // (report) Crumb's line takes the place of the tip; a new skin is still named
     el('overMsg').textContent=(newSkins.length?'New skin unlocked: '+newSkins.join(', ')+'! ':'')
       +(rcOn?'':score>=1500*SCORE_SCALE?'That is a serious run.'
@@ -31,6 +32,16 @@ async function gameOver(){
   shareSetup();                                      // (4.4) Share shows for Endless and Daily runs only
   el('overCard').hidden=false;
   tlShow();                                          // (7.5g) the run replays on the card; the buttons above are already live
+}
+/* (over) Endless: under the score, how the run measured up to the player's best before it (chaseBest: the live `best` is
+   rewritten mid-run). A new best retitles the card; within CFG.OVER_CLOSE of the best reads "So close!"; a first game says nothing. */
+function overBest(pb){
+  const b=el('overBest'), d=score-pb;
+  if(!(pb>0)) return;
+  if(d>0){ el('overTitle').textContent='New best!'; b.textContent='Beat your old best by '+d.toLocaleString()+'.'; }
+  else if(d===0) b.textContent='So close! You matched your best of '+pb.toLocaleString()+'.';
+  else b.textContent=(-d<=pb*CFG.OVER_CLOSE?'So close! ':'')+(-d).toLocaleString()+' short of your best of '+pb.toLocaleString()+'.';
+  b.hidden=false;
 }
 /* (sky bite) Endless: one line on the game-over card, "You reached Night." then "Your best is Aurora." or, past the player's
    record, "Farthest yet!". The farthest stop is kept in the saved stats as farStop = stop + 1 (0: none recorded yet, so an

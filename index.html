@@ -363,7 +363,9 @@
   #tlBoard[hidden]{display:none}
   #overStop{font-size:14px;font-weight:600;opacity:.9;margin-top:-8px;max-width:32ch;color:var(--gold)}   /* (sky bite) the stop the run reached, one line */
   #overStop[hidden]{display:none}
-  @media (max-height:720px){ #overCard{gap:10px;padding-top:18px;padding-bottom:18px} #overCard #tlBoard{width:116px;height:116px} }   /* (sky bite) a small phone (375x667) keeps the stop line, the replay and every button on screen */
+  #overBest{font-weight:600;margin-top:-8px;max-width:min(340px,92vw);line-height:1.25}   /* (over) Endless: how close the run came to the best, under the score */
+  #overBest[hidden]{display:none}
+  @media (max-height:720px){ #overCard{gap:10px;padding-top:18px;padding-bottom:18px} #overCard #tlBoard{width:104px;height:104px} }   /* (sky bite) a small phone (375x667) keeps the stop line, the replay and every button on screen (over: 104, was 116, to make room for the best line) */
   /* (report) Crumb's report card: a stamped grade beside his line and the sky line, one compact row in place of the tip */
   .rcBox{display:flex;align-items:center;gap:14px;max-width:min(340px,92vw);text-align:left;margin-top:-4px}
   .rcBox[hidden]{display:none}
@@ -380,7 +382,7 @@
   .rcFace .crumbFig{width:100%;height:100%}
   .rcBox #overStop{margin-top:0;font-size:13px;max-width:none}
   #overMsg[hidden]{display:none}
-  @media (max-height:720px){ .rcBox{margin-top:-7px} .rcStamp{width:46px;height:46px;font-size:23px;border-radius:10px} .rcFace{width:28px;height:28px} .rcLine{font-size:14px;line-height:1.15} .rcR{gap:2px} .rcBox #overStop{font-size:12px;line-height:1.3} }   /* (report) a small phone: a smaller stamp keeps every button on screen */
+  @media (max-height:720px){ .rcBox{margin-top:-7px} .rcStamp{width:46px;height:46px;font-size:23px;border-radius:10px} .rcFace{width:28px;height:28px} .rcLine{font-size:14px;line-height:1.15} .rcR{gap:2px} .rcBox #overStop{font-size:12px;line-height:1.3} #overBest{font-size:14px;margin-top:-6px} }   /* (report) a small phone: a smaller stamp keeps every button on screen */
   #overCard{overflow-y:auto;justify-content:safe center}   /* and if a card still runs long it scrolls instead of clipping its top */
   .title{font-size:clamp(46px,15vw,78px);font-weight:700;line-height:.92;letter-spacing:-.03em;
          text-shadow:0 0 40px rgba(255,212,92,.3)}
@@ -931,6 +933,7 @@
     <p class="eyebrow" id="overEye">Endless</p>
     <h2 class="overTitle" id="overTitle">Out of moves</h2>
     <p class="big" id="overScore">0</p>
+    <p class="sub" id="overBest" hidden></p>
     <div class="medals" id="overMedals" hidden><span><b>🥉</b><i></i></span><span><b>🥈</b><i></i></span><span><b>🥇</b><i></i></span></div>
     <p class="sub" id="overMsg"></p>
     <p class="sub" id="overStop" hidden></p>

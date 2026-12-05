@@ -7274,6 +7274,30 @@ test('sky bite: a late stop deals leaner (shorter EASY, longer LEAN, fewer small
   assert.equal(dawn.bad + deep.bad, 0, 'every tray dealt has a solution');
 });
 
+// (over) Endless: under the score, how close the run came to the player's best before it (chaseBest)
+const overLine = (page, sc, pb) => page.evaluate(([sc, pb]) => { el('overCard').hidden = true; tlStop(); state = 'play'; rescuesUsed = 0; score = sc; chaseBest = best = pb; gameOver();
+  return { title: el('overTitle').textContent, score: el('overScore').textContent, line: el('overBest').hidden ? null : el('overBest').textContent, below: el('overBest').hidden || el('overBest').getBoundingClientRect().top >= el('overScore').getBoundingClientRect().bottom - 2 }; }, [sc, pb]);
+test('game-over card (over): Endless says how close the run came to the best: a new best, so close, far short, nothing on a first game', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.deepEqual(await overLine(page, 12500, 10000), { title: 'New best!', score: '12,500', line: 'Beat your old best by 2,500.', below: true });
+  assert.deepEqual(await overLine(page, 9200, 10000), { title: 'Out of moves', score: '9,200', line: 'So close! 800 short of your best of 10,000.', below: true }, 'within 10%');
+  assert.deepEqual(await overLine(page, 9000, 10000), { title: 'Out of moves', score: '9,000', line: 'So close! 1,000 short of your best of 10,000.', below: true }, 'exactly 10% is still close');
+  assert.deepEqual(await overLine(page, 4321, 10000), { title: 'Out of moves', score: '4,321', line: '5,679 short of your best of 10,000.', below: true }, 'far short');
+  assert.deepEqual(await overLine(page, 4321, 0), { title: 'Out of moves', score: '4,321', line: null, below: true }, 'a first game: no line');
+  assert.equal(await page.evaluate(() => best), 4321, 'the first game is the new best');
+});
+test('game-over card (over): Daily, Challenge and Adventure cards show no best line', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.ok((await overLine(page, 9200, 10000)).line, 'Endless shows it first');
+  for (const [m, go] of [['daily', 'playDaily()'], ['challenge', "playChal('over-test', true)"], ['adventure', 'playLevel(1)']]) {
+    await page.evaluate(() => { el('overCard').hidden = true; tlStop(); });
+    await page.evaluate(go); await dealt(page);
+    const r = await page.evaluate(() => { best = chaseBest = 10000; score = 9200; rescuesUsed = 0; gameOver(); return { mode, shown: !el('overCard').hidden, line: !el('overBest').hidden, title: el('overTitle').textContent }; });
+    assert.equal(r.mode, m);
+    assert.equal(r.line, false, m + ': no best line on its card ' + JSON.stringify(r));
+    assert.notEqual(r.title, 'New best!', m);
+  }
+});
 test('sky bite: the game-over card names the stop and the player’s farthest (saved, past Space too, an older save without it), and still fits', async ({ page }) => {
   await play(page); await dealt(page);
   await setup(page, { rows: EMPTY, trayShapes: [0, 0, 0] });
@@ -7945,10 +7969,11 @@ test('report: the stamp thumps in after the score (fxBusy only while it moves; R
   for (const [r, c] of [[0, 0], [1, 1], [2, 2], [3, 3]]) await tlPlace(page, r, c);
   await dealt(page);
   const lay = async () => page.evaluate(() => { const r = id => el(id).getBoundingClientRect();
-    return { box: r('rcBox'), stamp: r('rcStamp'), score: r('overScore'), tl: r('tlBoard'), tlShown: !el('tlBoard').hidden, revive: !el('reviveBox').hidden, btns: ['reviveBtn', 'shareBtn', 'againBtn', 'overMenuBtn'].map(r), h: innerHeight, w: innerWidth }; });
+    return { box: r('rcBox'), stamp: r('rcStamp'), score: r('overScore'), best: r('overBest'), bestShown: !el('overBest').hidden, tl: r('tlBoard'), tlShown: !el('tlBoard').hidden, revive: !el('reviveBox').hidden, btns: ['reviveBtn', 'shareBtn', 'againBtn', 'overMenuBtn'].map(r), h: innerHeight, w: innerWidth }; });
   const fits = (l, tag) => {
     assert.ok(l.tlShown && l.revive, tag + ': the replay and Second chance are on the card');
     assert.ok(l.box.top >= l.score.bottom - 2 && l.box.bottom <= l.tl.top + 1, tag + ': the report row sits between the score and the replay: ' + JSON.stringify([l.score, l.box, l.tl]));
+    assert.ok(l.bestShown && l.best.top >= l.score.bottom - 2 && l.best.bottom <= l.box.top + 1, tag + ': (over) the best line sits between the score and the report row: ' + JSON.stringify([l.score, l.best, l.box]));
     assert.ok(l.box.left >= 0 && l.box.right <= l.w, tag + ': inside the screen');
     assert.ok(l.btns.every(b => b.bottom <= l.h), tag + ': every button on screen: ' + JSON.stringify(l.btns.map(b => Math.round(b.bottom))) + ' / ' + l.h);
   };
@@ -7963,9 +7988,10 @@ test('report: the stamp thumps in after the score (fxBusy only while it moves; R
   await page.evaluate(() => { el('overMsg').hidden = false; el('overMsg').textContent = 'New skin unlocked: Candy, Glass!'; });
   fits(await lay(), '390x844 + new skin');
   await page.setViewportSize({ width: 375, height: 667 }); await frames(page, 4);
-  await over({ score: 61234, best: 100000 });
+  await over({ score: 91234, best: 100000 });                // (over) the longest best line: "So close! 8,766 short of your best of 100,000."
   await page.evaluate(() => { el('overMsg').hidden = false; el('overMsg').textContent = 'New skin unlocked: Candy!'; });
   fits(await lay(), '375x667');
+  await page.screenshot({ path: 'tests/out/over-best-375x667.png' });
   await page.setViewportSize({ width: 390, height: 844 }); await frames(page, 4);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload(); await toGame(page);
