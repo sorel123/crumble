@@ -24,7 +24,7 @@
    Reduced motion: the cannonball is a game ability, so it stays (charge, throw, the last chance: same flight, same gems, same
    points); the play around it is off: the crumb can only be picked up while it is charged, a throw that is not a cannonball puts
    it straight back, and there is no spin, sway, dizzy, tilt roll or hop home (it lands and is back on the rim at once).
-   Switches: CFG.FX_CRUMB_TOY (Settings > Look > Advanced "Crumb is a toy", saved `toy`) and CFG.TILT ("Tilt", saved `tilt`). iOS asks once for motion: the request rides on the first finger lifted off the crumb. */
+   Switches: CFG.FX_CRUMB_TOY (Settings > Look > Advanced "Crumb is a toy", saved `toy`) and CFG.TILT (Settings > Look "Tilt", below Advanced, saved `tilt`, off on a fresh install). Motion is asked for only once the player has switched Tilt on: from the switch itself, or the first finger lifted off the crumb after that. */
 const toy={mode:'rim',x:0,y:0,vx:0,vy:0,a:0,va:0,last:0,id:-1,ox:0,oy:0,pts:[],speed:0,bounces:0,
            dizzyTo:0,sulkTo:0,hot:false,fire:null,lastCombo:0,pow:0,sc:1,sl:null,demo:null,warned:false,sputSaid:false,aimKey:'',flicks:[],bx0:0,by0:0,bt:0,btx:0,restT:0,css:'',gx:0,gRaw:0,tiltOn:false,tiltAsked:false,hapAt:0,sndAt:0};
 const toyOn=()=>CFG.FX_CRUMB_TOY&&CFG.FX_MASCOT&&!!masc.el;           // the toy exists (the cannonball and the last chance need only this)
@@ -282,7 +282,7 @@ function toyUp(e){
   e.stopPropagation();
   try{ masc.el.releasePointerCapture(toy.id); }catch(err){}
   toy.id=-1;
-  if(e.type==='pointerup') toyAskTilt();                          // iOS only grants motion from a lifted finger
+  if(e.type==='pointerup'&&CFG.TILT) toyAskTilt();               // iOS only grants motion from a lifted finger; never asked unless the player switched Tilt on
   if(toy.mode!=='held') return;
   const now=performance.now(), p=toy.pts, a=p[0], b=p[p.length-1], dt=Math.max(16,b.t-a.t)/1000;
   let vx=0, vy=0;
@@ -329,12 +329,13 @@ function toyMotion(e){
   toy.gRaw=Math.max(-1,Math.min(1,(ios?1:-1)*(CFG.TILT_FLIP?-1:1)*g.x/9.81));     // + = the phone's right edge is the low one (iOS reports the opposite sign to the spec)
 }
 function toyTiltListen(){ if(toy.tiltOn) return; toy.tiltOn=true; addEventListener('devicemotion',toyMotion,{passive:true}); }
+function toyTiltStop(){ removeEventListener('devicemotion',toyMotion); toy.tiltOn=false; toy.gRaw=0; toy.gx=0; }   // Tilt switched off: no more readings, and the lean is gone
 function toyAskTilt(fromSwitch){                                   // must run inside a user gesture
   if(!CFG.TILT||toy.tiltOn||(toy.tiltAsked&&!fromSwitch)||typeof DeviceMotionEvent==='undefined') return;
   toy.tiltAsked=true;
   const rp=DeviceMotionEvent.requestPermission;
   if(typeof rp!=='function'){ toyTiltListen(); return; }
-  try{ rp.call(DeviceMotionEvent).then(r=>{ if(r==='denied'){ CFG.TILT=false; saveSkinSave(); renderFxPicks(); } else toyTiltListen(); }).catch(()=>{}); }catch(e){}
+  try{ rp.call(DeviceMotionEvent).then(r=>{ if(r==='denied'){ CFG.TILT=false; saveSkinSave(); renderFxPicks(); } else if(CFG.TILT) toyTiltListen(); }).catch(()=>{}); }catch(e){}   // (switched off again while iOS was asking: no listener)
 }
 /* ── the step: mascot.js mascotStep calls this every drawn frame while the crumb shows ── */
 function toyLand(now,hard){                                         // on the rim (or the floor) after a flight

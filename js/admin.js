@@ -310,6 +310,7 @@ function initDev(){
       if(k==='UNLOCK_ALL') renderSkins();
       if(k==='REC_PLAY') try{ localStorage.setItem('crumble.rec',inp.checked?'1':'0'); }catch(_){}
       if(k==='UNLOCK_ALL_WORLDS') renderWorlds();
+      if(k==='TILT'){ el('tiltOn').checked=inp.checked; if(inp.checked) toyAskTilt(true); else toyTiltStop(); }   // the Settings switch's own paths: off stops listening
     };
     refresh.push(()=>{ inp.checked=!!cfgGet(k); });
     row.append(name,inp); list.append(row);
