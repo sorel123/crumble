@@ -45,7 +45,8 @@ export const SIZES = {
 };
 export const IPADS = ['mini', 'ipad11', 'ipad13'];
 
-export async function openGame(url, { seed = 1, viewport = SIZES.phone } = {}) {
+// shipped: open the game exactly as shipped (still seeded): no guide skip and Avalanche, the cookie and the quiet opening left on
+export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped = false } = {}) {
   const browser = await chromium.launch();
   const context = await browser.newContext({
     viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
@@ -57,15 +58,15 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone } = {}) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.addInitScript(SEED_SCRIPT(seed));
   // (1.1 D) tests play as a returning player: the guided first game is skipped unless a test asks for a fresh player
-  await page.addInitScript(() => { try { if (!sessionStorage.getItem('crumble.test.fresh')) localStorage.setItem('crumble.guide', '1'); } catch (e) {} });
+  if (!shipped) await page.addInitScript(() => { try { if (!sessionStorage.getItem('crumble.test.fresh')) localStorage.setItem('crumble.guide', '1'); } catch (e) {} });
   // the scripted drags use a mouse but were written for a thumb's lift, so every load (reloads too) gives the mouse LIFT; the C2 test sets it back
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { CFG.MOUSE_LIFT = CFG.LIFT; }));
   // Avalanche is on by default, but the pinned-seed dealer and bot tests were measured without it: tests run with it off (the real default kept in __avaDefault) and the Avalanche tests turn it on
-  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__avaDefault = CFG.AVALANCHE; CFG.AVALANCHE = false; }));
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__avaDefault = CFG.AVALANCHE; CFG.AVALANCHE = false; }));
   // the cookie on the board (js/cookie.js) is on by default too; the older tests were written without it (a cookie line in the crumb's bubble, a cookie drawn on a pinned board), so it is off here (real default in __cookieDefault) and the cookie tests turn it on
-  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__cookieDefault = CFG.COOKIE; CFG.COOKIE = false; }));
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__cookieDefault = CFG.COOKIE; CFG.COOKIE = false; }));
   // (quiet) the quiet opening holds Volcano, the cannonball charge and the bonus meter back until Day; many older tests earn them in the first trays, so it is off here (real default in __quietDefault) and the "quiet:" tests turn it on
-  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__quietDefault = CFG.QUIET_START; CFG.QUIET_START = false; }));
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__quietDefault = CFG.QUIET_START; CFG.QUIET_START = false; }));
   await page.goto(url);
   await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell);
   return { browser, page, errors };
