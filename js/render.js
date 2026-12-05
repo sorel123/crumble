@@ -368,7 +368,8 @@ function layout(){
   mascotPlace();                               // (7.5f) the crumb sits on the frame's corner
   GEMS.forEach(g=>glowSprite(g.h));            // the board glow takes the cleared gem's colour: build those now, not mid-clear
 }
-addEventListener('resize',layout);
+let laidOut=false;                              // set by main.js after the first layout: a resize while the later scripts are still loading waits for it
+addEventListener('resize',()=>{ if(laidOut) layout(); });
 /* the board panel and its 64 empty-cell slots never change between layouts,
    so they're drawn once here instead of as 65 path fills every frame */
 let boardBg=null;

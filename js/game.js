@@ -657,13 +657,13 @@ document.addEventListener('visibilitychange',()=>{      // backgrounded mid-drag
   dragLogSave();
 });
 
-/* ═══════ feel build 1: the two drags and the local drag log (all of it is off when CFG.FEEL_LAB is false) ═══════ */
+/* ═══════ the two drags (B by default, A = Settings > Classic drag) and the test build's local drag log (off unless CFG.FEEL_LAB) ═══════ */
 function setFeel(p){ if(!FEEL[p]) return; CFG.FEEL_PRESET=p; Object.assign(CFG,FEEL[p]); }
 // The drag log: the last DLOG_MAX drags and abandoned queued presses, kept on this phone only. Entries are added in memory;
 // localStorage is written when the app goes to the background, when the hidden panel opens and on export, never while
 // a piece is held or a frame is drawn. Field names are short because the whole log is copied out by hand.
 const DLOG_KEY='crumble.draglog', DLOG_MAX=500;
-const dlog={ses:Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),buf:[]};
+const dlog={ses:CFG.FEEL_LAB?Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36):'',buf:[]};   // no dice drawn at load unless the log is on
 const r2=v=>Math.round(v*100)/100, rc2=o=>o?[o.r,o.c]:null;
 function dragLogPush(e){ dlog.buf.push(e); if(dlog.buf.length>DLOG_MAX) dlog.buf.shift(); }
 function dragLogSave(){ if(!CFG.FEEL_LAB) return; try{ localStorage.setItem(DLOG_KEY,JSON.stringify(dlog.buf)); }catch(e){} }
@@ -718,7 +718,7 @@ function dragLogExport(){                             // the text "Copy drag log
     reduce:reduce?1:0,ses:dlog.ses,presetMap:{1:'A',2:'B'},gs:CFG.GHOST_STYLE,hap:CFG.HAPTICS&&Native.on()?1:0,ava:CFG.AVALANCHE?1:0,
     perf:dragPerf(),entries:dlog.buf});
 }
-if(CFG.FEEL_LAB){                                     // the switch positions and the log outlast a restart, so two evenings make one log
+if(CFG.FEEL_LAB){                                     // the ghost switch and the log outlast a restart, so two evenings make one log (the drag is saved with the settings)
   dragLogLoad();
-  try{ if(localStorage.getItem('crumble.feel')==='B') setFeel('B'); if(localStorage.getItem('crumble.ghost')==='matte') CFG.GHOST_STYLE='matte'; }catch(e){}
+  try{ if(localStorage.getItem('crumble.ghost')==='matte') CFG.GHOST_STYLE='matte'; }catch(e){}
 }
