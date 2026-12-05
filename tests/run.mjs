@@ -1479,6 +1479,21 @@ test('Settings fits one screen; a look sets theme, world, skin and motif togethe
   assert.equal((await look()).s, 'neon', 'an unlocked look can be picked');
 });
 
+test('Settings on a small phone (375x667): the list fades at its bottom edge while there is more below, not once scrolled to the end; at 390x844 it fits and never fades', async ({ page }) => {
+  const more = () => page.evaluate(() => { const l = el('setList'); return { more: l.classList.contains('more'), mask: getComputedStyle(l).maskImage !== 'none', over: l.scrollHeight > l.clientHeight + 1, top: l.scrollTop }; });
+  await page.click('#startSettings'); await page.waitForSelector('#setPanel:not([hidden])');
+  assert.deepEqual(await more(), { more: true, mask: true, over: true, top: 0 }, 'it runs past the screen: the bottom edge fades');
+  await page.evaluate(() => { const l = el('setList'); l.scrollTop = l.scrollHeight; });
+  await page.waitForFunction(() => !el('setList').classList.contains('more'), null, { timeout: 2000 });
+  assert.equal((await more()).mask, false, 'scrolled to the end: no fade');
+  await page.evaluate(() => { el('setList').scrollTop = 0; });
+  await page.waitForFunction(() => el('setList').classList.contains('more'), null, { timeout: 2000 });
+  await page.click('#setDone');
+  await page.setViewportSize({ width: 390, height: 844 }); await frames(page, 2);
+  await page.click('#startSettings'); await page.waitForSelector('#setPanel:not([hidden])');
+  assert.deepEqual(await more(), { more: false, mask: false, over: false, top: 0 }, '390x844: it fits, no fade');
+}, { viewport: SIZES.se });
+
 test('slow frames shrink the particle budget, and it grows back', async ({ page }) => {
   await play(page);
   const before = await page.evaluate(() => { perf.fx = 1; return perf.fx; });   // start from a full budget: a slow CI runner may already have cut it

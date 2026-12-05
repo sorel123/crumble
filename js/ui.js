@@ -239,7 +239,11 @@ function openSettings(){
   el('classicOn').checked=CFG.FEEL_PRESET==='A';
   el('setPanel').hidden=false;
   if(el('feelLab')) renderFeelLab();
+  setMore();
 }
+// (small phone) a list that runs past the screen fades at its bottom edge until it is scrolled to the end
+function setMore(){ const l=el('setList'); l.classList.toggle('more',!el('setPanel').hidden&&l.scrollHeight-l.scrollTop-l.clientHeight>2); }
+el('setList').addEventListener('scroll',setMore,{passive:true}); el('advLook').addEventListener('toggle',setMore); addEventListener('resize',setMore);
 el('setBtn').onclick=e=>{ e.stopPropagation(); openSettings(); };
 el('startSettings').onclick=e=>{ e.stopPropagation(); openSettings(); };
 el('setDone').onclick=e=>{ e.stopPropagation(); el('setPanel').hidden=true; if(!overlayOpen()) paused=false; };   // opened over the mode menu, the game still waits
