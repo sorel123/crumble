@@ -8583,6 +8583,207 @@ test('test runner: in a timing test only a missed time or frame bound is retried
   assert.equal(verdict(miss, { ci: true, last: true }), 'fail', 'a bound in an untagged test is never excused');
 });
 
+// ── as shipped: the game's real defaults ──
+// Every other test opens with Avalanche, the cookie and the quiet opening off and as a returning player (tests/harness.mjs).
+// These open the game exactly as shipped (opts.shipped, still seeded) and play it with real drags; no time bounds.
+// A real drag costs about 0.4 s on a busy machine, so the drop counts keep the eight under about a minute and a half.
+const SHIPPED = { shipped: true };
+const shErrors = errors => errors.filter(e => !/net::ERR_FAILED/.test(e));
+// a player who has finished the guided first game: the flag the game itself writes, then a fresh load
+const shReturning = async page => {
+  await page.evaluate(() => localStorage.setItem('crumble.guide', '1'));
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell);
+};
+// the scripted player: the drop that clears the most lines, then the one with the most filled neighbours (walls count)
+const SH_CHOOSE = () => {
+  let best = null;
+  tray.forEach((t, i) => {
+    if (!t) return;
+    const s = t.s;
+    for (let r = 0; r <= 8 - s.rows; r++) for (let c = 0; c <= 8 - s.cols; c++) {
+      if (!canPlace(s, r, c, grid)) continue;
+      let adj = 0;
+      for (const [dr, dc] of s.cells) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const R = r + dr + a, C = c + dc + b; if (R < 0 || R > 7 || C < 0 || C > 7 || grid[R][C]) adj++; }
+      const v = (s.star ? 1 : linesIf(s, r, c)) * 100 + adj;
+      if (!best || v > best.v) best = { i, r, c, v };
+    }
+  });
+  return best;
+};
+const shChoose = page => page.evaluate(`(${SH_CHOOSE})()`);
+// play n drops of Endless with real drags; a game over is answered with Play again. Every drop must land where it was aimed.
+// (one round trip waits for play to be free and picks the drop, one reads what the drop did: the drags are most of the time)
+const shPlay = async (page, n) => {
+  await watchPlace(page);
+  await page.evaluate(`(() => { window.__shChoose = ${SH_CHOOSE}; if (window.__avaN != null) return; window.__avaN = 0; const a0 = avalanche; avalanche = function () { window.__avaN++; return a0.apply(this, arguments); }; })()`);
+  const out = { drops: 0, overs: 0, off: [], avaAt: [], top: 0 };
+  for (let k = 0; out.drops < n && k < n * 3; k++) {
+    const v = await (await page.waitForFunction(() => !el('overCard').hidden ? { over: true }
+      : state === 'play' && !dealing && !avaBusy() && !paused && !drag && tray.some(Boolean) && { m: window.__shChoose(), ava: window.__avaN }, null, { timeout: 10000 })).jsonValue();
+    if (v.over) { out.overs++; await page.click('#againBtn'); await page.waitForFunction(() => state === 'play'); await dealt(page); continue; }
+    if (!v.m) { await page.waitForFunction(() => !el('overCard').hidden, null, { timeout: 10000 }); continue; }
+    const m = v.m;
+    await dragPiece(page, m.i, m.r, m.c);
+    const a = await page.evaluate(() => ({ p: window.__placed.splice(0), ava: window.__avaN, score }));
+    if (JSON.stringify(a.p) !== JSON.stringify([[m.i, m.r, m.c]])) out.off.push({ aimed: [m.i, m.r, m.c], placed: a.p });
+    if (a.ava > v.ava) out.avaAt.push(out.drops);
+    out.top = Math.max(out.top, a.score);
+    out.drops++;
+  }
+  return out;
+};
+// where place() put it (a column worked out from a finger can come as -0)
+const shPlaced = async page => (await placed(page)).map(p => p.map(v => v + 0));
+const shSig = page => page.evaluate(() => JSON.stringify({ grid: grid.map(r => r.map(g => (g ? g.gi : -1))), tray: tray.map(t => (t ? [SHAPES.indexOf(t.s), t.gi] : null)), score }));
+
+test('as shipped: a new player gets the guided first game, plays it through with real drags into free play, no page error', async ({ page, errors }) => {
+  assert.deepEqual(await page.evaluate(() => [CFG.AVALANCHE, CFG.COOKIE, CFG.QUIET_START, localStorage.getItem('crumble.guide')]), [true, true, true, null], 'the real defaults, a new player');
+  await play(page);
+  assert.deepEqual(await page.evaluate(() => [guide && guide.n, lastTier]), [1, 'GUIDE']);
+  await dragPiece(page, 1, 5, 2); await dealt(page);
+  assert.equal(await page.evaluate(() => guide && guide.n), 2, 'lesson 2');
+  await dragPiece(page, 0, 2, 3); await dragPiece(page, 2, 4, 3); await dealt(page);
+  assert.equal(await page.evaluate(() => guide && guide.n), 3, 'lesson 3');
+  await dragPiece(page, 0, 3, 0); await dragPiece(page, 1, 6, 0); await dragPiece(page, 2, 1, 5);
+  assert.equal(await page.evaluate(() => stats.sweeps), 1, 'the sweep lesson sweeps');
+  await dealt(page);
+  const v = await page.evaluate(() => ({ guide, tier: lastTier, seen: localStorage.getItem('crumble.guide'), score }));
+  assert.deepEqual([v.guide, v.tier, v.seen], [null, 'OPENING', '1'], 'free play');
+  assert.ok(v.score > 0);
+  const r = await shPlay(page, 6);
+  assert.deepEqual(r.off, [], 'free play takes real drops');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: 80 scripted drops of Endless: every drop lands where aimed, the score rises, an Avalanche falls and play goes on after it, no page error', async ({ page, errors }) => {
+  await shReturning(page);
+  await play(page); await dealt(page);
+  const r = await shPlay(page, 80);
+  console.log(`     (80 drops: ${r.avaAt.length} avalanches at drops ${r.avaAt.join(', ')}, ${r.overs} game overs, top score ${r.top})`);
+  assert.equal(r.drops, 80);
+  assert.deepEqual(r.off, [], 'every drop lands where it was aimed');
+  assert.ok(r.top > 0, 'the score rises');
+  assert.ok(r.avaAt.length >= 1, 'at least one Avalanche');
+  assert.ok(r.avaAt[0] < 70, 'and at least ten drops after the first one: ' + r.avaAt[0]);
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: a press on a tray piece made while an Avalanche is falling is picked up when the tray unlocks and lands where aimed', async ({ page, errors }) => {
+  await shReturning(page);
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  let fell = false;
+  for (let k = 0; k < 20 && !fell; k++) {                      // the real odds: a roll on the Avalanche's own dice each try
+    await setup(page, { rows: AVA_ROWS, trayShapes: [0, 9, 0] });
+    await page.evaluate(() => { combo = 4; });
+    await dragPiece(page, 0, 0, 0);
+    fell = await page.evaluate(() => ava.live);
+    if (!fell) await page.waitForFunction(() => !dealing && !avaBusy(), null, { timeout: 5000 });
+  }
+  assert.ok(fell, 'an Avalanche fell');
+  await placed(page);
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[1];
+  const to = touchFor(g, { rows: 2, cols: 2 }, 3, 3, from, 1);
+  await f.down(1, from.x, from.y);
+  await f.move(1, to.x, to.y, 3);
+  await frames(page, 3);
+  assert.deepEqual(await page.evaluate(() => [!!drag, ava.live, pendingPress && pendingPress.why]), [false, true, 'ava'], 'nothing is picked up mid-fall; the press waits');
+  await page.waitForFunction(() => !ava.live, null, { timeout: 5000 });
+  await page.waitForFunction(() => drag && drag.i === 1, null, { timeout: 2000 });
+  await frames(page, 10);
+  assert.deepEqual((await dragView(page)).slot, { r: 3, c: 3 }, 'the drag starts where the finger is now');
+  await f.up(1);
+  assert.deepEqual(await shPlaced(page), [[1, 3, 3]], 'the pressed piece lands where it was aimed');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: after 20 drops a reload offers Continue on the menu and the board, tray and score come back exactly', async ({ page, errors }) => {
+  await shReturning(page);
+  await play(page); await dealt(page);
+  const r = await shPlay(page, 20);
+  assert.deepEqual([r.drops, r.overs, r.off], [20, 0, []]);
+  await page.waitForFunction(() => state === 'play' && !dealing && !avaBusy());
+  const before = await shSig(page);
+  await page.reload();
+  await page.waitForFunction(() => typeof state !== 'undefined' && !!cell && !el('menuCard').hidden);
+  assert.match(await page.evaluate(() => el('menuBest').textContent), /^Continue/, 'the menu offers Continue');
+  await page.click('#menuEndless');
+  await page.waitForFunction(() => state === 'play' && el('menuCard').hidden);
+  assert.equal(await shSig(page), before, 'the board, the tray and the score exactly as before');
+  const m = await shChoose(page);
+  await watchPlace(page);
+  await dragPiece(page, m.i, m.r, m.c);
+  assert.deepEqual(await shPlaced(page), [[m.i, m.r, m.c]], 'and it plays on');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: a game over offers Second chance once, which gives a playable board; the next offers only Play again, which starts a fresh run', async ({ page, errors }) => {
+  await shReturning(page);
+  await play(page); await dealt(page);
+  const r = await shPlay(page, 6);
+  assert.deepEqual([r.overs, r.off], [0, []]);
+  const stuckNow = async () => {
+    await page.waitForFunction(() => state === 'play' && !dealing && !avaBusy());
+    await crowd(page);
+    await page.evaluate(() => { toy.hot = false; checkStuck(); });   // (a charged crumb would offer its last chance first)
+    await page.waitForSelector('#overCard:not([hidden])', { timeout: 5000 });
+  };
+  await stuckNow();
+  assert.equal(await page.isVisible('#reviveBtn'), true, 'Second chance is offered');
+  await page.click('#reviveBtn');
+  assert.deepEqual(await page.evaluate(() => ({ state, over: !el('overCard').hidden, fits: anyFits(), used: rescuesUsed })), { state: 'play', over: false, fits: true, used: 1 });
+  await dealt(page);
+  const m = await shChoose(page);
+  await dragPiece(page, m.i, m.r, m.c);
+  assert.deepEqual(await shPlaced(page), [[m.i, m.r, m.c]], 'the rescued board plays');
+  await stuckNow();
+  assert.deepEqual(await page.evaluate(() => [el('reviveBox').hidden, el('againBtn').textContent, el('againBtn').classList.contains('cta')]), [true, 'Play again', true], 'only Play again');
+  await page.click('#againBtn');
+  await page.waitForFunction(() => state === 'play'); await dealt(page);
+  assert.deepEqual(await page.evaluate(() => ({ score, used: rescuesUsed, over: !el('overCard').hidden })), { score: 0, used: 0, over: false }, 'a fresh run');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: Daily, Challenge, Adventure level 1, a Lab puzzle and the Bakery each open and take one move without a page error', async ({ page, errors }) => {
+  await shReturning(page);
+  await watchPlace(page);
+  // the Lab: Clear it in three, puzzle 1, its first solution move
+  await page.click('#startLab'); await page.click('#labList button[data-id=three]'); await page.click('#l3Play');
+  await page.waitForFunction(() => mode === 'lab' && state === 'play' && l3 && l3.k === 1);
+  const [i, r, c] = await page.evaluate(() => l3.p.sol[0]);
+  await dragPiece(page, i, r, c);
+  assert.deepEqual(await shPlaced(page), [[i, r, c]], 'Lab: one move');
+  for (const [m, go] of [['daily', 'playDaily()'], ['challenge', "playChal('shipped', true)"], ['adventure', 'playLevel(1)']]) {
+    await page.evaluate(go);
+    await page.waitForFunction(m => mode === m && state === 'play', m); await dealt(page);
+    const mv = await shChoose(page);
+    await dragPiece(page, mv.i, mv.r, mv.c);
+    assert.deepEqual(await shPlaced(page), [[mv.i, mv.r, mv.c]], m + ': one move');
+  }
+  // the Bakery, from a fresh load: one tap drops a treat
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await page.evaluate(() => { if (!el('menuCard').hidden) closeMenu(); });
+  if (await page.evaluate(() => state === 'play')) { await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.click('#menuLab'); }
+  else await page.click('#startLab');
+  await page.click('#labList button[data-id=bakery]'); await page.waitForFunction(() => bk.open && bkG.jw > 0 && bk.ready);
+  const n0 = await page.evaluate(() => bk.bodies.length);
+  const box = await page.locator('#bkCv').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.3);
+  await page.waitForFunction(n0 => bk.bodies.length > n0, n0, { timeout: 3000 });
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+for (const size of ['se', 'max'])
+  test(`as shipped: 20 scripted drops of Endless at ${SIZES[size].width}x${SIZES[size].height}: every drop lands on the board where aimed, no page error`, async ({ page, errors }) => {
+    await shReturning(page);
+    await play(page); await dealt(page);
+    const r = await shPlay(page, 20);
+    assert.equal(r.drops, 20);
+    assert.deepEqual(r.off, [], 'every drop lands where it was aimed');
+    assert.ok(await page.evaluate(() => grid.length === 8 && grid.every(row => row.length === 8)), 'nothing off the board');
+    assert.deepEqual(shErrors(errors), [], 'no page error');
+  }, { ...SHIPPED, viewport: SIZES[size] });
+
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run
 // locally but on CI (CI=true) is listed and counted as a timing miss. A functional assertion, a page error or an exception in
