@@ -1476,7 +1476,7 @@ const ORB_MS=430;
 let orbTarget=null, orbTargetAt=0, bumpUntil=0;
 function stepOrbs(now,dt){
   if(!orbs.length) return;
-  if(now-orbTargetAt>500){ const r=el('scoreVal').getBoundingClientRect(); orbTarget={x:r.left+r.width/2,y:r.top+r.height/2}; orbTargetAt=now; }
+  if(!orbTarget || now-orbTargetAt>500){ const r=el('scoreVal').getBoundingClientRect(); orbTarget={x:r.left+r.width/2,y:r.top+r.height/2}; orbTargetAt=now; }
   const T=orbTarget, sec=dt/60;
   ctx.save(); ctx.globalCompositeOperation='lighter';
   for(let i=orbs.length-1;i>=0;i--){

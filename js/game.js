@@ -441,7 +441,8 @@ function place(idx,r,c){
   if(tray.every(v=>!v) && !dealing && mode!=='lab'){   // (Lab) three pieces and no more: nothing is dealt
     if(bonus){ bonus.left--; if(bonus.left<=0) endBonus(); else syncBonusChip(); }   // one bonus tray played
     goldenNext = goldenNext || special('golden') && goldenCool<=0 && !transform && !bonus      // a live transformation already is the moment
-      && (trayHadSweep || trayCombo>=CFG.GOLDEN_COMBO || rnd()<CFG.GOLDEN_CHANCE);   // (8.2) a queued one waits for the special gate, it is not rerolled away
+      && (trayHadSweep || trayCombo>=CFG.GOLDEN_COMBO || (mode==='daily'?seeded(dailySeed(trayNo+'-gold'),rnd):rnd())<CFG.GOLDEN_CHANCE);   // (8.2) a queued one waits for the special gate, it is not rerolled away
+    // (Daily) the roll has its own stream per tray: the tray's stream is not live on tray 1 or after a resume, and a praise burst takes a varying number of rolls
     trayHadSweep=false; trayCombo=0;
     dealLater();
   }
