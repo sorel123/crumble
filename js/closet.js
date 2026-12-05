@@ -154,6 +154,7 @@ function closetInit(){
   closet.big=c;
   el('closetBack').onclick=e=>{ e.stopPropagation(); closeCloset(); };
   el('goalsCloset').onclick=e=>{ e.stopPropagation(); openCloset('goals'); };
+  for(const id of ['startCloset','menuCloset']) el(id).onclick=e=>{ e.stopPropagation(); openCloset('home'); };   // the home cards' button; Back lands on the card it came from
   el('closetCard').addEventListener('click',()=>{ if(closet.armed){ closet.armed=''; renderCloset(); } });   // a tap anywhere else puts "Get it" away
   c.onclick=e=>{ e.stopPropagation(); closetAct('smug'); closetLine(sayPick('poke')); };
 }
@@ -240,9 +241,15 @@ function closetFromHero(){                               // home.js: the menu's 
   setTimeout(()=>{ if(hero.card&&el('closetCard').hidden) openCloset('home'); },reduce?0:420);
 }
 let closetDotOn=null;
+const CLOSET_BTNS=['startCloset','menuCloset'];          // the home cards' Closet buttons: the cookies to spend, and the dot
+function closetLabel(){
+  const n=closetSpendable(), t='🎩 Closet'+(n>0?' · 🍪 '+n:'');
+  for(const id of CLOSET_BTNS){ const b=el(id); if(b.textContent!==t) b.textContent=t; }
+}
 function closetSyncDot(){
+  closetLabel();
   const on=closetNew().length>0; if(on===closetDotOn) return; closetDotOn=on;
-  for(const id of ['startGoals','menuGoals','goalsCloset']) el(id).classList.toggle('dot',on);
+  for(const id of ['startGoals','menuGoals','goalsCloset',...CLOSET_BTNS]) el(id).classList.toggle('dot',on);
 }
 // mascot.js mascotStep, every drawn frame (cheap: twice a second): the dot, and a feat item earned mid-run gets one quiet line
 function closetStep(now){
