@@ -14,7 +14,7 @@ function saveSkinSave(){
   try{ localStorage.setItem(SKIN_STORE,JSON.stringify({
     unlocked:[...unlocked], style:CFG.STYLE, motif:CFG.MOTIF,
     homeWorld:CFG.HOME_WORLD, discovered:[...discoveredWorlds], newLook,
-    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, av2:CFG.AVALANCHE, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
+    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, classic:CFG.FEEL_PRESET==='A', av2:CFG.AVALANCHE, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
   })); }catch(e){}
   cloudDirty();
 }
@@ -46,6 +46,7 @@ function loadSkinSave(){
     if(typeof o.talk==='boolean') CFG.FX_CRUMB_TALK=o.talk;           // (talk) the crumb's bubble and signs
     if(typeof o.dares==='boolean') CFG.DARES=o.dares;                 // (dares) Crumb's dares
     if(typeof o.tilt==='boolean') CFG.TILT=o.tilt;                    // (toy) lean the phone and it rolls
+    if(typeof o.classic==='boolean') setFeel(o.classic?'A':'B');     // Settings > Classic drag (A); off or never set: the new drag (B)
     if(typeof o.av2==='boolean') CFG.AVALANCHE=o.av2;                // (Avalanche) the board falls on a streak (`ava` was the off-by-default trial: ignored, so everyone gets it once)
     if(typeof o.gold==='boolean') CFG.SPECIALS.golden=o.gold;        // the golden hand, on a player switch
     if(typeof o.tl==='boolean') CFG.FX_TIMELAPSE=o.tl;                // the game-over timelapse (7.5g)
@@ -224,6 +225,7 @@ function buildSettingsUI(){
   el('talkOn').onchange=()=>{ CFG.FX_CRUMB_TALK=el('talkOn').checked; saveSkinSave(); };   // (talk) off: the bubble goes on the next frame
   el('dareOn').onchange=()=>{ CFG.DARES=el('dareOn').checked; saveSkinSave(); };   // (dares) off: the chip goes on the next frame; back on, the run's dare carries on
   el('toyOn').onchange=()=>{ CFG.FX_CRUMB_TOY=el('toyOn').checked; saveSkinSave(); };   // (toy) off: it goes back to its corner on the next frame
+  el('classicOn').onchange=()=>{ setFeel(el('classicOn').checked?'A':'B'); saveSkinSave(); };   // from the next pickup (Settings is open, so no piece is held)
   el('tiltOn').onchange=()=>{ CFG.TILT=el('tiltOn').checked; saveSkinSave(); if(CFG.TILT) toyAskTilt(true); else toyTiltStop(); };   // (toy) the switch is a tap, so iOS may ask for motion here; off stops listening
   el('tlOn').onchange=()=>{ CFG.FX_TIMELAPSE=el('tlOn').checked; saveSkinSave(); };   // (7.5g) from the next drop; on mid-run, it starts from there
   el('journeyOn').onchange=()=>{ CFG.JOURNEY_SKY=el('journeyOn').checked; saveSkinSave(); syncHomeSky(); };   // (7.5b)
@@ -234,6 +236,7 @@ function openSettings(){
   endPending('pause');                                // a press queued behind a deal or an Avalanche is dropped: it must not pick a piece up once Settings closes
   if(state==='play'){ paused=true; hapSelect('end'); drag=null; shake=0; hesVoid(); }           // the game waits while Settings is open
   renderLooks(); renderThemes(); renderWorlds(); renderSkins(); renderMotifs(); renderSndSet(); el('sndOn').checked=!muted; renderMusicPick(); el('journeyOn').checked=CFG.JOURNEY_SKY; renderFxPicks();
+  el('classicOn').checked=CFG.FEEL_PRESET==='A';
   el('setPanel').hidden=false;
   if(el('feelLab')) renderFeelLab();
 }
@@ -286,7 +289,7 @@ function renderFeelLab(){
     }
     box.append(r);
   };
-  row('Feel',feel,v=>{ setFeel(v===2?'B':'A'); try{ localStorage.setItem('crumble.feel',CFG.FEEL_PRESET); }catch(e){} });
+  row('Feel',feel,v=>{ setFeel(v===2?'B':'A'); el('classicOn').checked=CFG.FEEL_PRESET==='A'; saveSkinSave(); });   // the same saved choice as Settings > Classic drag
   row('Ghost',ghost,v=>{ CFG.GHOST_STYLE=v===2?'matte':'gem'; try{ localStorage.setItem('crumble.ghost',CFG.GHOST_STYLE); }catch(e){} });
   const out=document.createElement('p'); out.id='feelOut'; out.style.cssText='margin:0;font-size:11px;line-height:1.35;opacity:.8;white-space:pre-wrap;text-align:left';
   out.textContent=`Key: Feel 1 = A (the drag as it was), Feel 2 = B (the new drag). Ghost 1 = gem, Ghost 2 = matte.\n`
