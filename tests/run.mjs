@@ -6909,7 +6909,7 @@ test('Lab: a slim Lab button beside Settings opens the Lab card (one tile per ex
   await page.click('#startLab');
   const c = await page.evaluate(() => ({ card: !el('labCard').hidden, line: el('labCard').querySelector('.sub').textContent,
     tiles: [...document.querySelectorAll('#labList button')].map(b => [...b.children].map(x => x.textContent).join(' | ')) }));
-  assert.deepEqual(c, { card: true, line: "New things we are trying. Tell us what's fun.", tiles: ["🧁 Crumb's Bakery | Drop treats. Two the same bake a bigger one. | 5 of 11 treats", '🧩 Clear it in three | Three pieces. Leave the board empty. | 0 of 60', '🛟 Rescue the Crumbs | Clear a path. Get them out. | 0 of 3 · ☆☆☆☆☆☆☆☆☆'] });
+  assert.deepEqual(c, { card: true, line: "Bake treats in Crumb's Bakery, clear a board in three pieces, or rescue trapped crumbs.", tiles: ["🧁 Crumb's Bakery | Drop treats. Two the same bake a bigger one. | 5 of 11 treats", '🧩 Clear it in three | Three pieces. Leave the board empty. | 0 of 60', '🛟 Rescue the Crumbs | Clear a path. Get them out. | 0 of 3 · ☆☆☆☆☆☆☆☆☆'] });
   assert.equal(await page.evaluate(() => LAB.length), 3, 'the registry has the three experiments');
   await page.click('#labBack');
   assert.deepEqual(await page.evaluate(() => ({ lab: el('labCard').hidden, menu: !el('menuCard').hidden, fits: el('menuClose').getBoundingClientRect().bottom <= innerHeight && el('menuLab').getBoundingClientRect().bottom <= innerHeight })),
