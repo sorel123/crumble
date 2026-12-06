@@ -2595,7 +2595,7 @@ test('link preview: Open Graph tags and a 1200x630 image are in the page', async
   await play(page);
   const m = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[property^="og:"],meta[name="twitter:card"]')].map(e => [e.getAttribute('property') || e.name, e.content])));
   assert.equal(m['og:title'], 'Crumble'); assert.equal(m['og:url'], 'https://crumble.win/');
-  assert.equal(m['og:description'], 'Drag shapes, clear lines, chase clean sweeps.');
+  assert.equal(m['og:description'], 'Clear gems with Crumb, bake treats in his Bakery.');
   assert.equal(m['twitter:card'], 'summary_large_image');
   assert.equal(m['og:image'], 'https://crumble.win/og-image.png');
   const png = fs.readFileSync(new URL('../og-image.png', import.meta.url));
