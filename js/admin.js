@@ -286,6 +286,7 @@ function devLoad(){
     const o=JSON.parse(localStorage.getItem(DEV_STORE)||'{}');
     if(o.scaleV!==SCORE_SCALE){ delete o.STAR_PER_GEM; delete o.COLOR_GONE_BONUS; }   // (8.0) tuning saved before the points boost holds old-size point values
     if(!o.clearV) delete o.CLEAR_STYLE;                  // (7.5) tuning saved before crumble was the default keeps its other values but not the old 'squash'
+    delete o.TILT;                                       // Settings and Admin both save the player's Tilt choice in crumble.skins: that is the only copy read
     for(const k of DEV_KEYS) if(typeof o[k]===typeof DEV_DEFAULTS[k]) cfgSet(k,o[k]);   // a value of the wrong type is dropped: tuning saved while CFG had two GUIDE keys holds GUIDE:true (the guided first game's switch, now GUIDED_START), which must not become the numeric dealing weight
     for(const [k,,options] of DEV_CHOICES) if(!options.some(x=>x.value===CFG[k])) CFG[k]=DEV_DEFAULTS[k];
     const dl=new URLSearchParams(location.search).get('dealer'); if(dl){ CFG.DEALER_HOME=dl==='home'; CFG.DEALER_CURVE=dl==='curve'; }   // ?dealer=home|curve|tide beats the saved switches
@@ -310,7 +311,7 @@ function initDev(){
       if(k==='UNLOCK_ALL') renderSkins();
       if(k==='REC_PLAY') try{ localStorage.setItem('crumble.rec',inp.checked?'1':'0'); }catch(_){}
       if(k==='UNLOCK_ALL_WORLDS') renderWorlds();
-      if(k==='TILT'){ el('tiltOn').checked=inp.checked; if(inp.checked) toyAskTilt(true); else toyTiltStop(); }   // the Settings switch's own paths: off stops listening
+      if(k==='TILT'){ tiltPicked=true; saveSkinSave(); el('tiltOn').checked=inp.checked; if(inp.checked) toyAskTilt(true); else toyTiltStop(); }   // the Settings switch's own paths: explicit choice saved, off stops listening
     };
     refresh.push(()=>{ inp.checked=!!cfgGet(k); });
     row.append(name,inp); list.append(row);

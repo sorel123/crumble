@@ -39,13 +39,14 @@ const SEED_SCRIPT = seed => `(()=>{let a=${seed}>>>0;Math.random=()=>{a=(a+0x6D2
 // Screen sizes the game is checked at, in CSS points. The phones are what the older tests were written for;
 // the iPads are portrait unless the name says otherwise (iPad mini, iPad Air 11-inch, iPad Pro 13-inch).
 export const SIZES = {
-  phone: { width: 390, height: 844 }, se: { width: 375, height: 667 }, max: { width: 440, height: 956 },
+  phone: { width: 390, height: 844 }, se: { width: 375, height: 667 }, pro: { width: 402, height: 874 }, max: { width: 440, height: 956 },
   mini: { width: 744, height: 1133 }, ipad11: { width: 820, height: 1180 }, ipad13: { width: 1032, height: 1376 },
   ipad13Wide: { width: 1376, height: 1032 }, ipad11Wide: { width: 1180, height: 820 },
 };
 export const IPADS = ['mini', 'ipad11', 'ipad13'];
 
-export async function openGame(url, { seed = 1, viewport = SIZES.phone } = {}) {
+// shipped: open the game exactly as shipped (still seeded): no guide skip and Avalanche, the cookie and the quiet opening left on
+export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped = false } = {}) {
   const browser = await chromium.launch();
   const context = await browser.newContext({
     viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
@@ -57,15 +58,15 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone } = {}) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.addInitScript(SEED_SCRIPT(seed));
   // (1.1 D) tests play as a returning player: the guided first game is skipped unless a test asks for a fresh player
-  await page.addInitScript(() => { try { if (!sessionStorage.getItem('crumble.test.fresh')) localStorage.setItem('crumble.guide', '1'); } catch (e) {} });
+  if (!shipped) await page.addInitScript(() => { try { if (!sessionStorage.getItem('crumble.test.fresh')) localStorage.setItem('crumble.guide', '1'); } catch (e) {} });
   // the scripted drags use a mouse but were written for a thumb's lift, so every load (reloads too) gives the mouse LIFT; the C2 test sets it back
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { CFG.MOUSE_LIFT = CFG.LIFT; }));
   // Avalanche is on by default, but the pinned-seed dealer and bot tests were measured without it: tests run with it off (the real default kept in __avaDefault) and the Avalanche tests turn it on
-  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__avaDefault = CFG.AVALANCHE; CFG.AVALANCHE = false; }));
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__avaDefault = CFG.AVALANCHE; CFG.AVALANCHE = false; }));
   // the cookie on the board (js/cookie.js) is on by default too; the older tests were written without it (a cookie line in the crumb's bubble, a cookie drawn on a pinned board), so it is off here (real default in __cookieDefault) and the cookie tests turn it on
-  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__cookieDefault = CFG.COOKIE; CFG.COOKIE = false; }));
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__cookieDefault = CFG.COOKIE; CFG.COOKIE = false; }));
   // (quiet) the quiet opening holds Volcano, the cannonball charge and the bonus meter back until Day; many older tests earn them in the first trays, so it is off here (real default in __quietDefault) and the "quiet:" tests turn it on
-  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__quietDefault = CFG.QUIET_START; CFG.QUIET_START = false; }));
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__quietDefault = CFG.QUIET_START; CFG.QUIET_START = false; }));
   await page.goto(url);
   await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell);
   return { browser, page, errors };
@@ -92,8 +93,12 @@ export const setup = (page, { rows, trayShapes }) => page.evaluate(({ rows, tray
 export const geometry = page => page.evaluate(() => ({
   bx, by, cell, trayCenters: [0, 1, 2].map(i => { const R = slotRect(i); return { x: R.x + R.w / 2, y: R.y + R.h / 2 }; }),
   lift: CFG.LIFT,
-  B, homeYOff: CFG.HOME_Y_OFF, rel: CFG.DRAG_REL, oxMax: CFG.DRAG_OX_MAX, oyMin: CFG.DRAG_OY_MIN, oyMax: CFG.DRAG_OY_MAX,
+  B, Hb, homeYOff: CFG.HOME_Y_OFF, rel: CFG.DRAG_REL, oxMax: CFG.DRAG_OX_MAX, oyMin: CFG.DRAG_OY_MIN, oyMax: dragOyMax(),
 }));
+// Emulate iOS safe-area insets via safeProbe and recompute layout().
+export const setInsets = (page, top, bottom) => page.evaluate(([t, b]) => {
+  safeProbe.style.paddingTop = t + 'px'; safeProbe.style.paddingBottom = b + 'px'; layout();
+}, [top, bottom]);
 
 // Where the finger goes so the floating piece's top-left sits at fractional board cell (r, c).
 // The piece floats exactly at the finger sideways, with `lift` cells between the finger and its bottom edge.

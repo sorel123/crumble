@@ -537,6 +537,12 @@ function onDown(e){
   }
   startDrag(e.pointerId,e.clientX,e.clientY,e.pointerType);
 }
+// Vertical home-above-finger ceiling (cells): bounded by CFG.DRAG_OY_MAX and by the room below homeY needed to pull
+// a 1-row piece off row N-1 (MAGNET_REACH + MAGNET_HOLD - 0.5 - HOME_Y_OFF) plus a 0.12-cell margin above Hb.
+function dragOyMax(){
+  const drop=Math.max(0,CFG.MAGNET_REACH+CFG.MAGNET_HOLD-0.5-CFG.HOME_Y_OFF)+0.12;
+  return Math.max(CFG.DRAG_OY_MIN,Math.min(CFG.DRAG_OY_MAX,((Hb||H)-(by+B+CFG.HOME_Y_OFF*cell))/cell-drop));
+}
 // q: the queued press this drag comes from (stepPending). The piece is chosen where the press landed, not where the finger is now.
 function startDrag(id,x,y,pt,q){
   ac();
@@ -548,7 +554,7 @@ function startDrag(id,x,y,pt,q){
   let ox=0, oy=0, clx=0, cly=0;
   if(rel){                                            // the offset from finger to piece, fixed for the whole drag; the clamps only bite on an empty-slot handoff or a press at the screen's edge
     const rx=homeX-downX, ry=homeY-downY;
-    ox=clamp(rx,-CFG.DRAG_OX_MAX*cell,CFG.DRAG_OX_MAX*cell); oy=clamp(ry,-CFG.DRAG_OY_MAX*cell,-CFG.DRAG_OY_MIN*cell);
+    ox=clamp(rx,-CFG.DRAG_OX_MAX*cell,CFG.DRAG_OX_MAX*cell); oy=clamp(ry,-dragOyMax()*cell,-CFG.DRAG_OY_MIN*cell);
     clx=ox!==rx?1:0; cly=oy!==ry?1:0;
   }
   drag={i,id,x,y,g:(CFG.FX_PICKUP_GROW&&!reduce)?0:1,s0:trayFit(s0)/cell,

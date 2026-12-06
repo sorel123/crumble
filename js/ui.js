@@ -4,6 +4,7 @@
 const SKIN_STORE='crumble.skins';
 const PICKABLE_SKINS=SKINS.filter(s=>!s.event);       // transformation skins never appear here
 let unlocked=new Set(SKINS.filter(s=>s.unlock<=0 && !s.event).map(s=>s.id));
+let tiltPicked=false;                                 // true only once the player (or Admin) explicitly uses the Tilt switch; unmarked legacy `tilt:true` saves start off
 function isUnlocked(id){
   const k=SKINS.find(s=>s.id===id);
   if(k&&k.event) return CFG.UNLOCK_ALL_WORLDS||discoveredWorlds.has(id);       // an earned transformation look (plan 4.5d)
@@ -14,7 +15,7 @@ function saveSkinSave(){
   try{ localStorage.setItem(SKIN_STORE,JSON.stringify({
     unlocked:[...unlocked], style:CFG.STYLE, motif:CFG.MOTIF,
     homeWorld:CFG.HOME_WORLD, discovered:[...discoveredWorlds], newLook,
-    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, classic:CFG.FEEL_PRESET==='A', av2:CFG.AVALANCHE, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
+    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, tiltPicked, classic:CFG.FEEL_PRESET==='A', av2:CFG.AVALANCHE, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
   })); }catch(e){}
   cloudDirty();
 }
@@ -45,7 +46,7 @@ function loadSkinSave(){
     if(typeof o.toy==='boolean') CFG.FX_CRUMB_TOY=o.toy;              // (toy) the crumb can be grabbed and flicked
     if(typeof o.talk==='boolean') CFG.FX_CRUMB_TALK=o.talk;           // (talk) the crumb's bubble and signs
     if(typeof o.dares==='boolean') CFG.DARES=o.dares;                 // (dares) Crumb's dares
-    if(typeof o.tilt==='boolean') CFG.TILT=o.tilt;                    // (toy) lean the phone and it rolls
+    if(o.tiltPicked===true && typeof o.tilt==='boolean'){ tiltPicked=true; CFG.TILT=o.tilt; }   // (toy) lean the phone and it rolls; legacy unmarked saves start off
     if(typeof o.classic==='boolean') setFeel(o.classic?'A':'B');     // Settings > Classic drag (A); off or never set: the new drag (B)
     if(typeof o.av2==='boolean') CFG.AVALANCHE=o.av2;                // (Avalanche) the board falls on a streak (`ava` was the off-by-default trial: ignored, so everyone gets it once)
     if(typeof o.gold==='boolean') CFG.SPECIALS.golden=o.gold;        // the golden hand, on a player switch
@@ -226,7 +227,7 @@ function buildSettingsUI(){
   el('dareOn').onchange=()=>{ CFG.DARES=el('dareOn').checked; saveSkinSave(); };   // (dares) off: the chip goes on the next frame; back on, the run's dare carries on
   el('toyOn').onchange=()=>{ CFG.FX_CRUMB_TOY=el('toyOn').checked; saveSkinSave(); };   // (toy) off: it goes back to its corner on the next frame
   el('classicOn').onchange=()=>{ setFeel(el('classicOn').checked?'A':'B'); saveSkinSave(); };   // from the next pickup (Settings is open, so no piece is held)
-  el('tiltOn').onchange=()=>{ CFG.TILT=el('tiltOn').checked; saveSkinSave(); if(CFG.TILT) toyAskTilt(true); else toyTiltStop(); };   // (toy) the switch is a tap, so iOS may ask for motion here; off stops listening
+  el('tiltOn').onchange=()=>{ CFG.TILT=el('tiltOn').checked; tiltPicked=true; saveSkinSave(); if(CFG.TILT) toyAskTilt(true); else toyTiltStop(); };   // (toy) explicit choice saved; the switch is a tap, so iOS may ask for motion here; off stops listening
   el('tlOn').onchange=()=>{ CFG.FX_TIMELAPSE=el('tlOn').checked; saveSkinSave(); };   // (7.5g) from the next drop; on mid-run, it starts from there
   el('journeyOn').onchange=()=>{ CFG.JOURNEY_SKY=el('journeyOn').checked; saveSkinSave(); syncHomeSky(); };   // (7.5b)
   renderThemes(); renderSndSet(); el('sndOn').checked=!muted; renderMusicPick(); el('journeyOn').checked=CFG.JOURNEY_SKY; renderFxPicks();

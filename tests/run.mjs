@@ -2,7 +2,7 @@
 //   npm test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog } from './harness.mjs';
+import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, setInsets, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog } from './harness.mjs';
 import { expectedAssets } from '../tools/stamp-sw.mjs';
 import { TimingMiss, timingBound, realErrors, verdict } from './timing.mjs';
 // A launch with a saved run opens on the front menu (Continue / Back to the game); tests that reload go straight back to the game.
@@ -958,6 +958,39 @@ test('the drag on a 440 pt phone: a press 5.5 cells below the home (low in the t
     assert.deepEqual([e.p, e.kind, e.clx, e.cly], ['B', 'tap', 0, cly], `${dy} cells below`);
   }
 }, { viewport: SIZES.max });
+
+for (const [size, top, bot] of [['se', 20, 0], ['pro', 62, 34], ['max', 62, 34]])
+  test(`the drag with real safe areas (${SIZES[size].width}x${SIZES[size].height}, ${top}/${bot}): tray bottom is unclamped and a flat piece from any press depth cancels above Hb`, async ({ page }) => {
+    await play(page); await dealt(page);
+    await setInsets(page, top, bot);
+    await labOn(page);
+    await watchPlace(page);
+    const g = await geometry(page), f = await fingers(page), c = g.cell, H = SIZES[size].height;
+    const T = await page.evaluate(() => ({ top: trayY, bot: trayY + trayH }));
+    const homeY = g.by + g.B + g.homeYOff * c;
+    const safeY = Math.min(g.Hb, H - 1);
+    // 1. tray bottom is unclamped
+    await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });
+    const x = g.trayCenters[1].x;
+    await f.down(1, x, T.bot); await frames(page, 2);
+    near((await dragView(page)).cy, homeY, 'tray bottom starts at home, unclamped');
+    await f.up(1); await frames(page, 30);
+    assert.equal((await lastLog(page)).cly, 0, 'tray bottom cly === 0');
+    // 2. a flat 1x3 lifted from tray centre, tray bottom, safe-area bottom, or 10 pt from glass edge can always cancel above Hb
+    const s = { rows: 1, cols: 3 };
+    for (const [label, y] of [['tray centre', g.trayCenters[1].y], ['tray bottom', T.bot], ['safe-area bottom', safeY], ['10 pt from glass', H - 10]]) {
+      await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] });
+      const to = touchFor(g, s, 7, 2, { x, y }, 1);
+      await f.down(1, x, y);
+      await f.move(1, to.x, to.y, 4); await frames(page, 2);
+      assert.deepEqual((await dragView(page)).slot, { r: 7, c: 2 }, `${label}: acquires row 7`);
+      await f.move(1, x, safeY, 4); await frames(page, 2);
+      assert.equal((await dragView(page)).slot, null, `${label}: lets go by y=${safeY} (<= Hb=${g.Hb})`);
+      await f.up(1); await frames(page, 30);
+      assert.deepEqual(await placed(page), [], `${label}: nothing placed`);
+      assert.equal((await lastLog(page)).kind, 'cancel', `${label}: logged as cancel`);
+    }
+  }, { viewport: SIZES[size] });
 
 // ── Frame budget (plan 2.2) ──
 
@@ -2562,7 +2595,7 @@ test('link preview: Open Graph tags and a 1200x630 image are in the page', async
   await play(page);
   const m = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[property^="og:"],meta[name="twitter:card"]')].map(e => [e.getAttribute('property') || e.name, e.content])));
   assert.equal(m['og:title'], 'Crumble'); assert.equal(m['og:url'], 'https://crumble.win/');
-  assert.equal(m['og:description'], 'Drag shapes, clear lines, chase clean sweeps.');
+  assert.equal(m['og:description'], 'Clear gems with Crumb, bake treats in his Bakery.');
   assert.equal(m['twitter:card'], 'summary_large_image');
   assert.equal(m['og:image'], 'https://crumble.win/og-image.png');
   const png = fs.readFileSync(new URL('../og-image.png', import.meta.url));
@@ -4280,13 +4313,26 @@ test('crumb toy: leaning the phone rolls it to the low side and it stays; too ma
 });
 
 test('crumb toy: the Admin Tilt switch takes the Settings switch\'s paths (off stops listening and the lean is gone)', async ({ page, server }) => {
+  await page.evaluate(() => { localStorage.setItem('crumble.dev.6', JSON.stringify({ TILT: true })); });
   await page.goto(server.url + '?dev'); await toGame(page);
+  assert.equal(await page.evaluate(() => CFG.TILT), false, 'a Tilt value in saved Admin tuning is not read');
   const flip = on => page.evaluate(on => { const inp = [...document.querySelectorAll('#devList label')].find(l => /tilt to roll/.test(l.textContent)).querySelector('input'); inp.checked = on; inp.dispatchEvent(new Event('change')); }, on);
   await flip(true);
   await page.evaluate(() => { toyTiltListen(); toy.gRaw = toy.gx = .5; });
-  assert.deepEqual(await page.evaluate(() => [CFG.TILT, toy.tiltOn, el('tiltOn').checked]), [true, true, true], 'on: the Settings switch agrees');
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return [CFG.TILT, toy.tiltOn, el('tiltOn').checked, s.tilt, s.tiltPicked]; }), [true, true, true, true, true], 'on: Settings and crumble.skins agree');
+  await page.goto(server.url); await toGame(page);
+  assert.equal(await page.evaluate(() => CFG.TILT), true, 'Admin explicit choice survives a normal restart');
+  await page.goto(server.url + '?dev'); await toGame(page);
+  await page.evaluate(() => { toyTiltListen(); toy.gRaw = toy.gx = .5; });
   await flip(false);
-  assert.deepEqual(await page.evaluate(() => [CFG.TILT, toy.tiltOn, toy.gRaw, toy.gx, el('tiltOn').checked]), [false, false, 0, 0, false], 'off: not listening, no lean left');
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return [CFG.TILT, toy.tiltOn, toy.gRaw, toy.gx, el('tiltOn').checked, s.tilt, s.tiltPicked]; }), [false, false, 0, 0, false, false, true], 'off: not listening, no lean left, saved');
+  // a later opt-out in Settings wins over what Admin saved earlier
+  await flip(true);
+  await page.goto(server.url); await toGame(page);
+  await page.evaluate(() => { el('tiltOn').checked = false; el('tiltOn').onchange(); });
+  assert.equal(await page.evaluate(() => CFG.TILT), false);
+  await page.goto(server.url + '?dev'); await toGame(page);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return [CFG.TILT, s.tilt, s.tiltPicked]; }), [false, false, true], 'Admin restart respects the later Settings opt-out');
 });
 
 test('crumb cannonball: a streak charges the crumb (Endless only, once per streak); thrown charged it breaks the gems it flies over, pays per gem, and goes cold; the charge survives a resume', async ({ page }) => {
@@ -6863,7 +6909,7 @@ test('Lab: a slim Lab button beside Settings opens the Lab card (one tile per ex
   await page.click('#startLab');
   const c = await page.evaluate(() => ({ card: !el('labCard').hidden, line: el('labCard').querySelector('.sub').textContent,
     tiles: [...document.querySelectorAll('#labList button')].map(b => [...b.children].map(x => x.textContent).join(' | ')) }));
-  assert.deepEqual(c, { card: true, line: "New things we are trying. Tell us what's fun.", tiles: ["🧁 Crumb's Bakery | Drop treats. Two the same bake a bigger one. | 5 of 11 treats", '🧩 Clear it in three | Three pieces. Leave the board empty. | 0 of 60', '🛟 Rescue the Crumbs | Clear a path. Get them out. | 0 of 3 · ☆☆☆☆☆☆☆☆☆'] });
+  assert.deepEqual(c, { card: true, line: "Bake treats in Crumb's Bakery, clear a board in three pieces, or rescue trapped crumbs.", tiles: ["🧁 Crumb's Bakery | Drop treats. Two the same bake a bigger one. | 5 of 11 treats", '🧩 Clear it in three | Three pieces. Leave the board empty. | 0 of 60', '🛟 Rescue the Crumbs | Clear a path. Get them out. | 0 of 3 · ☆☆☆☆☆☆☆☆☆'] });
   assert.equal(await page.evaluate(() => LAB.length), 3, 'the registry has the three experiments');
   await page.click('#labBack');
   assert.deepEqual(await page.evaluate(() => ({ lab: el('labCard').hidden, menu: !el('menuCard').hidden, fits: el('menuClose').getBoundingClientRect().bottom <= innerHeight && el('menuLab').getBoundingClientRect().bottom <= innerHeight })),
@@ -8519,16 +8565,27 @@ test('tilt: off on a fresh install; touching Crumb or the Bakery asks for no mot
   await touchCrumb(page); await page.waitForFunction(() => toy.tiltOn);
   assert.deepEqual(await page.evaluate(() => ({ dm: __dm.add, on: toy.tiltOn })), { dm: 1, on: true }, 'with Tilt on, the same touch listens');
 });
-test('tilt: a saved tilt: true is kept, and the switch (in ordinary Settings, not the Advanced drawer) shows it', async ({ page }) => {
+test('tilt: legacy unmarked tilt: true or false starts off; an explicit switch choice survives restart (and ordinary Settings shows it)', async ({ page }) => {
   await page.evaluate(() => { localStorage.setItem('crumble.skins', JSON.stringify({ tilt: true, lookV: 2, sndV: 3 })); });
   await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
   await page.click('#startSettings');
   assert.deepEqual(await page.evaluate(() => ({ tilt: CFG.TILT, box: el('tiltOn').checked, drawer: !!el('tiltOn').closest('details'),
-    label: el('tiltOn').closest('label').textContent })), { tilt: true, box: true, drawer: false, label: 'Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery' });
+    label: el('tiltOn').closest('label').textContent })), { tilt: false, box: false, drawer: false, label: 'Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery' });
   assert.equal(await page.isVisible('#tiltOn'), true);
+  await page.evaluate(() => saveSkinSave());                     // an unrelated save must not promote legacy tilt
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: false, saved: false, picked: false }, 'unrelated save keeps legacy tilt off');
   await page.evaluate(() => { localStorage.setItem('crumble.skins', JSON.stringify({ tilt: false, lookV: 2, sndV: 3 })); });
   await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
   assert.equal(await page.evaluate(() => CFG.TILT), false, 'a saved off stays off');
+  await page.click('#startSettings');
+  await page.click('#tiltOn');                                   // explicit opt-in after update
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await page.click('#startSettings');
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, box: el('tiltOn').checked, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: true, box: true, saved: true, picked: true }, 'explicit on survives restart');
+  await page.click('#tiltOn');                                   // explicit opt-out
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: false, saved: false, picked: true }, 'explicit off survives restart');
 });
 test('tilt: switching it on listens; switching it off removes the devicemotion listener and clears the lean (saved)', async ({ page }) => {
   await motionSpy(page);
@@ -8546,6 +8603,26 @@ test('tilt: switching it on listens; switching it off removes the devicemotion l
   await page.click('#tiltOn');
   await page.waitForFunction(() => toy.tiltOn);
   assert.equal(await page.evaluate(() => __dm.add), 2, 'back on: listening again');
+});
+test('tilt: denied permission or switching off while a permission prompt is pending leaves Tilt off with no listener', async ({ page }) => {
+  await motionSpy(page);
+  await page.click('#startSettings');
+  await page.evaluate(() => { DeviceMotionEvent.requestPermission = () => Promise.resolve('denied'); });
+  await page.click('#tiltOn');
+  await page.waitForFunction(() => !CFG.TILT && !el('tiltOn').checked);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, on: toy.tiltOn, dm: __dm.add, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: false, on: false, dm: 0, saved: false, picked: true }, 'denied turns Tilt off and saves it');
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.equal(await page.evaluate(() => CFG.TILT), false, 'denied stays off after restart');
+  await motionSpy(page);
+  await page.click('#startSettings');
+  await page.evaluate(() => { DeviceMotionEvent.requestPermission = () => new Promise(r => { window.__rp = r; }); });
+  await page.click('#tiltOn');                                   // turned on: prompt pending
+  await page.click('#tiltOn');                                   // turned back off before iOS answers
+  await page.evaluate(async () => { window.__rp('granted'); await Promise.resolve(); });
+  await frames(page, 2);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, on: toy.tiltOn, dm: __dm.add, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: false, on: false, dm: 0, saved: false, picked: true }, 'late grant after switch-off adds no listener');
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.equal(await page.evaluate(() => CFG.TILT), false, 'stays off after restart');
 });
 
 // ── iPad: every size opens cleanly; the board, the tray and the top bar are on screen ──
@@ -8582,6 +8659,207 @@ test('test runner: in a timing test only a missed time or frame bound is retried
   assert.equal(verdict(Object.assign(new Error('Timeout 3000ms exceeded.'), { name: 'TimeoutError' }), tagged), 'fail', 'a wait that timed out is not a bound');
   assert.equal(verdict(miss, { ci: true, last: true }), 'fail', 'a bound in an untagged test is never excused');
 });
+
+// ── as shipped: the game's real defaults ──
+// Every other test opens with Avalanche, the cookie and the quiet opening off and as a returning player (tests/harness.mjs).
+// These open the game exactly as shipped (opts.shipped, still seeded) and play it with real drags; no time bounds.
+// A real drag costs about 0.4 s on a busy machine, so the drop counts keep the eight under about a minute and a half.
+const SHIPPED = { shipped: true };
+const shErrors = errors => errors.filter(e => !/net::ERR_FAILED/.test(e));
+// a player who has finished the guided first game: the flag the game itself writes, then a fresh load
+const shReturning = async page => {
+  await page.evaluate(() => localStorage.setItem('crumble.guide', '1'));
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell);
+};
+// the scripted player: the drop that clears the most lines, then the one with the most filled neighbours (walls count)
+const SH_CHOOSE = () => {
+  let best = null;
+  tray.forEach((t, i) => {
+    if (!t) return;
+    const s = t.s;
+    for (let r = 0; r <= 8 - s.rows; r++) for (let c = 0; c <= 8 - s.cols; c++) {
+      if (!canPlace(s, r, c, grid)) continue;
+      let adj = 0;
+      for (const [dr, dc] of s.cells) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const R = r + dr + a, C = c + dc + b; if (R < 0 || R > 7 || C < 0 || C > 7 || grid[R][C]) adj++; }
+      const v = (s.star ? 1 : linesIf(s, r, c)) * 100 + adj;
+      if (!best || v > best.v) best = { i, r, c, v };
+    }
+  });
+  return best;
+};
+const shChoose = page => page.evaluate(`(${SH_CHOOSE})()`);
+// play n drops of Endless with real drags; a game over is answered with Play again. Every drop must land where it was aimed.
+// (one round trip waits for play to be free and picks the drop, one reads what the drop did: the drags are most of the time)
+const shPlay = async (page, n) => {
+  await watchPlace(page);
+  await page.evaluate(`(() => { window.__shChoose = ${SH_CHOOSE}; if (window.__avaN != null) return; window.__avaN = 0; const a0 = avalanche; avalanche = function () { window.__avaN++; return a0.apply(this, arguments); }; })()`);
+  const out = { drops: 0, overs: 0, off: [], avaAt: [], top: 0 };
+  for (let k = 0; out.drops < n && k < n * 3; k++) {
+    const v = await (await page.waitForFunction(() => !el('overCard').hidden ? { over: true }
+      : state === 'play' && !dealing && !avaBusy() && !paused && !drag && tray.some(Boolean) && { m: window.__shChoose(), ava: window.__avaN }, null, { timeout: 10000 })).jsonValue();
+    if (v.over) { out.overs++; await page.click('#againBtn'); await page.waitForFunction(() => state === 'play'); await dealt(page); continue; }
+    if (!v.m) { await page.waitForFunction(() => !el('overCard').hidden, null, { timeout: 10000 }); continue; }
+    const m = v.m;
+    await dragPiece(page, m.i, m.r, m.c);
+    const a = await page.evaluate(() => ({ p: window.__placed.splice(0), ava: window.__avaN, score }));
+    if (JSON.stringify(a.p) !== JSON.stringify([[m.i, m.r, m.c]])) out.off.push({ aimed: [m.i, m.r, m.c], placed: a.p });
+    if (a.ava > v.ava) out.avaAt.push(out.drops);
+    out.top = Math.max(out.top, a.score);
+    out.drops++;
+  }
+  return out;
+};
+// where place() put it (a column worked out from a finger can come as -0)
+const shPlaced = async page => (await placed(page)).map(p => p.map(v => v + 0));
+const shSig = page => page.evaluate(() => JSON.stringify({ grid: grid.map(r => r.map(g => (g ? g.gi : -1))), tray: tray.map(t => (t ? [SHAPES.indexOf(t.s), t.gi] : null)), score }));
+
+test('as shipped: a new player gets the guided first game, plays it through with real drags into free play, no page error', async ({ page, errors }) => {
+  assert.deepEqual(await page.evaluate(() => [CFG.AVALANCHE, CFG.COOKIE, CFG.QUIET_START, localStorage.getItem('crumble.guide')]), [true, true, true, null], 'the real defaults, a new player');
+  await play(page);
+  assert.deepEqual(await page.evaluate(() => [guide && guide.n, lastTier]), [1, 'GUIDE']);
+  await dragPiece(page, 1, 5, 2); await dealt(page);
+  assert.equal(await page.evaluate(() => guide && guide.n), 2, 'lesson 2');
+  await dragPiece(page, 0, 2, 3); await dragPiece(page, 2, 4, 3); await dealt(page);
+  assert.equal(await page.evaluate(() => guide && guide.n), 3, 'lesson 3');
+  await dragPiece(page, 0, 3, 0); await dragPiece(page, 1, 6, 0); await dragPiece(page, 2, 1, 5);
+  assert.equal(await page.evaluate(() => stats.sweeps), 1, 'the sweep lesson sweeps');
+  await dealt(page);
+  const v = await page.evaluate(() => ({ guide, tier: lastTier, seen: localStorage.getItem('crumble.guide'), score }));
+  assert.deepEqual([v.guide, v.tier, v.seen], [null, 'OPENING', '1'], 'free play');
+  assert.ok(v.score > 0);
+  const r = await shPlay(page, 6);
+  assert.deepEqual(r.off, [], 'free play takes real drops');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: 80 scripted drops of Endless: every drop lands where aimed, the score rises, an Avalanche falls and play goes on after it, no page error', async ({ page, errors }) => {
+  await shReturning(page);
+  await play(page); await dealt(page);
+  const r = await shPlay(page, 80);
+  console.log(`     (80 drops: ${r.avaAt.length} avalanches at drops ${r.avaAt.join(', ')}, ${r.overs} game overs, top score ${r.top})`);
+  assert.equal(r.drops, 80);
+  assert.deepEqual(r.off, [], 'every drop lands where it was aimed');
+  assert.ok(r.top > 0, 'the score rises');
+  assert.ok(r.avaAt.length >= 1, 'at least one Avalanche');
+  assert.ok(r.avaAt[0] < 70, 'and at least ten drops after the first one: ' + r.avaAt[0]);
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: a press on a tray piece made while an Avalanche is falling is picked up when the tray unlocks and lands where aimed', async ({ page, errors }) => {
+  await shReturning(page);
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  let fell = false;
+  for (let k = 0; k < 20 && !fell; k++) {                      // the real odds: a roll on the Avalanche's own dice each try
+    await setup(page, { rows: AVA_ROWS, trayShapes: [0, 9, 0] });
+    await page.evaluate(() => { combo = 4; });
+    await dragPiece(page, 0, 0, 0);
+    fell = await page.evaluate(() => ava.live);
+    if (!fell) await page.waitForFunction(() => !dealing && !avaBusy(), null, { timeout: 5000 });
+  }
+  assert.ok(fell, 'an Avalanche fell');
+  await placed(page);
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[1];
+  const to = touchFor(g, { rows: 2, cols: 2 }, 3, 3, from, 1);
+  await f.down(1, from.x, from.y);
+  await f.move(1, to.x, to.y, 3);
+  await frames(page, 3);
+  assert.deepEqual(await page.evaluate(() => [!!drag, ava.live, pendingPress && pendingPress.why]), [false, true, 'ava'], 'nothing is picked up mid-fall; the press waits');
+  await page.waitForFunction(() => !ava.live, null, { timeout: 5000 });
+  await page.waitForFunction(() => drag && drag.i === 1, null, { timeout: 2000 });
+  await frames(page, 10);
+  assert.deepEqual((await dragView(page)).slot, { r: 3, c: 3 }, 'the drag starts where the finger is now');
+  await f.up(1);
+  assert.deepEqual(await shPlaced(page), [[1, 3, 3]], 'the pressed piece lands where it was aimed');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: after 20 drops a reload offers Continue on the menu and the board, tray and score come back exactly', async ({ page, errors }) => {
+  await shReturning(page);
+  await play(page); await dealt(page);
+  const r = await shPlay(page, 20);
+  assert.deepEqual([r.drops, r.overs, r.off], [20, 0, []]);
+  await page.waitForFunction(() => state === 'play' && !dealing && !avaBusy());
+  const before = await shSig(page);
+  await page.reload();
+  await page.waitForFunction(() => typeof state !== 'undefined' && !!cell && !el('menuCard').hidden);
+  assert.match(await page.evaluate(() => el('menuBest').textContent), /^Continue/, 'the menu offers Continue');
+  await page.click('#menuEndless');
+  await page.waitForFunction(() => state === 'play' && el('menuCard').hidden);
+  assert.equal(await shSig(page), before, 'the board, the tray and the score exactly as before');
+  const m = await shChoose(page);
+  await watchPlace(page);
+  await dragPiece(page, m.i, m.r, m.c);
+  assert.deepEqual(await shPlaced(page), [[m.i, m.r, m.c]], 'and it plays on');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: a game over offers Second chance once, which gives a playable board; the next offers only Play again, which starts a fresh run', async ({ page, errors }) => {
+  await shReturning(page);
+  await play(page); await dealt(page);
+  const r = await shPlay(page, 6);
+  assert.deepEqual([r.overs, r.off], [0, []]);
+  const stuckNow = async () => {
+    await page.waitForFunction(() => state === 'play' && !dealing && !avaBusy());
+    await crowd(page);
+    await page.evaluate(() => { toy.hot = false; checkStuck(); });   // (a charged crumb would offer its last chance first)
+    await page.waitForSelector('#overCard:not([hidden])', { timeout: 5000 });
+  };
+  await stuckNow();
+  assert.equal(await page.isVisible('#reviveBtn'), true, 'Second chance is offered');
+  await page.click('#reviveBtn');
+  assert.deepEqual(await page.evaluate(() => ({ state, over: !el('overCard').hidden, fits: anyFits(), used: rescuesUsed })), { state: 'play', over: false, fits: true, used: 1 });
+  await dealt(page);
+  const m = await shChoose(page);
+  await dragPiece(page, m.i, m.r, m.c);
+  assert.deepEqual(await shPlaced(page), [[m.i, m.r, m.c]], 'the rescued board plays');
+  await stuckNow();
+  assert.deepEqual(await page.evaluate(() => [el('reviveBox').hidden, el('againBtn').textContent, el('againBtn').classList.contains('cta')]), [true, 'Play again', true], 'only Play again');
+  await page.click('#againBtn');
+  await page.waitForFunction(() => state === 'play'); await dealt(page);
+  assert.deepEqual(await page.evaluate(() => ({ score, used: rescuesUsed, over: !el('overCard').hidden })), { score: 0, used: 0, over: false }, 'a fresh run');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+test('as shipped: Daily, Challenge, Adventure level 1, a Lab puzzle and the Bakery each open and take one move without a page error', async ({ page, errors }) => {
+  await shReturning(page);
+  await watchPlace(page);
+  // the Lab: Clear it in three, puzzle 1, its first solution move
+  await page.click('#startLab'); await page.click('#labList button[data-id=three]'); await page.click('#l3Play');
+  await page.waitForFunction(() => mode === 'lab' && state === 'play' && l3 && l3.k === 1);
+  const [i, r, c] = await page.evaluate(() => l3.p.sol[0]);
+  await dragPiece(page, i, r, c);
+  assert.deepEqual(await shPlaced(page), [[i, r, c]], 'Lab: one move');
+  for (const [m, go] of [['daily', 'playDaily()'], ['challenge', "playChal('shipped', true)"], ['adventure', 'playLevel(1)']]) {
+    await page.evaluate(go);
+    await page.waitForFunction(m => mode === m && state === 'play', m); await dealt(page);
+    const mv = await shChoose(page);
+    await dragPiece(page, mv.i, mv.r, mv.c);
+    assert.deepEqual(await shPlaced(page), [[mv.i, mv.r, mv.c]], m + ': one move');
+  }
+  // the Bakery, from a fresh load: one tap drops a treat
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await page.evaluate(() => { if (!el('menuCard').hidden) closeMenu(); });
+  if (await page.evaluate(() => state === 'play')) { await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.click('#menuLab'); }
+  else await page.click('#startLab');
+  await page.click('#labList button[data-id=bakery]'); await page.waitForFunction(() => bk.open && bkG.jw > 0 && bk.ready);
+  const n0 = await page.evaluate(() => bk.bodies.length);
+  const box = await page.locator('#bkCv').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.3);
+  await page.waitForFunction(n0 => bk.bodies.length > n0, n0, { timeout: 3000 });
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+for (const size of ['se', 'max'])
+  test(`as shipped: 20 scripted drops of Endless at ${SIZES[size].width}x${SIZES[size].height}: every drop lands on the board where aimed, no page error`, async ({ page, errors }) => {
+    await shReturning(page);
+    await play(page); await dealt(page);
+    const r = await shPlay(page, 20);
+    assert.equal(r.drops, 20);
+    assert.deepEqual(r.off, [], 'every drop lands where it was aimed');
+    assert.ok(await page.evaluate(() => grid.length === 8 && grid.every(row => row.length === 8)), 'nothing off the board');
+    assert.deepEqual(shErrors(errors), [], 'no page error');
+  }, { ...SHIPPED, viewport: SIZES[size] });
 
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run
