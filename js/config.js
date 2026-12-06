@@ -228,7 +228,7 @@ const CFG = {
   HOME_Y_OFF:     0.07,   // the home's centre is this many cells below the board's bottom edge (measured from reference recordings)
   DRAG_OX_MAX:    1.35,   // most the home may sit sideways from the touchdown, in cells (guess; just over the slot's half width of 1.333, so only an empty-slot handoff is clamped)
   DRAG_OY_MIN:    1.2,    // the home sits at least this many cells above the touchdown (guess)
-  DRAG_OY_MAX:    5.75,   // ...and at most this many. From the phone (440 pt wide): presses on the lower tray landed up to 5.6 cells below the home and were clamped at 3.8; 5.75 leaves them all free
+  DRAG_OY_MAX:    5.75,   // ...and at most this many (ceiling for tall 0-inset layouts; on a phone, dragOyMax() in game.js further caps it so a low press can still pull a 1-row piece off row 7 above Hb)
   GHOST_STYLE:    'gem',  // 'gem' (the ghost as it was) | 'matte' (a flat tinted shape with an outline)
   GHOST_MATTE_ALPHA: 0.75,// how solid the matte ghost is (guess)
   BUILD_SHA:      'dev',  // npm run build:www writes the commit here, for the drag log's header

@@ -2,7 +2,7 @@
 //   npm test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog } from './harness.mjs';
+import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, setInsets, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog } from './harness.mjs';
 import { expectedAssets } from '../tools/stamp-sw.mjs';
 import { TimingMiss, timingBound, realErrors, verdict } from './timing.mjs';
 // A launch with a saved run opens on the front menu (Continue / Back to the game); tests that reload go straight back to the game.
@@ -958,6 +958,39 @@ test('the drag on a 440 pt phone: a press 5.5 cells below the home (low in the t
     assert.deepEqual([e.p, e.kind, e.clx, e.cly], ['B', 'tap', 0, cly], `${dy} cells below`);
   }
 }, { viewport: SIZES.max });
+
+for (const [size, top, bot] of [['se', 20, 0], ['pro', 62, 34], ['max', 62, 34]])
+  test(`the drag with real safe areas (${SIZES[size].width}x${SIZES[size].height}, ${top}/${bot}): tray bottom is unclamped and a flat piece from any press depth cancels above Hb`, async ({ page }) => {
+    await play(page); await dealt(page);
+    await setInsets(page, top, bot);
+    await labOn(page);
+    await watchPlace(page);
+    const g = await geometry(page), f = await fingers(page), c = g.cell, H = SIZES[size].height;
+    const T = await page.evaluate(() => ({ top: trayY, bot: trayY + trayH }));
+    const homeY = g.by + g.B + g.homeYOff * c;
+    const safeY = Math.min(g.Hb, H - 1);
+    // 1. tray bottom is unclamped
+    await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });
+    const x = g.trayCenters[1].x;
+    await f.down(1, x, T.bot); await frames(page, 2);
+    near((await dragView(page)).cy, homeY, 'tray bottom starts at home, unclamped');
+    await f.up(1); await frames(page, 30);
+    assert.equal((await lastLog(page)).cly, 0, 'tray bottom cly === 0');
+    // 2. a flat 1x3 lifted from tray centre, tray bottom, safe-area bottom, or 10 pt from glass edge can always cancel above Hb
+    const s = { rows: 1, cols: 3 };
+    for (const [label, y] of [['tray centre', g.trayCenters[1].y], ['tray bottom', T.bot], ['safe-area bottom', safeY], ['10 pt from glass', H - 10]]) {
+      await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] });
+      const to = touchFor(g, s, 7, 2, { x, y }, 1);
+      await f.down(1, x, y);
+      await f.move(1, to.x, to.y, 4); await frames(page, 2);
+      assert.deepEqual((await dragView(page)).slot, { r: 7, c: 2 }, `${label}: acquires row 7`);
+      await f.move(1, x, safeY, 4); await frames(page, 2);
+      assert.equal((await dragView(page)).slot, null, `${label}: lets go by y=${safeY} (<= Hb=${g.Hb})`);
+      await f.up(1); await frames(page, 30);
+      assert.deepEqual(await placed(page), [], `${label}: nothing placed`);
+      assert.equal((await lastLog(page)).kind, 'cancel', `${label}: logged as cancel`);
+    }
+  }, { viewport: SIZES[size] });
 
 // ── Frame budget (plan 2.2) ──
 

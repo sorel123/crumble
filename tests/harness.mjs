@@ -39,7 +39,7 @@ const SEED_SCRIPT = seed => `(()=>{let a=${seed}>>>0;Math.random=()=>{a=(a+0x6D2
 // Screen sizes the game is checked at, in CSS points. The phones are what the older tests were written for;
 // the iPads are portrait unless the name says otherwise (iPad mini, iPad Air 11-inch, iPad Pro 13-inch).
 export const SIZES = {
-  phone: { width: 390, height: 844 }, se: { width: 375, height: 667 }, max: { width: 440, height: 956 },
+  phone: { width: 390, height: 844 }, se: { width: 375, height: 667 }, pro: { width: 402, height: 874 }, max: { width: 440, height: 956 },
   mini: { width: 744, height: 1133 }, ipad11: { width: 820, height: 1180 }, ipad13: { width: 1032, height: 1376 },
   ipad13Wide: { width: 1376, height: 1032 }, ipad11Wide: { width: 1180, height: 820 },
 };
@@ -93,8 +93,12 @@ export const setup = (page, { rows, trayShapes }) => page.evaluate(({ rows, tray
 export const geometry = page => page.evaluate(() => ({
   bx, by, cell, trayCenters: [0, 1, 2].map(i => { const R = slotRect(i); return { x: R.x + R.w / 2, y: R.y + R.h / 2 }; }),
   lift: CFG.LIFT,
-  B, homeYOff: CFG.HOME_Y_OFF, rel: CFG.DRAG_REL, oxMax: CFG.DRAG_OX_MAX, oyMin: CFG.DRAG_OY_MIN, oyMax: CFG.DRAG_OY_MAX,
+  B, Hb, homeYOff: CFG.HOME_Y_OFF, rel: CFG.DRAG_REL, oxMax: CFG.DRAG_OX_MAX, oyMin: CFG.DRAG_OY_MIN, oyMax: dragOyMax(),
 }));
+// Emulate iOS safe-area insets via safeProbe and recompute layout().
+export const setInsets = (page, top, bottom) => page.evaluate(([t, b]) => {
+  safeProbe.style.paddingTop = t + 'px'; safeProbe.style.paddingBottom = b + 'px'; layout();
+}, [top, bottom]);
 
 // Where the finger goes so the floating piece's top-left sits at fractional board cell (r, c).
 // The piece floats exactly at the finger sideways, with `lift` cells between the finger and its bottom edge.
