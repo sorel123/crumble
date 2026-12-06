@@ -4313,13 +4313,26 @@ test('crumb toy: leaning the phone rolls it to the low side and it stays; too ma
 });
 
 test('crumb toy: the Admin Tilt switch takes the Settings switch\'s paths (off stops listening and the lean is gone)', async ({ page, server }) => {
+  await page.evaluate(() => { localStorage.setItem('crumble.dev.6', JSON.stringify({ TILT: true })); });
   await page.goto(server.url + '?dev'); await toGame(page);
+  assert.equal(await page.evaluate(() => CFG.TILT), false, 'a Tilt value in saved Admin tuning is not read');
   const flip = on => page.evaluate(on => { const inp = [...document.querySelectorAll('#devList label')].find(l => /tilt to roll/.test(l.textContent)).querySelector('input'); inp.checked = on; inp.dispatchEvent(new Event('change')); }, on);
   await flip(true);
   await page.evaluate(() => { toyTiltListen(); toy.gRaw = toy.gx = .5; });
-  assert.deepEqual(await page.evaluate(() => [CFG.TILT, toy.tiltOn, el('tiltOn').checked]), [true, true, true], 'on: the Settings switch agrees');
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return [CFG.TILT, toy.tiltOn, el('tiltOn').checked, s.tilt, s.tiltPicked]; }), [true, true, true, true, true], 'on: Settings and crumble.skins agree');
+  await page.goto(server.url); await toGame(page);
+  assert.equal(await page.evaluate(() => CFG.TILT), true, 'Admin explicit choice survives a normal restart');
+  await page.goto(server.url + '?dev'); await toGame(page);
+  await page.evaluate(() => { toyTiltListen(); toy.gRaw = toy.gx = .5; });
   await flip(false);
-  assert.deepEqual(await page.evaluate(() => [CFG.TILT, toy.tiltOn, toy.gRaw, toy.gx, el('tiltOn').checked]), [false, false, 0, 0, false], 'off: not listening, no lean left');
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return [CFG.TILT, toy.tiltOn, toy.gRaw, toy.gx, el('tiltOn').checked, s.tilt, s.tiltPicked]; }), [false, false, 0, 0, false, false, true], 'off: not listening, no lean left, saved');
+  // a later opt-out in Settings wins over what Admin saved earlier
+  await flip(true);
+  await page.goto(server.url); await toGame(page);
+  await page.evaluate(() => { el('tiltOn').checked = false; el('tiltOn').onchange(); });
+  assert.equal(await page.evaluate(() => CFG.TILT), false);
+  await page.goto(server.url + '?dev'); await toGame(page);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return [CFG.TILT, s.tilt, s.tiltPicked]; }), [false, false, true], 'Admin restart respects the later Settings opt-out');
 });
 
 test('crumb cannonball: a streak charges the crumb (Endless only, once per streak); thrown charged it breaks the gems it flies over, pays per gem, and goes cold; the charge survives a resume', async ({ page }) => {
@@ -8552,16 +8565,27 @@ test('tilt: off on a fresh install; touching Crumb or the Bakery asks for no mot
   await touchCrumb(page); await page.waitForFunction(() => toy.tiltOn);
   assert.deepEqual(await page.evaluate(() => ({ dm: __dm.add, on: toy.tiltOn })), { dm: 1, on: true }, 'with Tilt on, the same touch listens');
 });
-test('tilt: a saved tilt: true is kept, and the switch (in ordinary Settings, not the Advanced drawer) shows it', async ({ page }) => {
+test('tilt: legacy unmarked tilt: true or false starts off; an explicit switch choice survives restart (and ordinary Settings shows it)', async ({ page }) => {
   await page.evaluate(() => { localStorage.setItem('crumble.skins', JSON.stringify({ tilt: true, lookV: 2, sndV: 3 })); });
   await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
   await page.click('#startSettings');
   assert.deepEqual(await page.evaluate(() => ({ tilt: CFG.TILT, box: el('tiltOn').checked, drawer: !!el('tiltOn').closest('details'),
-    label: el('tiltOn').closest('label').textContent })), { tilt: true, box: true, drawer: false, label: 'Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery' });
+    label: el('tiltOn').closest('label').textContent })), { tilt: false, box: false, drawer: false, label: 'Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery' });
   assert.equal(await page.isVisible('#tiltOn'), true);
+  await page.evaluate(() => saveSkinSave());                     // an unrelated save must not promote legacy tilt
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: false, saved: false, picked: false }, 'unrelated save keeps legacy tilt off');
   await page.evaluate(() => { localStorage.setItem('crumble.skins', JSON.stringify({ tilt: false, lookV: 2, sndV: 3 })); });
   await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
   assert.equal(await page.evaluate(() => CFG.TILT), false, 'a saved off stays off');
+  await page.click('#startSettings');
+  await page.click('#tiltOn');                                   // explicit opt-in after update
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await page.click('#startSettings');
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, box: el('tiltOn').checked, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: true, box: true, saved: true, picked: true }, 'explicit on survives restart');
+  await page.click('#tiltOn');                                   // explicit opt-out
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: false, saved: false, picked: true }, 'explicit off survives restart');
 });
 test('tilt: switching it on listens; switching it off removes the devicemotion listener and clears the lean (saved)', async ({ page }) => {
   await motionSpy(page);
@@ -8579,6 +8603,26 @@ test('tilt: switching it on listens; switching it off removes the devicemotion l
   await page.click('#tiltOn');
   await page.waitForFunction(() => toy.tiltOn);
   assert.equal(await page.evaluate(() => __dm.add), 2, 'back on: listening again');
+});
+test('tilt: denied permission or switching off while a permission prompt is pending leaves Tilt off with no listener', async ({ page }) => {
+  await motionSpy(page);
+  await page.click('#startSettings');
+  await page.evaluate(() => { DeviceMotionEvent.requestPermission = () => Promise.resolve('denied'); });
+  await page.click('#tiltOn');
+  await page.waitForFunction(() => !CFG.TILT && !el('tiltOn').checked);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, on: toy.tiltOn, dm: __dm.add, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: false, on: false, dm: 0, saved: false, picked: true }, 'denied turns Tilt off and saves it');
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.equal(await page.evaluate(() => CFG.TILT), false, 'denied stays off after restart');
+  await motionSpy(page);
+  await page.click('#startSettings');
+  await page.evaluate(() => { DeviceMotionEvent.requestPermission = () => new Promise(r => { window.__rp = r; }); });
+  await page.click('#tiltOn');                                   // turned on: prompt pending
+  await page.click('#tiltOn');                                   // turned back off before iOS answers
+  await page.evaluate(async () => { window.__rp('granted'); await Promise.resolve(); });
+  await frames(page, 2);
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('crumble.skins')); return { tilt: CFG.TILT, on: toy.tiltOn, dm: __dm.add, saved: s.tilt, picked: s.tiltPicked }; }), { tilt: false, on: false, dm: 0, saved: false, picked: true }, 'late grant after switch-off adds no listener');
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.equal(await page.evaluate(() => CFG.TILT), false, 'stays off after restart');
 });
 
 // ── iPad: every size opens cleanly; the board, the tray and the top bar are on screen ──
