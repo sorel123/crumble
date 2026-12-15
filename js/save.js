@@ -53,7 +53,8 @@ function restore(o){
   grid=o.grid.map(r=>r.map(gi=>gi<0?null:{gi,t:1,f:0,l:0}));
   tray=o.tray.map(t=>t&&{s:t.s<0?STAR:SHAPES[t.s],gi:t.gi});
   score=o.score; combo=o.combo; comboMiss=0; tension=clamp(o.tension,0,1); sweepCool=Math.max(0,o.sweepCool|0); trayNo=o.trayNo;
-  rescuesUsed=o.rescuesUsed; bestBeaten=!!o.bestBeaten; lastTier=typeof o.lastTier==='string'?o.lastTier:'—';
+  rescuesUsed=o.rescuesUsed; endsCounted=mode==='endless'&&o.rescuesUsed>0;   // (top tier) a run that used its Second chance already counted as finished
+  bestBeaten=!!o.bestBeaten; lastTier=typeof o.lastTier==='string'?o.lastTier:'—';
   carry=(Array.isArray(o.carry)?o.carry:[]).filter(i=>isInt(i,0,SHAPES.length-1)).map(i=>SHAPES[i]);
   golden=o.golden&&o.golden.want&&o.golden.got?{want:{...o.golden.want},got:{...o.golden.got},pts:o.golden.pts|0}:null;
   goldenReplan(); goldenArrive=999;                  // the plan is not stored: it is worked out again from the board and the pieces left
@@ -170,7 +171,7 @@ function migrateScale(){
 }
 
 /* ═══════ best score + lifetime stats — their own key, loaded before the unlock check ═══════ */
-const stats={games:0,lines:0,placed:0,sweeps:0,bestCombo:0,totalScore:0,bonuses:0,starSeen:0,escapes:0,farStop:0};   // bonuses: bonus runs earned; farStop: (sky bite) the farthest Endless journey stop + 1 (0: none yet; older saves)
+const stats={games:0,lines:0,placed:0,sweeps:0,bestCombo:0,totalScore:0,bonuses:0,starSeen:0,escapes:0,farStop:0,ends:0};   // (top tier) ends: finished Endless games, for the introductions (CFG.INTRO_*)   // bonuses: bonus runs earned; farStop: (sky bite) the farthest Endless journey stop + 1 (0: none yet; older saves)
 function saveStats(){
   try{ localStorage.setItem(STATS_STORE,JSON.stringify({v:1,best:Math.max(best,state==='play'&&mode==='endless'?score:0),...stats})); }catch(e){}
   cloudDirty();                                     // (1.1 F) the iCloud backup follows, a few seconds later
@@ -180,6 +181,7 @@ function loadStats(){
     const o=JSON.parse(localStorage.getItem(STATS_STORE)||'{}');
     if(isInt(o.best,0,1e9)) best=o.best;
     for(const k in stats) if(isInt(o[k],0,1e12)) stats[k]=o[k];
+    if(!isInt(o.ends,0,1e12)) stats.ends=stats.games;   // (top tier) a save from before the count: every game it played counts as finished, so nothing it knew goes away
   }catch(e){}
 }
 

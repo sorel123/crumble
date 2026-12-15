@@ -1,12 +1,14 @@
 // Crumble — Game over, rescue, start.
 // Plain script, loaded in order by index.html; shares globals with the other js/ files.
 /* ═══════ flow ═══════ */
+let endsCounted=false;                               // (top tier) this run is already in stats.ends
 async function gameOver(){
   if(state!=='play') return;
   if(paused){ setTimeout(gameOver,300); return; }
   state='over'; recOver(); clearRun(); stuck=false; syncActions(); guideMark();   // (1.1 D) once any game has ended, the guide never shows
   const prevBest=best;
   stats.totalScore+=score;
+  if(mode==='endless'&&!guide&&!endsCounted){ stats.ends++; endsCounted=true; }   // once per run, a Second chance included         // (top tier) a finished Endless game: the introductions count these (introAt)
   el('overEye').textContent='Endless'; el('overTitle').textContent='Out of moves'; el('againBtn').textContent='Play again'; el('overMenuBtn').textContent='Home';
   el('overMedals').hidden=true; el('chalNewBtn').hidden=true; el('overStop').hidden=true; el('overBest').hidden=true; el('overMsg').hidden=false; reportHide();
   if(mode==='adventure'&&lvl) levelFailed();
@@ -28,7 +30,7 @@ async function gameOver(){
   }
   const offer=rescueAllowed(prevBest);              // (8.1) one marked one-time offer; otherwise only Play again and Home
   el('reviveBox').hidden=!offer;
-  el('againBtn').className=offer?'ghost':'cta';
+  el('againBtn').className='cta';                   // (top tier) Play again is always the big first button; a Second chance sits under it
   shareSetup();                                      // (4.4) Share shows for Endless and Daily runs only
   el('overCard').hidden=false;
   tlShow();                                          // (7.5g) the run replays on the card; the buttons above are already live
@@ -134,6 +136,8 @@ async function rescue(){
 }
 // everything in flight that a new run, or a restored one, starts without (effects, banners, drag, the bonus)
 function clearRunFx(){
+  if(typeof say!=='undefined') say.tray=undefined;   // (top tier) Crumb's tray budget starts again with the run
+  endsCounted=false;
   golden=null; goldenNext=false; goldenCool=0; trayHadSweep=false; trayCombo=0; starForced=false; starCool=0; transform=null; transformCool=0;
   shatters=[];shards=[];pops=[];sweeps=[];waves=[];sparkles=[];banners=[];starBeams=[];drag=null;ret=null; endPending('pause');
   praises=[];bursts=[];lineFlashes=[];stamps=[];bannerWait=0;sweepShow=null;

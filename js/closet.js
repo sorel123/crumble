@@ -57,6 +57,19 @@ const CLOSET=[
     `<path d="M15.2 6.4h17.6" fill="none" stroke="#C98E00" stroke-width="1.2"/>`+
     `<circle cx="24" cy="4.6" r="1.6" fill="#E0454B" stroke="#7A1D22" stroke-width=".7"/><circle cx="18.6" cy="5.4" r="1.1" fill="#4FA3FF" stroke="#1D4F8A" stroke-width=".6"/><circle cx="29.4" cy="5.4" r="1.1" fill="#4FA3FF" stroke="#1D4F8A" stroke-width=".6"/>`+
     `<circle cx="14" cy="-.8" r="1.2" fill="#FFF3B0" ${CL_OL}/><circle cx="24" cy="-2.4" r="1.2" fill="#FFF3B0" ${CL_OL}/><circle cx="34" cy="-.8" r="1.2" fill="#FFF3B0" ${CL_OL}/></g>`},
+  // (top tier) Daily days: a hat for 3, 7 and 14 different days the Daily was played (not a streak: a missed day loses nothing)
+  {id:'sunhat', slot:'head', name:'Sun hat', feat:{how:'Play the Daily on 3 days', val:()=>dailyDays(), need:3}, front:
+    `<path d="M15.6 7.6c0-5.6 3.8-8.8 8.4-8.8s8.4 3.2 8.4 8.8z" fill="#F3D27A" ${CL_OL}/>`+
+    `<path d="M15.8 5.4c5.4-.8 11-.8 16.4 0l-.2 2.2c-5.4-.8-10.6-.8-16 0z" fill="#E86B8A"/>`+
+    `<path d="M4.6 9.2c0-2 8.6-3.2 19.4-3.2s19.4 1.2 19.4 3.2-8.6 3-19.4 3-19.4-1-19.4-3z" fill="#F3D27A" ${CL_OL}/>`},
+  {id:'wizard', slot:'head', name:'Wizard hat', feat:{how:'Play the Daily on 7 days', val:()=>dailyDays(), need:7}, front:
+    `<path d="M14.4 8.8 25.8-14.6c.8-1.4 2.6-1 2.4.6L33.8 8.8z" fill="#4B3AA8" ${CL_OL}/>`+
+    `<path d="M24.6 -2.2l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3z" fill="#FFD34D"/>`+
+    `<path d="M10.8 9.4c0-1.6 5.8-2.4 13.2-2.4s13.2.8 13.2 2.4-5.8 2.2-13.2 2.2-13.2-.6-13.2-2.2z" fill="#4B3AA8" ${CL_OL}/>`},
+  {id:'laurel', slot:'head', name:'Golden laurel', feat:{how:'Play the Daily on 14 days', val:()=>dailyDays(), need:14}, front:
+    `<path d="M11.6 9.6c3.4-4.4 7.8-6.4 12.4-6.4s9 2 12.4 6.4" fill="none" stroke="#D9A21E" stroke-width="2.2" stroke-linecap="round"/>`+
+    `<g fill="#FFD34D" ${CL_OL}><ellipse cx="13.6" cy="6.4" rx="2.6" ry="1.3" transform="rotate(-40 13.6 6.4)"/><ellipse cx="17.6" cy="3.6" rx="2.6" ry="1.3" transform="rotate(-25 17.6 3.6)"/>`+
+    `<ellipse cx="34.4" cy="6.4" rx="2.6" ry="1.3" transform="rotate(40 34.4 6.4)"/><ellipse cx="30.4" cy="3.6" rx="2.6" ry="1.3" transform="rotate(25 30.4 3.6)"/></g>`},
   {id:'space', slot:'head', name:'Space helmet', price:15, front:
     `<path d="M24 1.8v-4.4" stroke="#8A97A8" stroke-width="1.4" stroke-linecap="round"/><circle cx="24" cy="-3.6" r="1.8" fill="#FF6B6B" ${CL_OL}/>`+
     `<circle cx="24" cy="23" r="21.4" fill="rgba(170,225,255,.09)" stroke="#E9F7FF" stroke-width="2.4"/>`+
@@ -97,6 +110,7 @@ const closet={own:new Set(),on:{head:'',face:'',neck:''},spent:0,ot:0,seen:new S
   el:null,big:null,from:'',armed:'',met:null,checkAt:0,tell:false,actUntil:0,sayUntil:0,t:0};
 
 /* ── what the player has ── */
+const dailyDays=()=>{ let n=0; try{ for(const k in daily.d) if(daily.d[k]&&daily.d[k].n>0) n++; }catch(e){} return n; };   // (top tier) different days the Daily was played
 const closetMet=d=>!!d.feat&&d.feat.val()>=d.feat.need;          // a feat item: earned (stats only grow, so for good)
 const closetOwns=id=>{ const d=closetDef(id); return !!d&&(d.feat?closetMet(d):closet.own.has(id)); };
 const closetSpendable=()=>Math.max(0,dare.st.cookies-closet.spent);

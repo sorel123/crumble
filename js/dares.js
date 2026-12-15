@@ -49,7 +49,7 @@ const dare={st:{cookies:0,won:{},days:{last:'',streak:0,best:0},prev:''},
   id:'',p:0,x:0,s:0,n:0,off:false,q:[],nextAt:0,el:null,jar:null,key:'',hop:null,jarShown:0};
 let dareSeed=(Date.now()%2147483646)+1;                // its own dice: the game's Math.random (seeded in tests) stays untouched
 const dareRnd=()=>(dareSeed=(dareSeed*16807)%2147483647)/2147483647;
-const daresOn=()=>!!CFG.DARES&&!!CFG.FX_MASCOT&&mode==='endless';
+const daresOn=()=>!!CFG.DARES&&!!CFG.FX_MASCOT&&mode==='endless'&&introAt(CFG.INTRO_DARES);   // (top tier) from the 3rd game
 const dareOpen=()=>daresOn()&&!!dare.id&&dare.s===0;
 const dareBusy=()=>!!dare.hop;                         // draw.js fxBusy: full frame rate while the cookie hops
 
@@ -90,8 +90,8 @@ function darePick(){                                   // the roll: a tier by th
   const live=combo, ok=d=>{
     if(d.id===dare.st.prev||d.id===dare.id) return false;
     if(d.kind==='combo') return live<d.need;
-    if(d.kind==='ava') return !!CFG.AVALANCHE;
-    if(d.kind==='cannon') return !!CFG.CRUMB_CANNON&&toyOn();
+    if(d.kind==='ava') return !!CFG.AVALANCHE&&!(CFG.INTRO_BY_GAMES&&!window.__introAll&&(stats.farStop|0)<CFG.INTRO_AVA_STOP);   // (top tier) not before Avalanche is in
+    if(d.kind==='cannon') return !!CFG.CRUMB_CANNON&&toyOn()&&introAt(CFG.INTRO_CANNON);
     if(d.kind==='noflick') return toyOn();
     if(d.kind==='sky') return !!CFG.JOURNEY_SKY&&skyStop()<d.need;   // (sky bite) the same stop count as the end card's "You reached Night."
     if(d.kind==='best') return best>0&&!bestBeaten;

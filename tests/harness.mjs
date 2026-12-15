@@ -67,6 +67,13 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped 
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__cookieDefault = CFG.COOKIE; CFG.COOKIE = false; }));
   // (quiet) the quiet opening holds Volcano, the cannonball charge and the bonus meter back until Day; many older tests earn them in the first trays, so it is off here (real default in __quietDefault) and the "quiet:" tests turn it on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__quietDefault = CFG.QUIET_START; CFG.QUIET_START = false; }));
+  // (top tier) the introductions by finished games, one board event per drop, Crumb's tray budget for talk and the retired x2 meter came after most
+  // tests were written: tests run with the older behaviour (real defaults kept in __topDefault) and the top-tier tests set what they need
+  if (!shipped) await page.addInitScript(() => { window.__introAll = true; });
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    window.__topDefault = { INTRO_BY_GAMES: CFG.INTRO_BY_GAMES, ONE_EVENT: CFG.ONE_EVENT, TALK_TRAYS: CFG.TALK_TRAYS, bonus: CFG.SPECIALS.bonus, AVA_PRESS_ENDS: CFG.AVA_PRESS_ENDS, SLUNG_QUIET: CFG.SLUNG_QUIET };
+    CFG.INTRO_BY_GAMES = false; CFG.ONE_EVENT = false; CFG.TALK_TRAYS = 0; CFG.SPECIALS.bonus = true; CFG.AVA_PRESS_ENDS = false; CFG.SLUNG_QUIET = false;
+  }));
   await page.goto(url);
   await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell);
   return { browser, page, errors };

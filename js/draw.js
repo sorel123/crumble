@@ -441,6 +441,24 @@ const SPRITES=new Map();
 const FONT=px=>'700 '+px+'px "Fredoka",Verdana,sans-serif';
 const mctx=document.createElement('canvas').getContext('2d');
 function textW(txt,px){ mctx.font=FONT(px); return mctx.measureText(txt).width; }
+// (top tier) The announcement slot: the band between the board's bottom edge and the tray. COMBO n, praise words, banners
+// and COLOR GONE draw there, one line sized to fit it, so no headline ever covers a cell or the tray. A held piece passes
+// through the band (its home sits there), so the line steps aside (alpha 0) while the piece is over it. Under 18 pt of band
+// (a small phone with a tall inset) the line goes to the gap above the board instead.
+function annSlot(){
+  const t=by+B+9, b=trayY-3;
+  if(b-t>=18) return {y:(t+b)/2,h:b-t};
+  const t2=(hudH||0)+2, b2=by-9; return {y:(t2+b2)/2,h:Math.max(14,b2-t2)};
+}
+function annOver(sl){                                // a held piece is over the band
+  if(!drag||!tray[drag.i]||drag.cy===undefined) return false;
+  const s=tray[drag.i].s, top=drag.cy-s.rows*cell/2, bot=drag.cy+s.rows*cell/2;
+  return !(bot<sl.y-sl.h/2||top>sl.y+sl.h/2);
+}
+let annV=1;                                           // the line's visibility, eased (annStep, once a frame) so it fades aside, never blinks
+function annStep(dt){ const k=annOver(annSlot())?0:1; annV+=(k-annV)*Math.min(1,dt*0.35); if(Math.abs(k-annV)<0.01) annV=k; }
+const annAlpha=sl=>annV;
+const annFit=(sp,sl,k=0.92)=>Math.min(1,sl.h*k/sp.h,W*0.92/sp.w);   // fits the band's height and the screen's width
 function sprite(key,w,h,draw){                       // draw(x) renders centred on (0,0) with middle baseline
   let sp=SPRITES.get(key); if(sp) return sp;
   w=Math.ceil(w); h=Math.ceil(h);
@@ -1296,9 +1314,16 @@ function frame(now){
       tp=clamp((flip.t-delay)/FLIP_TRAY,0,1);
       if(tp<1){ const half=tp<0.5; if(half) trSrc={big:flip.fromBig,small:flip.fromSmall}; }
     }
-    const tsq=tp<1?(tp<0.5?1-tp*2:(tp-0.5)*2):1;
-    for(const [dr,dc] of s.cells)
-      gem(t.gi,ox+dc*tc,oy+dr*tc,tc,pulse*tsq,stuck?0.3:1,gold?goldShimmer(now,s,dr,dc):0,true,pulse,trSrc);
+    // (top tier) the tray crossfades to the new look at full width: no frame where a piece is a sliver you can't read
+    const ta=stuck?0.3:1;
+    if(tp<1&&flip){
+      const from={big:flip.fromBig,small:flip.fromSmall}, k=easeInOutQuad(tp);
+      for(const [dr,dc] of s.cells){
+        gem(t.gi,ox+dc*tc,oy+dr*tc,tc,pulse,ta*(1-k),gold?goldShimmer(now,s,dr,dc):0,true,pulse,from);
+        gem(t.gi,ox+dc*tc,oy+dr*tc,tc,pulse,ta*k,gold?goldShimmer(now,s,dr,dc):0,true,pulse);
+      }
+    } else for(const [dr,dc] of s.cells)
+      gem(t.gi,ox+dc*tc,oy+dr*tc,tc,pulse,ta,gold?goldShimmer(now,s,dr,dc):0,true,pulse,trSrc);
   }
 
   if(ret){
@@ -1373,12 +1398,12 @@ function frame(now){
     const sp=sprite('tag|'+g.txt+'|'+fs, textW(g.txt,fs)+fs*0.5, fs*1.4, x=>outlined(x,g.txt,fs,'#FFB347',[[fs*0.22,'rgba(40,16,10,.85)']]));
     blit(sp,g.x,g.y-out*cell*0.5,0.4+0.6*easeOutBack(pin),1-out);
   }
+  annStep(dt);                                      // (top tier) the announcement slot's fade, once a frame, before anything draws in it
   for(let i=bands.length-1;i>=0;i--){              // COLOR GONE: a dark band across the board with the words in the lost colours
     const b=bands[i]; b.t+=dt;
     if(b.t<0) continue;
     if(b.t>=80){ bands.splice(i,1); continue; }
-    const pin=Math.min(1,b.t/6), out=b.t>66?(b.t-66)/14:0, y=by+B*0.46, h=cell*1.15;
-    ctx.globalAlpha=(1-out); ctx.fillStyle='rgba(12,8,30,.55)'; ctx.fillRect(bx-9,y-h/2,B+18,h); ctx.globalAlpha=1;
+    const pin=Math.min(1,b.t/6), out=b.t>66?(b.t-66)/14:0, sl=annSlot(), y=sl.y;   // (top tier) in the announcement slot, no dark band over the board
     const fs=Math.round(Math.min(W*0.095,cell*0.95)), ss=Math.round(fs*0.45);
     const tw=textW(b.txt,fs), sw=textW(b.sub,ss), side=ss*0.9+sw+fs*0.3;   // the bonus sits to the right; pad both sides so the words stay centred
     const sp=sprite('band|'+b.txt+'|'+b.sub+'|'+b.hues.join(',')+'|'+fs, tw+side*2, fs*1.5, x=>{
@@ -1388,7 +1413,7 @@ function frame(now){
       outlined(x,b.txt,fs,tg,[[fs*0.18,'rgba(20,8,40,.9)']]);
       outlined(x,b.sub,ss,'#FFB347',[[ss*0.25,'rgba(20,8,40,.9)']],tw/2+ss*0.9+sw/2,-fs*0.25);
     });
-    blit(sp,W/2,y,0.5+0.5*easeOutBack(pin),1-out);
+    blit(sp,W/2,y,(0.5+0.5*easeOutBack(pin))*annFit(sp,sl),(1-out)*annAlpha(sl));
   }
   for(let i=slams.length-1;i>=0;i--){              // COMBO n: slams in oversized, holds, zips out
     const p=slams[i]; p.t+=dt;
@@ -1403,7 +1428,8 @@ function frame(now){
       outlined(x,word,fs,vgrad(x,-fs*0.5,fs*0.5,[[0,'#FFFFFF'],[0.35,'#FFE66B'],[1,'#FFA726']]),[[fs*0.3,'rgba(255,255,255,.35)'],[fs*0.16,'rgba(40,20,60,.95)']],x0,0);
       outlined(x,num,nfs,vgrad(x,-fs*0.7,fs*0.6,[[0,'#FFFFFF'],[0.3,p.n>=5?'#FF9CE0':'#FFE66B'],[1,p.n>=5?'#E040A0':'#FF8F1F']]),[[fs*0.36,'rgba(255,255,255,.35)'],[fs*0.2,'rgba(40,20,60,.95)']],x0+ww,fs*0.05);
     });
-    blit(sp,W/2,by+B*0.66,sc,Math.min(1,pin*1.5)*(1-out),-0.06+0.06*pin);
+    const sl=annSlot();
+    blit(sp,W/2,sl.y,Math.min(sc*annFit(sp,sl),sl.h/sp.h,W*0.96/sp.w),Math.min(1,pin*1.5)*(1-out)*annAlpha(sl),-0.06+0.06*pin);   // even at the slam's oversized start it stays in the band
   }
   for(let i=bursts.length-1;i>=0;i--){             // praise stars + fireworks
     const b=bursts[i];
@@ -1427,7 +1453,9 @@ function frame(now){
     const sc=(reduce?1:0.3+0.7*easeOutBack(pin))*fit;
     const sp=sprite('praise|'+p.word+'|'+size+'|'+p.a+p.b, tw+size*0.7, size*1.6, x=>
       outlined(x,p.word,size,vgrad(x,-size*0.45,size*0.45,[[0,'#FFFFFF'],[0.28,p.a],[1,p.b]]),[[size*0.3,p.b,0.35],[size*0.16,'rgba(28,8,46,.92)']]));   // soft coloured halo, dark edge, bright fill
-    blit(sp,W/2,by+B*0.27-out*cell*0.9,sc,1-out,reduce?0:Math.sin(p.t*18)*0.05*(1-pin));
+    const sl=annSlot();
+    if(slams.some(q=>q.t>=0)) continue;                          // one voice in the slot: a COMBO n on screen has it (one still waiting does not)
+    blit(sp,W/2,sl.y-out*sl.h*0.3,sc*annFit(sp,sl),(1-out)*annAlpha(sl),reduce?0:Math.sin(p.t*18)*0.05*(1-pin));
   }
 
   if(bannerWait>0) bannerWait=Math.max(0,bannerWait-dt);   // (A) the clear's headline is still up
@@ -1445,7 +1473,8 @@ function frame(now){
       outlined(x,b.txt,bs,b.col,[[bs*0.34,'#FFB020',0.3],[bs*0.16,'rgba(40,14,50,.92)']],0,dy);
       if(b.sub) outlined(x,b.sub,ss,'#fff',[[ss*0.22,'rgba(40,14,50,.92)']],0,dy+gap);
     });
-    blit(sp,W/2,by+B/2,sc*bfit,a);
+    const sl=annSlot();
+    blit(sp,W/2,sl.y,sc*Math.min(bfit,annFit(sp,sl)),a*annAlpha(sl));
   }
 
   ctx.restore();

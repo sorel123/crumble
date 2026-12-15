@@ -375,17 +375,25 @@ const CFG = {
   OVER_CLOSE:        .1,     // (over) Endless game-over card: a run within this share of the player's best reads "So close!"
   REPORT_CANNON:     10,     // (report) gems one cannonball must break for "that cannonball carried you."
   QUIET_START:       true,   // (quiet) Endless: until the second sky stop (Day) no Volcano or other transformation, no cannonball charge and no bonus meter (hidden); the combo, fire, sweeps, Avalanche, dares and the cookie are as ever (game.js quietNow)
+  INTRO_BY_GAMES:    true,   // (top tier) Endless brings its systems in by finished games, not inside one run: game 1 is the board, combos, the sky and Crumb
+  INTRO_DARES:       2,      // ...Crumb's dares and the cookie on the board from the 3rd game (2 finished)
+  INTRO_CANNON:      4,      // ...the cannonball charge from the 5th game (the crumb is a toy before that)
+  INTRO_AVA_STOP:    3,      // ...Avalanche once a run has reached Golden hour (stats.farStop is stop + 1)
+  SLUNG_QUIET:       true,   // (top tier) after the player's first slingshot, a charged Crumb glows without the "PULL ME BACK!" words (the last chance keeps them)
+  TALK_TRAYS:        3,      // (top tier) Crumb's own lines (not the forced ones: game over, the toy's moments, idle signs) at most once per this many trays, and never mid-streak
+  ONE_EVENT:         true,   // (top tier) at most one board event per clear: a new look (transform), an Avalanche or the crumb's cannon charge. Later ones wait (the charge comes on the next clear) or are not rolled (Avalanche); nothing earned is lost
   AVALANCHE:         true,   // (Avalanche) Endless: a clear deep in a streak may bring the whole board down; rows that fill clear and it falls again (js/avalanche.js). On by default since 2026-11-14
   AVA_COMBO:         4,      // (Avalanche) the streak it can start from
   AVA_CHANCE:        .3,     // (Avalanche) odds at AVA_COMBO ...
   AVA_STEP:          .1,     // ... plus this per combo step above it ...
   AVA_MAX:           .7,     // ... up to this. A roll, never a rule
   AVA_MIN_MOVE:      6,      // (Avalanche) only when at least this many gems would fall
-  AVA_G:             .016,   // (Avalanche) gravity, cells per frame squared
-  AVA_LEAD:          10,     // (Avalanche) frames after the clear's own pop before the rumble
-  AVA_RUMBLE:        22,     // (Avalanche) frames the board shakes before it lets go
+  AVA_G:             .028,   // (Avalanche) gravity, cells per frame squared
+  AVA_LEAD:          4,      // (Avalanche) frames after the clear's own pop before the rumble
+  AVA_RUMBLE:        8,      // (Avalanche) frames the board shakes before it lets go
   AVA_BEAT:          6,      // (Avalanche) frames a landed row waits before it breaks
   AVA_GAP:           10,     // (Avalanche) frames between a chain clear and the next fall
+  AVA_PRESS_ENDS:    true,   // (top tier) a press on the tray while the board is falling ends the picture at once and picks the piece up (the grid is already settled): no felt lock
   AVA_LEAN:          true,   // (Avalanche) with tilt live, a leaned phone sends the gems to the low wall and full columns clear (else it falls down)
   AVA_LEAN_MIN:      .3,     // (Avalanche) the lean that counts, share of gravity (.3 = about 17 degrees; held in the hand reads under ~.15, a deliberate 25 degree lean ~.42)
   LONELY:            false,  // (lonely) Endless: after a drop that clears, every gem left with no gem beside it crumbles (js/avalanche.js lonelyCrumble). A trial: off by default

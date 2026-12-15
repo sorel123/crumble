@@ -110,14 +110,20 @@ function sayInit(){
 const sayPick=k=>{ const a=SAY[k]; return a[Math.floor(mascotRnd()*a.length)%a.length]; };
 // show a line for ms. kind: 'say' (bubble) or 'sign'. force skips the gap between lines (the toy's own moments, the idle signs).
 // over: the line shows even while the crumb is charged (in place of the "PULL ME BACK!" bubble), in the charged bubble's colours
-function crumbSay(txt,ms,kind,force,over){
+const STREAK_OK={sputter:1,ava:1,avaSide:1,avaHint:1,combo:1};   // his bubble sits above the board, the headline below it
+function crumbSay(txt,ms,kind,force,over,key){
   if(!CFG.FX_CRUMB_TALK||!say.el) return false;
   const now=performance.now();
   if(!force&&now-say.last<CFG.TALK_GAP) return false;
+  if(!force&&!over&&state==='play'){                       // (top tier) Crumb speaks less: never mid-streak, and one line per few trays
+    if(!STREAK_OK[key]&&(slams.length||banners.length||bands.length||praises.length)) return false;   // never over a headline (a line about the streak itself may: its last life, the Avalanche)
+    if(trayNo-(say.tray|0)<CFG.TALK_TRAYS&&say.tray!==undefined) return false;
+  }
+  if(state==='play'&&!force) say.tray=trayNo;            // only his own lines spend the budget
   say.txt=txt; say.kind=kind||'say'; say.until=now+(ms||CFG.TALK_MS); say.last=now; say.over=!!over;
   return true;
 }
-const sayLine=(k,force,over)=>crumbSay(sayPick(k),0,over?'say hot':'say',force,over);
+const sayLine=(k,force,over)=>crumbSay(sayPick(k),0,over?'say hot':'say',force,over,k);
 function sayStep(now,shown,faint){                         // mascot.js mascotStep: `shown` = the crumb is on screen
   const e=say.el; if(!e) return;
   const sync=()=>{ say.placed=stats.placed; say.lines=stats.lines; say.sweeps=stats.sweeps; say.dry=0; say.backs=0; say.best=bestBeaten; };
@@ -187,7 +193,8 @@ function sayStep(now,shown,faint){                         // mascot.js mascotSt
   // ── what shows ──
   const hot=toy.hot&&toy.mode==='rim'&&state==='play'&&!faint&&!(say.over&&now<say.until);   // (a charged crumb's own line shows for a moment in its place)
   const how=CFG.CANNON_SLING?['PULL ME BACK, QUICK!','PULL ME BACK!']:['FLICK ME, QUICK!','FLICK ME!'];
-  const txt=hot?(toyLast()?how[0]:how[1]):now<say.until&&toy.mode!=='held'&&toy.mode!=='air'?say.txt:'';
+  const quietHot=hot&&!toyLast()&&CFG.SLUNG_QUIET&&toySlung();               // (top tier) once he has been slung, the glow says it: no "PULL ME BACK!" (the last chance keeps its words)
+  const txt=quietHot?(now<say.until&&say.over?say.txt:''):hot?(toyLast()?how[0]:how[1]):now<say.until&&toy.mode!=='held'&&toy.mode!=='air'?say.txt:'';
   const kind=hot?'say hot':say.kind;
   const s=masc.s*toy.sc, x=masc.x+toy.x, right=x+s/2<W/2;       // the bubble sits on the side with more room
   const px=Math.round(right?x+s+5:W-x+5), py=Math.round(masc.y+toy.y+masc.s-s*.86);

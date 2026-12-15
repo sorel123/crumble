@@ -49,6 +49,7 @@ function avaWould(dir){                                  // gems that would move
 }
 function avaDue(comboNow,dir){
   if(!CFG.AVALANCHE||mode!=='endless'||guide||comboNow<CFG.AVA_COMBO) return false;
+  if(CFG.INTRO_BY_GAMES&&!window.__introAll&&(stats.farStop|0)<CFG.INTRO_AVA_STOP) return false;   // (top tier) not until a run has reached Golden hour
   if(avaWould(dir)<CFG.AVA_MIN_MOVE) return false;
   return avaRnd()<Math.min(CFG.AVA_MAX,CFG.AVA_CHANCE+CFG.AVA_STEP*(comboNow-CFG.AVA_COMBO));
 }
@@ -114,7 +115,7 @@ function avalanche(lead,gi0,dir){
   shake=Math.max(shake,13*CFG.SHAKE); hitWait=0;
   if(!reduce) borderFlash={t:-lead,col:'255,179,107'};
   toyPlay(lead/60,t=>{ boom(t,.2); tone(t+.05,{f0:90,f1:48,pdur:.4,dur:.5,vol:.12}); });
-  haptic('sweep');
+  clearTimeout(ava.hap); ava.hap=setTimeout(()=>{ if(ava.live) haptic('avaGo'); },Math.max(350,Math.round((lead+CFG.AVA_RUMBLE)*1000/60)));   // (top tier) felt when the board lets go, not on top of the clear's own thump
   if(typeof toyOn==='function'&&toyOn()&&!reduce&&toy.mode==='rim'&&!masc.fainted){   // a sideways one throws him the way it falls
     toy.mode='air'; toy.vy=-900; toy.vx=(side?sgn:(toy.x<toyXMax()/2?1:-1))*160; toy.va=420; toy.speed=0; toy.bounces=0;
   }
@@ -126,6 +127,16 @@ function avaStep(dt){                                    // draw.js frame(): the
   if(ava.t<ava.end) { if(ava.t<CFG.AVA_RUMBLE+8) shake=Math.max(shake,5*CFG.SHAKE); return; }
   ava.live=false;
   for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const g=grid[r][c]; if(g&&g.av) g.av=null; }
+}
+/* (top tier) A press while the board is still falling ends the show at once: the grid was final the moment place()
+   returned, so the gems settle where they already are, the chain's pending breaks, sweeps, flashes and "+points" are
+   dropped (sounds already scheduled play out), and the press goes on as an ordinary pickup. No felt lock. */
+function avaFinish(){
+  if(!ava.live) return;
+  clearTimeout(ava.hap); ava.t=ava.end; avaStep(0);
+  for(let i=shatters.length-1;i>=0;i--) if(shatters[i].t<0) shatters.splice(i,1);
+  for(const a of [sweeps,lineFlashes,pops]) for(let i=a.length-1;i>=0;i--) if(a[i].t<0) a.splice(i,1);
+  shake=Math.min(shake,2);
 }
 function avaReset(){ ava.live=false; ava.t=0; ava.dir='down'; ava.hint=false; for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const g=grid[r]&&grid[r][c]; if(g&&g.av) g.av=null; } }
 
