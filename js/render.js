@@ -374,9 +374,11 @@ function layout(){
   const insetT=parseFloat(cs.paddingTop)||0, insetB=parseFloat(cs.paddingBottom)||0;
   U=uiScale(W,H);
   const HUD=(92+insetT)*U; Hb=H-insetB; hudH=HUD;     // the top bar is zoomed by U too (CSS --u)
-  B=Math.min(W-26,Hb-HUD-190*U,520*U);
+  B=Math.min(W-26,Hb-HUD-190*U,520*U,U>1?(Hb-HUD-56*U)/1.3:Infinity);
   cell=B/N; bx=(W-B)/2;
-  by=HUD+Math.max(8*U,(Hb-HUD-B-cell*2.6-24*U)*0.34);
+  // (iPad) at least 30 points (times U) over the board, as on the smallest iPhone: the crumb on the frame stays clear of the line
+  // under the score (the chase bar, a Lab puzzle's par); the cap on B above keeps the tray on screen below it
+  by=HUD+Math.max(U>1?30*U:8,(Hb-HUD-B-cell*2.6-24*U)*0.34);
   trayH=cell*2.4;
   trayY=by+B+Math.max(16*U,(Hb-by-B-trayH-14*U)*0.5);
   colSide=Math.max(0,bx-9-18*U);                      // the top bar's edges line up with the board's frame (9 px outside the cells)

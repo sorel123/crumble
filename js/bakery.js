@@ -544,9 +544,12 @@ function bkFace(g,k,r,mood,lx,ly,blink,t){
 
 /* ═══════ the view: layout, sprites, drawing ═══════ */
 const bkCv=el('bkCv'), bkCtx=bkCv.getContext('2d');
-const bkG={W:0,H:0,dpr:1,S:1,jx:0,jy:0,jw:0,jh:0,slot:30,stripX:0,stripY:0,stripH:40,cs:44,top:0,spr:[],ico:[],sil:[],shadow:null,gloss:null,plate:null,front:null};
+const bkG={W:0,H:0,dpr:1,u:1,S:1,jx:0,jy:0,jw:0,jh:0,slot:30,stripX:0,stripY:0,stripH:40,cs:44,top:0,spr:[],ico:[],sil:[],shadow:null,gloss:null,plate:null,front:null};
+/* (iPad) the whole Bakery view is CSS-zoomed by U (index.html #bakery), so it is laid out and drawn here in the units of a phone
+   of the screen's size divided by U (W, H; 1 on every iPhone) and the canvas gets U times the pixels per unit (dpr). The jar's
+   world and its physics never see U: only bkS* turn units into the view. A finger's clientX is in screen points: bkAimAt divides. */
 function bkLayout(){
-  const W=innerWidth, H=innerHeight, dpr=Math.min(devicePixelRatio||1,CFG.BK_DPR);
+  const u=U, W=innerWidth/u, H=innerHeight/u, dpr=Math.min(devicePixelRatio||1,CFG.BK_DPR)*u;
   const cs=getComputedStyle(safeProbe), iT=parseFloat(cs.paddingTop)||0, iB=parseFloat(cs.paddingBottom)||0;
   const slot=Math.max(22,Math.min(34,Math.floor((W-28)/11)-3)), stripY=iT+62, stripH=slot+10;
   const crumbS=Math.round(Math.max(36,Math.min(50,W*.12)));
@@ -554,10 +557,12 @@ function bkLayout(){
   const perW=(-BK_HOLD+BK_JH)/BK_JW;                         // the zone Crumb holds treats in, and the jar, per unit of width
   const jw=Math.max(150,Math.min(W-40,(bottom-top-crumbS*1.05-10)/perW,470));
   const S=jw/BK_JW, jh=BK_JH*S, need=crumbS*1.05+(-BK_HOLD)*S+jh+10, extra=Math.max(0,bottom-top-need);
-  Object.assign(bkG,{W,H,dpr,S,jw,jh,cs:crumbS,slot,stripY,stripH,top,iB,
+  Object.assign(bkG,{W,H,dpr,u,S,jw,jh,cs:crumbS,slot,stripY,stripH,top,iB,
     jx:Math.round((W-jw)/2), jy:Math.round(top+crumbS*1.05+(-BK_HOLD)*S+extra*.3),
     stripX:Math.round((W-(slot*11+3*10))/2)});
   bkCv.width=Math.round(W*dpr); bkCv.height=Math.round(H*dpr);
+  const wall=Math.max(4,jw*.014);                            // (iPad) the bar's ends over the jar's glass, not out in the screen's corners
+  el('bakery').style.setProperty('--bkside',(u>1?Math.max(16,Math.round(bkG.jx-wall)):16)+'px');
   bkSprites(); bkPlate();
   const c=el('bkCrumb'); c.style.width=c.style.height=crumbS+'px';
   bkDom.key=''; bkDom.cKey='';
@@ -819,7 +824,7 @@ function bkTilt(dt){                                         // gravity leans wi
 
 /* ── the player's finger: Crumb follows it; letting go drops the treat (a tap moves and drops) ── */
 const bkCanAim=()=>bk.open&&!bk.paused&&bk.st==='play';
-function bkAimAt(cx){ bk.aim=bkDropX((cx-bkG.jx)/bkG.S); }
+function bkAimAt(cx){ bk.aim=bkDropX((cx/bkG.u-bkG.jx)/bkG.S); }   // (iPad) screen points to the view's units
 bkCv.addEventListener('pointerdown',e=>{
   if(!bkCanAim()||bk.touch!=null) return;
   e.preventDefault(); bk.touch=e.pointerId;
@@ -1108,7 +1113,7 @@ function bkShowCard(){
   if(bk.newBest&&!reduce) bkBurst(bkG.W/2,bkG.H*.3,40,BK_RAINBOW,320,4);
 }
 function bkTreatIcon(c,k){                                  // a treat on a small card canvas (72 css px), smiling
-  const d=Math.min(3,devicePixelRatio||1); c.width=c.height=72*d;
+  const d=Math.min(3,devicePixelRatio||1)*U; c.width=c.height=Math.round(72*d);   // (iPad) the cards are zoomed by U
   const g=c.getContext('2d'); g.setTransform(d,0,0,d,36*d,36*d); bkPaint(g,k,31);
   const gl=bkG.gloss; if(gl) g.drawImage(gl.c,-gl.h*31/50,-gl.h*31/50,gl.h*2*31/50,gl.h*2*31/50);
   bkFace(g,k,31,'happy',0,0,false,0);

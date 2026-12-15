@@ -9523,6 +9523,85 @@ test('iPad (3/6): on a 13-inch iPad the logo crumbles from where it is drawn, th
   assert.ok(Math.abs(fx.cw - before.cw) < 1 && Math.abs(fx.cx - before.cx) < 2 && Math.abs(fx.cy - before.cy) < 2, 'the crumb starts where it sat, as big: ' + JSON.stringify({ before, fx }));
 }, { viewport: SIZES.ipad13 });
 
+// (iPad 4/6) the Bakery on screen: its scale, the jar, the bar and Crumb, in screen points
+const bkView = page => page.evaluate(() => {
+  const R = id => el(id).getBoundingClientRect(), u = bkG.u, wall = Math.max(4, bkG.jw * .014), sh = R('bkShake'), c = R('bkCrumb');
+  return { u, U, zoom: +getComputedStyle(el('bakery')).zoom, W: innerWidth, H: innerHeight, jL: (bkG.jx - wall) * u, jR: (bkG.jx + bkG.jw + wall) * u,
+    jw: bkG.jw, jTop: bkG.jy * u, jBot: (bkG.jy + bkG.jh) * u, sL: R('bkScore').left, bR: R('bkSndBtn').right, btnH: R('bkPauseBtn').height, hudB: R('bkPauseBtn').bottom,
+    stripL: (bkG.stripX - 8) * u, stripR: (bkG.stripX + bkG.slot * 11 + 30 + 8) * u, stripT: bkG.stripY * u,
+    shake: { x: sh.left + sh.width / 2, top: sh.top, bottom: sh.bottom, h: sh.height }, crumbX: c.left + c.width / 2, aimX: bkSX(bk.aim) * u, cv: bkCv.width / devicePixelRatio };
+});
+test('iPad (4/6): on an iPad mini and a 13-inch iPad the Bakery is drawn U times bigger in a centred column: the jar, the bar over the jar, Crumb over his treat, Shake under it', async ({ page }) => {
+  for (const k of ['mini', 'ipad13']) {
+    await page.setViewportSize(SIZES[k]); await frames(page, 2);
+    if (!(await page.evaluate(() => bk.open))) await bkOpenIt(page);
+    await frames(page, 3);
+    const v = await bkView(page);
+    assert.ok(v.u > 1.3 && v.u === v.U && v.zoom === v.u, k + ': the Bakery takes the game\'s scale: ' + JSON.stringify(v));
+    assert.ok(Math.abs(v.cv - v.W) < 2, k + ': the canvas still covers the screen, at its pixels');
+    assert.ok(v.jw <= 470 && (v.jR - v.jL) > 400 * 1.3, k + ': the jar keeps its cap of 470 in the view\'s units, so it is far wider than on a phone: ' + (v.jR - v.jL));
+    assert.ok(Math.abs((v.jL + v.jR) / 2 - v.W / 2) < 1 && v.jL > 0 && v.jR < v.W && v.jBot < v.shake.top, k + ': the jar is centred, on screen, over Shake');
+    assert.ok(Math.abs(v.sL - v.jL) < 2 && Math.abs(v.bR - v.jR) < 2, k + ': the bar\'s score and last button line up with the jar\'s glass: ' + JSON.stringify(v));
+    assert.ok(v.stripL >= v.jL - 30 * v.u && v.stripR <= v.jR + 30 * v.u && v.stripT >= v.hudB - 1, k + ': the cookbook strip sits under the bar, over the jar');
+    assert.ok(Math.abs(v.btnH - 40 * v.u) < 1 && Math.abs(v.shake.h - 46 * v.u) < 1 && Math.abs(v.shake.x - v.W / 2) < 1 && v.shake.bottom <= v.H, k + ': the buttons are U times bigger');
+    assert.ok(Math.abs(v.crumbX - v.aimX) < 2, k + ': Crumb stands over the treat he holds');
+  }
+}, { viewport: SIZES.phone });
+
+test('iPad (4/6): on a 13-inch iPad a finger aims and drops where it is, and the pause and end cards answer taps at their centre', async ({ page }) => {
+  await bkOpenIt(page);
+  await page.evaluate(() => bkNew(31));
+  const g = await page.evaluate(() => ({ u: bkG.u, jx: bkG.jx, jw: bkG.jw, S: bkG.S, y: bkG.jy + 60 }));
+  assert.ok(g.u > 1.5);
+  const X = x => (g.jx + x * g.S) * g.u;                      // a point in the jar's own units, on screen
+  await page.mouse.move(X(100), g.y * g.u); await page.mouse.down();
+  await page.mouse.move(X(273), g.y * g.u, { steps: 4 });
+  const mid = await page.evaluate(() => ({ aim: bk.aim, crumb: el('bkCrumb').getBoundingClientRect() }));
+  assert.ok(Math.abs(mid.aim - 273) < 1, 'the aim follows the finger: ' + mid.aim);
+  assert.ok(Math.abs(mid.crumb.left + mid.crumb.width / 2 - X(273)) < 2, 'Crumb is over the finger');
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => ({ n: bk.bodies.length, x: Math.round(bk.bodies[0].x) })), { n: 1, x: 273 }, 'dropped where the finger let go');
+  const tap = async id => { const r = await page.evaluate(id => { const b = el(id).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, id); await page.mouse.click(r.x, r.y); await frames(page, 2); };
+  await tap('bkPauseBtn'); assert.equal(await page.evaluate(() => bk.paused && !el('bkPause').hidden), true, 'paused');
+  const c = await page.evaluate(() => { const r = el('bkResume').getBoundingClientRect(); return { w: r.width, cx: r.left + r.width / 2, W: innerWidth, u: bkG.u }; });
+  assert.ok(Math.abs(c.cx - c.W / 2) < 1 && Math.abs(c.w - 130.75 * c.u) < 3, 'the pause card is U times its phone size, centred: ' + JSON.stringify(c));
+  await tap('bkResume'); assert.equal(await page.evaluate(() => bk.paused || !el('bkPause').hidden), false, 'Resume');
+  await page.evaluate(() => { bk.big = 9; bkShowCard(); });
+  const ic = await page.evaluate(() => ({ px: el('bkBigCv').width, css: el('bkBigCv').getBoundingClientRect().width }));
+  assert.ok(ic.px >= ic.css * 2 - 1, 'the biggest treat is drawn at the screen\'s pixels: ' + JSON.stringify(ic));
+  await tap('bkOverHome'); assert.deepEqual(await page.evaluate(() => ({ open: bk.open, menu: !el('menuCard').hidden })), { open: false, menu: true }, 'Home');
+}, { viewport: SIZES.ipad13 });
+
+test('iPad (4/6): the Bakery plays the same game on an iPad: the same seed and drops leave every treat in the same place, in the jar\'s units', async ({ server }) => {
+  const run = async k => {
+    const { browser, page } = await openGame(server.url, { viewport: SIZES[k] });
+    try {
+      await bkOpenIt(page);
+      return await page.evaluate(() => {
+        bkStop(); bkNew(77);
+        for (let i = 0; i < 14; i++) { bk.ready = true; bkDrop(40 + (i * 97) % 310); for (let s = 0; s < 150; s++) bkStep(BK_DT); }
+        return { u: bkG.u, score: bk.score, bodies: bk.bodies.map(b => [b.k, Math.round(b.x * 1000), Math.round(b.y * 1000)]) };
+      });
+    } finally { await browser.close(); }
+  };
+  const a = await run('phone'), b = await run('ipad13');
+  assert.ok(a.u === 1 && b.u > 1.5, 'a phone and a 13-inch iPad');
+  assert.deepEqual({ score: b.score, bodies: b.bodies }, { score: a.score, bodies: a.bodies }, 'the same jar');
+});
+
+test('iPad (4/6): the Lab puzzles on an iPad: the board in the centred column, the crumb on its frame clear of the par line under the count', async ({ page }) => {
+  for (const k of ['mini', 'ipad13']) {
+    await page.setViewportSize(SIZES[k]); await frames(page, 2);
+    await page.evaluate(() => { openLab(); }); await page.click('#labList button[data-id=rescue]'); await page.click('#rsGrid button'); await page.waitForTimeout(600);
+    const r = await page.evaluate(() => { const p = el('labPar').getBoundingClientRect(), m = el('mascot').getBoundingClientRect(), u = el('labUndo').getBoundingClientRect();
+      return { U, W: innerWidth, H: innerHeight, B, bx, by, trayY, trayH, par: p.bottom, parH: p.height, masc: m.top, undo: u.height }; });
+    assert.ok(r.U > 1.3 && Math.abs(r.bx + r.B / 2 - r.W / 2) < 1 && r.trayY + r.trayH <= r.H, k + ': centred, the pieces on screen: ' + JSON.stringify(r));
+    assert.ok(r.parH > 0 && r.masc >= r.par + 2, k + ': the crumb clear of the par line: ' + JSON.stringify(r));
+    assert.ok(Math.abs(r.undo - 40 * r.U) < 1, k + ': the puzzle buttons are U times bigger');
+    await page.evaluate(() => { document.querySelectorAll('.overlay').forEach(o => { o.hidden = true; }); });
+  }
+}, { viewport: SIZES.phone });
+
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run
 // locally but on CI (CI=true) is listed and counted as a timing miss. A functional assertion, a page error or an exception in

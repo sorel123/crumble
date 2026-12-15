@@ -33,6 +33,10 @@ for (const name of names) {
   await show(p, 'overCard'); await wait(p); await shot('6-over-card');
   await p.evaluate(() => { document.querySelectorAll('.overlay').forEach(o => { o.hidden = true; }); openLab(); }); await wait(p); await shot('7-lab');
   await p.click('#labList button[data-id=bakery]').catch(() => {}); await wait(p, 1200); await shot('8-bakery');
+  await p.click('#bkPauseBtn'); await wait(p); await shot('9-bakery-pause');
+  await p.click('#bkResume'); await p.evaluate(() => { bkPause(); el('bkPause').hidden = true; bkShowCard(); }); await wait(p); await shot('10-bakery-over');
+  await p.click('#bkOverLab'); await wait(p); await p.click('#labList button[data-id=three]'); await wait(p); await p.click('#l3Play'); await wait(p, 1200); await shot('11-lab-three');
+  await p.evaluate(() => { openLab(); }); await wait(p); await p.click('#labList button[data-id=rescue]'); await wait(p); await p.click('#rsGrid button'); await wait(p, 1200); await shot('12-lab-rescue');
   await browser.close();
 }
 await srv.close();
