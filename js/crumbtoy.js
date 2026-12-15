@@ -37,12 +37,17 @@ function toyReset(){                                                // back on t
 }
 /* ── the cannonball ── */
 const toyHot=()=>toy.hot||!!toy.fire;
+// (top tier) the player has slung a charged Crumb at least once (saved): from then on his glow is the only "pull me back"
+let toySlungV=null;
+function toySlung(){ if(toySlungV===null){ try{ toySlungV=localStorage.getItem('crumble.slung')==='1'; }catch(e){ toySlungV=false; } } return toySlungV; }
+function toySlungMark(){ if(toySlung()) return; toySlungV=true; try{ localStorage.setItem('crumble.slung','1'); }catch(e){} }
 function toyRunReset(){ toy.lastAsked=false; toy.hot=false; toy.fire=null; toy.lastCombo=0; toy.pow=0; toy.warned=false; toy.sputSaid=false; toy.demo=null; }          // flow.js clearRunFx: a new run starts cold
 function toyCharge(comboNow){                                       // mascot.js mascotClear: every clear reports its combo
   const th=CFG.CANNON_COMBO, was=toy.lastCombo; toy.lastCombo=comboNow;
   if(toy.hot) toy.pow=Math.max(toy.pow,comboNow-th);              // already charged: a longer streak makes it bigger and stronger
-  if(quietNow()){ toy.lastCombo=Math.min(comboNow,th-1); return; }   // (quiet) no charge before Day; a streak still going at Day charges on its next clear
-  if(!CFG.CRUMB_CANNON||!toyOn()||mode!=='endless'||guide||toyHot()||comboNow<th||was>=th) return;
+  if(quietNow()){ toy.lastCombo=Math.min(comboNow,th-1); return; }
+  if(CFG.ONE_EVENT&&evtClear&&!toyHot()&&comboNow>=th&&was<th){ toy.lastCombo=th-1; return; }   // (top tier) this drop already started a board event: the charge comes on the next clear of the streak   // (quiet) no charge before Day; a streak still going at Day charges on its next clear
+  if(!CFG.CRUMB_CANNON||!toyOn()||mode!=='endless'||guide||!introAt(CFG.INTRO_CANNON)||toyHot()||comboNow<th||was>=th) return;   // (top tier) no charge before the 5th game
   toy.hot=true; toy.pow=comboNow-th; toy.warned=false;
   banners.splice(banners.length&&banners[0].t>0?1:0,0,{t:0,txt:'CANNONBALL READY!',sub:toyHow(),col:'#FFB347',k:.8});   // next in the queue: the news belongs to the clear that earned it
   haptic('bonusReady');
@@ -302,7 +307,7 @@ function toyUp(e){
       if(Math.hypot(px,py)<CFG.SLING_MIN){ home(); toyHint(now); return; }   // a tap or a tiny pull: the hint, no shot spent
       const v=toySlingV(px,py);
       home(); toy.mode='air'; toy.vx=v.vx; toy.vy=v.vy; toy.speed=Math.hypot(v.vx,v.vy);   // it leaves from its perch, the way the dots showed
-      toy.hot=false; toy.fire={n:0,pts:0,max:toyPower(),b:0};
+      toy.hot=false; toy.fire={n:0,pts:0,max:toyPower(),b:0}; toySlungMark();
       toy.va=reduce?0:(v.vx*.5+(v.vy<0?v.vx:-v.vx)*.2)+(v.vx>=0?90:-90);
       dareFlick();                                                  // (dares) a slingshot is a throw too: "don't flick me" is lost
       toySnd('whee'); toyPlay(0,t=>tone(t,{f0:180,f1:520,pdur:.06,dur:.12,vol:.05,type:'triangle'}));   // twang

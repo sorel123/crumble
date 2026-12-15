@@ -72,7 +72,7 @@ function cookieDealt(){
     return;
   }
   ck.since++;
-  if(trayNo<=CFG.COOKIE_START||ck.since<CFG.COOKIE_GAP||ck.n>=CFG.COOKIE_RUN_MAX||stuck||ava.live) return;
+  if(!introAt(CFG.INTRO_DARES)||trayNo<=CFG.COOKIE_START||ck.since<CFG.COOKIE_GAP||ck.n>=CFG.COOKIE_RUN_MAX||stuck||ava.live) return;
   let gems=0; for(let r=0;r<N;r++) for(let c=0;c<N;c++) if(grid[r][c]) gems++;
   if(gems<CFG.COOKIE_MIN_GEMS||ckRnd()>=CFG.COOKIE_ODDS) return;
   const at=cookiePick(); if(!at) return;

@@ -18,6 +18,8 @@ const GOAL_FAMILIES=[
   {id:'bonus',  rungs:[1,5,15],                   text:n=>n===1?'Earn a x2 bonus':'Earn '+n+' x2 bonuses', val:()=>stats.bonuses},
   {id:'chal',   rungs:[1,5,15],                   text:n=>n===1?'Win a challenge medal':'Win medals on '+n+' challenges', val:()=>chalRec.won}   // (E1)
 ];
+// (top tier) with the x2 bonus off, its goal is hidden unless the player already earned one (a reached rung stays reached)
+const goalFamilies=()=>GOAL_FAMILIES.filter(f=>f.id!=='bonus'||(CFG.SPECIALS&&CFG.SPECIALS.bonus)||(typeof stats!=='undefined'&&stats.bonuses>0));
 const rungId=(f,n)=>f.id+':'+n;
 const addDays=(key,n)=>{ const d=new Date(+key.slice(0,4),+key.slice(5,7)-1,+key.slice(8,10)+n); return dailyKey(d); };
 
@@ -92,7 +94,7 @@ function renderGoals(){
   }
   if(!un.children.length) un.append(Object.assign(document.createElement('p'),{className:'setnote',textContent:'Every look is yours.'}));
   const gl=el('goalList'); gl.textContent='';
-  for(const f of GOAL_FAMILIES){ const n=goalRung(f); if(n) gl.append(goalRow(f.text(n),f.val(),n)); }
+  for(const f of goalFamilies()){ const n=goalRung(f); if(n) gl.append(goalRow(f.text(n),f.val(),n)); }
   if(!gl.children.length) gl.append(Object.assign(document.createElement('p'),{className:'setnote',textContent:'Every goal done. Wow.'}));
   const dw=daresWon(), dl=el('goalsDares');           // (dares) one line for the jar; (closet) the cookies the player can spend
   dl.hidden=!(dw||dare.st.cookies); dl.textContent='Dares won: '+dw+' · Cookies: '+closetSpendable();
