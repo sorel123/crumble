@@ -9462,6 +9462,47 @@ test('top tier: haptics: praise or a goal in the same moment never replaces the 
   }));
   assert.deepEqual(r, ['MEDIUM', 'HEAVY', 'HEAVY']);
 });
+test('feel: with the app\'s haptics plugin a pattern is handed over whole: a soft pickup, a landing thump then one snap per line each stronger, a fading rumble after a big combo, a rolling Avalanche; a phone without it keeps the stock taps', async ({ page }) => {
+  await play(page); await dealt(page);
+  const run = (calls, opt = {}) => page.evaluate(({ calls, opt }) => new Promise(res => {
+    const log = [], stock = []; const rec = k => { stock.push(k); return Promise.resolve(); };
+    feelOk = null; hapStop(); CFG.HAP_GAIN = opt.gain || 1;
+    window.Capacitor = { isNativePlatform: () => true, Plugins: {
+      Haptics: { impact: o => rec(o.style), notification: o => rec('notify:' + o.type), vibrate: o => rec('rumble:' + o.duration),
+        selectionStart: () => Promise.resolve(), selectionChanged: () => Promise.resolve(), selectionEnd: () => Promise.resolve() },
+      Feel: opt.none ? undefined : { available: () => Promise.resolve({ value: !opt.cannot }), play: o => { log.push(o.events); return opt.fails ? Promise.reject(new Error('x')) : Promise.resolve(); }, stop: () => { log.push('stop'); return Promise.resolve(); } } } };
+    feelPlugin();                                        // the game asks once; the answer comes a moment later
+    setTimeout(() => { for (const c of calls) haptic(...c); setTimeout(() => { CFG.HAP_GAIN = 1; res({ log, stock }); }, opt.wait || 450); }, 20);
+  }), { calls, opt });
+  assert.deepEqual(await run([['pickup']]), { log: [[{ t: 0, i: .3, s: .45, d: 0, f: false }]], stock: [] }, 'a pickup is a soft tick');
+  assert.deepEqual(await run([['place'], ['clear', 3, 0]]), { stock: [], log: [[
+    { t: 0, i: .6, s: .55, d: 0, f: false }, { t: 90, i: .7, s: .9, d: 0, f: false }, { t: 165, i: .85, s: .9, d: 0, f: false }, { t: 240, i: 1, s: .9, d: 0, f: false }]] }, 'thump, then three snaps, each stronger, in one pattern');
+  const big = await run([['place'], ['combo', 6, 2, 0]]);
+  assert.deepEqual(big.log[0].slice(-1), [{ t: 240, i: .6, s: .2, d: 154, f: true }], 'a big combo closes with a fading rumble');
+  assert.deepEqual((await run([['avaGo']])).log, [[{ t: 0, i: .7, s: .1, d: 260, f: true }]], 'the Avalanche rolls');
+  assert.deepEqual((await run([['deny']])).log, [[{ t: 0, i: .6, s: .1, d: 0, f: false }, { t: 100, i: .6, s: .1, d: 0, f: false }]], 'no is a dull double knock');
+  assert.deepEqual((await run([['place']], { gain: .5 })).log, [[{ t: 0, i: .3, s: .55, d: 0, f: false }]], 'HAP_GAIN scales every strength');
+  // a goal's buzz still waits for the clear's pulses to end, then plays as its own pattern
+  const q = await page.evaluate(() => new Promise(res => {
+    const log = []; feelOk = true; hapStop();
+    window.Capacitor.Plugins.Feel = { available: () => Promise.resolve({ value: true }), play: o => { log.push([Math.round(performance.now()), o.events.length]); return Promise.resolve(); }, stop: () => Promise.resolve() };
+    haptic('place'); haptic('clear', 2, 0); setTimeout(() => haptic('achieve'), 30); setTimeout(() => res(log), 600);
+  }));
+  assert.equal(q.length, 2, 'two patterns: ' + JSON.stringify(q));
+  assert.deepEqual([q[0][1], q[1][1]], [3, 2]);
+  assert.ok(q[1][0] - q[0][0] >= 165, 'the buzz after the last pulse: ' + JSON.stringify(q));
+  // no plugin, a phone that cannot, the switch off, or a failed call: the stock taps
+  assert.deepEqual(await run([['place'], ['clear', 2, 0]], { none: true }), { log: [], stock: ['MEDIUM', 'HEAVY', 'HEAVY'] });
+  assert.deepEqual(await run([['place'], ['clear', 2, 0]], { cannot: true }), { log: [], stock: ['MEDIUM', 'HEAVY', 'HEAVY'] });
+  await page.evaluate(() => { CFG.HAP_RICH = false; });
+  assert.deepEqual(await run([['place']]), { log: [], stock: ['MEDIUM'] }, 'HAP_RICH off');
+  await page.evaluate(() => { CFG.HAP_RICH = true; });
+  const f = await run([['place']], { fails: true });
+  assert.equal(f.log.length, 1);
+  assert.deepEqual(await page.evaluate(() => { feelPlugin(); return new Promise(r => setTimeout(() => { hapStop(); const s = []; window.Capacitor.Plugins.Haptics.impact = o => { s.push(o.style); return Promise.resolve(); }; haptic('place'); setTimeout(() => r(s), 60); }, 20)); }), ['MEDIUM'], 'after a failed call the stock taps take over');
+  await page.evaluate(() => { CFG.HAPTICS = false; feelOk = true; });
+  assert.deepEqual((await run([['place']])).log.filter(x => x !== 'stop'), [], 'Haptics off: nothing');
+});
 // (iPad 3/6) the cards, measured on one page: each card opened on its own, then for every listed part its box on screen, the
 // scale U, the screen, and any button or line whose words run past its own box (clipped)
 const CARD_PARTS = {

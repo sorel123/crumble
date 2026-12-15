@@ -63,18 +63,63 @@ function hapFlush(){
     steps=[...HAPTIC.place[1],...e.steps.map(([t,s])=>[t+Math.max(e.at,CFG.HAP_AFTER_PLACE),s])];
   hapPlay(e.p,steps.sort((x,y)=>x[0]-y[0]),e.kind);
 }
+// (feel) The app's own haptics plugin (ios/App/App/Feel.swift): every step becomes an event with its own strength and
+// sharpness, and the whole pattern is handed over at once, so its timing is the phone's and not this page's. Looked up at
+// call time like the rest; until the phone has answered that it can (and wherever it cannot), the stock taps below play.
+let feelOk=null;
+function feelPlugin(){
+  if(!CFG.HAP_RICH) return null;
+  const f=Native.plugin('Feel'); if(!f) return null;
+  if(feelOk===null){ feelOk=false; try{ f.available().then(r=>{ feelOk=!!(r&&r.value); }).catch(()=>{}); }catch(e){} }
+  return feelOk?f:null;
+}
+// A pattern's steps as events {t ms from its first step, i strength 0..1, s sharpness 0..1, d ms (0 a tap), f fades out}.
+// Subtle where the moment is small (a pickup is a soft tick), crisp where a piece lands, a firmer snap for each line
+// (each one stronger than the last), and a low rolling rumble only for a big combo, a sweep and the Avalanche.
+const HAP_FEEL={LIGHT:[.4,.5],MEDIUM:[.65,.65],HEAVY:[1,.8]};
+function hapEvents(kind,steps){
+  const g=clamp(+CFG.HAP_GAIN||0,0,1.5), t0=steps[0][0], out=[]; let line=0;
+  const add=(t,i,s,d,f)=>out.push({t:Math.round(t-t0),i:Math.round(clamp(i*g,0,1)*100)/100,s,d:Math.round(d||0),f:!!f});
+  for(const [t,st] of steps){
+    if(typeof st==='number') add(t,kind==='sweep'?.9:.6,kind==='sweep'?.15:.2,st*CFG.HAP_RUMBLE_LONG,true);
+    else if(st==='SUCCESS'){ add(t,.5,.5); add(t+90,.85,.8); }             // two taps, the second brighter
+    else if(NOTIFY[st]){ add(t,.6,.1); add(t+100,.6,.1); }                // a dull double knock: no
+    else if(kind==='pickup') add(t,.3,.45);
+    else if(kind==='sputter'||kind==='cookie') add(t,.35,.25);
+    else if(kind==='avaGo') add(t,.7,.1,CFG.HAP_AVA_MS,true);
+    else if(HAP_LINES[kind]&&st==='HEAVY'){ add(t,[.7,.85,1][Math.min(line,2)],.9); line++; }
+    else if(st==='MEDIUM'&&(kind==='place'||HAP_LINES[kind])) add(t,.6,.55);   // the landing thump
+    else add(t,...(HAP_FEEL[st]||HAP_FEEL.MEDIUM));
+  }
+  return out;
+}
 // Each step is timed from the one before (not all from the start), so a busy frame that holds one back never bunches it into the next.
 function hapPlay(p,steps,kind){
-  const run={p,timer:0,after:null,kind}; hapRun=run;
+  const run={p,timer:0,after:null,kind,rich:false}; hapRun=run;
+  const done=()=>{ hapRun=null; if(run.after){ const e=run.after; setTimeout(()=>{ if(!hapRun) hapPlay(e.p,e.steps,e.kind); },CFG.HAP_CLEAR_GAP); } };
+  const feel=feelPlugin();
+  if(feel){                                             // the whole pattern at once; hapRun is held for its length, as below
+    run.rich=true;
+    const start=()=>{
+      if(hapRun!==run) return;
+      if(!CFG.HAPTICS || !Native.on()){ hapStop(); return; }
+      try{ feel.play({events:hapEvents(kind,steps)})?.catch?.(()=>{ feelOk=false; }); }catch(e){ feelOk=false; }
+      hapLast=performance.now();
+      const len=steps[steps.length-1][0]-steps[0][0];
+      if(len>0) run.timer=setTimeout(()=>{ if(hapRun===run) done(); },len); else done();
+    };
+    if(steps[0][0]>0) run.timer=setTimeout(start,steps[0][0]); else start();
+    return;
+  }
   const go=k=>{
     if(hapRun!==run) return;
-    if(k===steps.length-1){ hapRun=null; if(run.after){ const e=run.after; setTimeout(()=>{ if(!hapRun) hapPlay(e.p,e.steps,e.kind); },CFG.HAP_CLEAR_GAP); } }
+    if(k===steps.length-1) done();
     hapStep(steps[k][1]);
     if(hapRun===run) run.timer=setTimeout(go,steps[k+1][0]-steps[k][0],k+1);
   };
   if(steps[0][0]>0) run.timer=setTimeout(go,steps[0][0],0); else go(0);
 }
-function hapStop(){ if(hapRun){ clearTimeout(hapRun.timer); hapRun=null; } }
+function hapStop(){ if(hapRun){ clearTimeout(hapRun.timer); if(hapRun.rich){ try{ Native.plugin('Feel')?.stop()?.catch?.(()=>{}); }catch(e){} } hapRun=null; } }
 function hapStep(s){
   if(!CFG.HAPTICS || !Native.on()){ hapStop(); return; } // switched off mid-pattern: the rest is dropped
   const now=performance.now(); if(now-hapLast<35) return;   // never a machine-gun stutter

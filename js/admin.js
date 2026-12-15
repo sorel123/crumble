@@ -93,6 +93,7 @@ const DEV_SOUND_TOGGLES=[       // shown in the Sound section
   ['PHONE_SPEAKER','Phone speaker mode (cut bass)']
 ];
 const DEV_SLIDERS=[            // [CFG key, label, min, max, step]
+  ['HAP_GAIN','Haptics strength (app only): every pulse times this',0.3,1.5,0.05],
   ['DRAG_GAIN','Drag speed: piece travel per finger travel (touch, new drag)',1,3,0.1],   // live only: Settings > Drag speed keeps the player's saved choice
   ['MUSIC_VOL','Music volume',0,1,0.05],
   ['SND_PICKUP_VOL','Pickup volume',0,1.5,0.05],

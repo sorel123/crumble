@@ -420,6 +420,10 @@ const CFG = {
   HAP_AFTER_PLACE:90,         // ms at least from a placement's thump to its clear's first pulse (later if the clear's beat is later), so the two are felt as two
   HAP_RUMBLE:     110,        // ms of continuous rumble that closes a big combo (BIG_COMBO+), a gap after its last pulse
   HAP_SWEEP_RUMBLE:220,       // ms of rumble that ends a clean sweep
+  HAP_RICH:       true,       // (feel) in the app, play each moment with its own strength and sharpness through the app's haptics plugin; false (or a phone that cannot): the stock taps
+  HAP_GAIN:       1,          // ...every strength times this (0.5 half as strong; capped at full strength)
+  HAP_RUMBLE_LONG:1.4,        // ...a closing rumble fades out, so it runs this many times HAP_RUMBLE / HAP_SWEEP_RUMBLE
+  HAP_AVA_MS:     260,        // ...the Avalanche lets go with a low rolling rumble this long instead of one pulse
   MUSIC:          true,       // (6.8) calm background music (Settings -> Sound); its own switch, independent of Sound effects
   MUSIC_PICK:     'shuffle', // (7.4) 'shuffle' or a MUSIC_TRACKS id (js/music.js); Off is the switch above
   MUSIC_VOL:      .5,         // 0..1; the music is quiet at .5 on purpose
