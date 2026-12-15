@@ -221,7 +221,7 @@ const CFG = {
   MAGNET_REACH:   1.0,    // the slot is the nearest valid spot within this many cells of the floating piece, per axis; none in reach = no slot, release returns it (classic drag: 0.75)
   MAGNET_HOLD:    0.05,   // hysteresis: the current slot is kept until the piece is this much farther out than REACH (or this much nearer another slot)
   // ── the drag: the new drag (B) for everyone; Settings > "Classic drag" brings back the drag as it was (A). FEEL lists the only four values that differ ──
-  FEEL_LAB:       false,  // the hidden test panel (five taps on the Settings note) and the local drag log. false in any store build; a test build may turn it on
+  FEEL_LAB:       (()=>{ try{ return localStorage.getItem('crumble.feellab')==='1'; }catch(e){ return false; } })(),  // the hidden test panel (five taps on the Settings note) and the local drag log. Off on every install until fifteen quick taps on that note turn it on for this phone (fifteen more turn it off); the log never leaves the phone
   FEEL_PRESET:    'B',    // 'B' = the new drag (default), 'A' = the classic drag (setFeel() in game.js copies FEEL[preset] over the four keys; the four below are B's)
   DRAG_REL:       true,   // touch and pen: the piece jumps to a fixed home above its tray slot, then moves DRAG_GAIN times as far as the finger does. A mouse keeps MOUSE_LIFT
   DRAG_GAIN:      2.0,    // (drag speed) the relative drag only: the piece travels this many times the finger's move, like a pointer's sensitivity (1 = as far as the finger, the drag as it was). The player picks 1, 1.5, 2 or 2.5 in Settings > Drag speed (DRAG_GAINS in ui.js). Never the mouse or the classic drag

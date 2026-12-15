@@ -847,6 +847,25 @@ test('drag speed: at gain 2 a piece reaches row 0 and is placed there; one pulle
   assert.deepEqual(await placed(page), [], 'nothing placed');
   assert.equal(await page.evaluate(() => !!tray[1] && !drag), true, 'the piece is back in the tray');
 });
+test('test panel: off on a fresh install; fifteen quick taps on the Settings note turn it and the drag log on for this phone after a restart, five taps then show it, fifteen more turn it off', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => [CFG.FEEL_LAB, dlog.ses, localStorage.getItem('crumble.feellab')]), [false, '', null], 'off');
+  const taps = async n => { for (let i = 0; i < n; i++) await page.evaluate(() => el('setNote').click()); };
+  await page.evaluate(() => openSettings());
+  await taps(5);
+  assert.equal(await page.evaluate(() => !!document.getElementById('feelLab') || CFG.FEEL_LAB), false, 'five taps: the note only, as before');
+  await taps(5);
+  assert.equal(await page.evaluate(() => localStorage.getItem('crumble.feellab')), null, 'ten taps: still off');
+  await taps(5);
+  assert.match(await page.evaluate(() => el('setNote').textContent), /Test panel on/);
+  await page.waitForFunction(() => localStorage.getItem('crumble.feellab') === '1' && CFG.FEEL_LAB === true && typeof dlog !== 'undefined' && dlog.ses !== '', null, { timeout: 8000 });
+  await page.waitForFunction(() => typeof openSettings === 'function' && typeof laidOut !== 'undefined');
+  await page.evaluate(() => openSettings());
+  await taps(5);
+  assert.match(await page.evaluate(() => el('setNote').parentElement.parentElement.textContent), /Feel/, 'the panel shows');
+  await taps(10);
+  await page.waitForFunction(() => localStorage.getItem('crumble.feellab') === null && CFG.FEEL_LAB === false, null, { timeout: 8000 });
+});
+
 test('drag speed: Settings > Look > Advanced has a fine slider from 1 to 3 by tenths; a speed between the four shows as Custom in the list, is saved and restored, and a piece moves by it', async ({ page }) => {
   await play(page); await dealt(page);
   await openSet(page);

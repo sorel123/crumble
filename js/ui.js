@@ -269,10 +269,17 @@ el('privBtn').onclick=e=>{ e.stopPropagation(); el('privText').scrollTop=0; el('
 el('privBack').onclick=e=>{ e.stopPropagation(); el('privCard').hidden=true; };
 // The hesitation log (plan 3.4) for the developer on the player's phone, where the home-screen app has no URL bar for ?dev: five quick
 // taps on the note at the bottom of Settings turn it into the log's medians. Nothing changes for the player's otherwise.
-let hesTaps=[];
+let hesTaps=[], labTaps=[];
 el('setNote').onclick=e=>{
   e.stopPropagation();
   const now=performance.now(); hesTaps=hesTaps.filter(t=>now-t<3000); hesTaps.push(now);
+  labTaps=labTaps.filter(t=>now-t<8000); labTaps.push(now);
+  if(labTaps.length>=15){                             // fifteen quick taps: the test panel and the drag log, on or off for this phone, from the next start
+    labTaps=[]; hesTaps=[]; const on=!CFG.FEEL_LAB;
+    try{ on?localStorage.setItem('crumble.feellab','1'):localStorage.removeItem('crumble.feellab'); }catch(err){}
+    el('setNote').textContent=on?'Test panel on. Restarting…':'Test panel off. Restarting…';
+    setTimeout(()=>location.reload(),700); return;
+  }
   if(hesTaps.length<5) return;
   hesTaps=[]; const h=hesSummary(), sec=ms=>(ms/1000).toFixed(1)+'s';
   const d=dragPerf();                                 // (speed) how smoothly a held piece was drawn on this phone
