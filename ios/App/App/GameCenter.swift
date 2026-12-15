@@ -8,6 +8,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(GameCenterPlugin())
         bridge?.registerPluginInstance(AppAudioPlugin())
         bridge?.registerPluginInstance(CloudStorePlugin())
+        bridge?.registerPluginInstance(FeelPlugin())
     }
 }
 

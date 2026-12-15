@@ -847,6 +847,56 @@ test('drag speed: at gain 2 a piece reaches row 0 and is placed there; one pulle
   assert.deepEqual(await placed(page), [], 'nothing placed');
   assert.equal(await page.evaluate(() => !!tray[1] && !drag), true, 'the piece is back in the tray');
 });
+test('test panel: off on a fresh install; fifteen quick taps on the Settings note turn it and the drag log on for this phone after a restart, five taps then show it, fifteen more turn it off', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => [CFG.FEEL_LAB, dlog.ses, localStorage.getItem('crumble.feellab')]), [false, '', null], 'off');
+  const taps = async n => { for (let i = 0; i < n; i++) await page.evaluate(() => el('setNote').click()); };
+  await page.evaluate(() => openSettings());
+  await taps(5);
+  assert.equal(await page.evaluate(() => !!document.getElementById('feelLab') || CFG.FEEL_LAB), false, 'five taps: the note only, as before');
+  await taps(5);
+  assert.equal(await page.evaluate(() => localStorage.getItem('crumble.feellab')), null, 'ten taps: still off');
+  await taps(5);
+  assert.match(await page.evaluate(() => el('setNote').textContent), /Test panel on/);
+  await page.waitForFunction(() => localStorage.getItem('crumble.feellab') === '1' && CFG.FEEL_LAB === true && typeof dlog !== 'undefined' && dlog.ses !== '', null, { timeout: 8000 });
+  await page.waitForFunction(() => typeof openSettings === 'function' && typeof laidOut !== 'undefined');
+  await page.evaluate(() => openSettings());
+  await taps(5);
+  assert.match(await page.evaluate(() => el('setNote').parentElement.parentElement.textContent), /Feel/, 'the panel shows');
+  await taps(10);
+  await page.waitForFunction(() => localStorage.getItem('crumble.feellab') === null && CFG.FEEL_LAB === false, null, { timeout: 8000 });
+});
+
+test('drag speed: Settings > Look > Advanced has a fine slider from 1 to 3 by tenths; a speed between the four shows as Custom in the list, is saved and restored, and a piece moves by it', async ({ page }) => {
+  await play(page); await dealt(page);
+  await openSet(page);
+  await page.evaluate(() => { el('advLook').open = true; });
+  const ui = () => page.evaluate(() => ({ fine: el('dragFine').value, label: el('dragFineVal').textContent, pick: el('dragPick').value, text: el('dragPick').selectedOptions[0].textContent, n: el('dragPick').options.length,
+    gain: CFG.DRAG_GAIN, saved: (JSON.parse(localStorage.getItem(SKIN_STORE) || '{}')).dg, off: el('dragFine').disabled }));
+  assert.deepEqual(await ui(), { fine: '2', label: '2.0x', pick: '2', text: 'Faster', n: 4, gain: 2, saved: undefined, off: false }, 'a fresh install');
+  const set = v => page.evaluate(v => { const r = el('dragFine'); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  await set('1.7');
+  assert.deepEqual(await ui(), { fine: '1.7', label: '1.7x', pick: '1.7', text: 'Custom 1.7x', n: 5, gain: 1.7, saved: 1.7, off: false }, 'a speed of its own');
+  await set('1.5');
+  assert.deepEqual(await ui(), { fine: '1.5', label: '1.5x', pick: '1.5', text: 'Fast', n: 4, gain: 1.5, saved: 1.5, off: false }, 'back on one of the four: no Custom line');
+  await set('2.3');
+  await page.selectOption('#dragPick', '2.5');
+  assert.deepEqual(await ui(), { fine: '2.5', label: '2.5x', pick: '2.5', text: 'Fastest', n: 4, gain: 2.5, saved: 2.5, off: false }, 'the list moves the slider too');
+  await set('1.3');
+  await closeSet(page);
+  await reload(page);
+  await page.waitForFunction(() => state === 'play' && !dealing);
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 1.3, 'kept after a restart');
+  await openSet(page);
+  assert.deepEqual([(await ui()).text, (await ui()).fine], ['Custom 1.3x', '1.3'], 'and shown');
+  await page.click('#classicOn');
+  assert.equal((await ui()).off, true, 'greyed with Classic drag on');
+  await page.click('#classicOn');
+  await closeSet(page);
+  await page.evaluate(() => { localStorage.setItem(SKIN_STORE, JSON.stringify({ ...JSON.parse(localStorage.getItem(SKIN_STORE)), dg: 9 })); });
+  await reload(page);
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 2, 'a saved speed outside 1 to 3 is ignored');
+});
+
 test('drag speed: Settings > Drag speed (Normal, Fast, Faster, Fastest) saves and restores, is greyed with Classic drag on, and never touches the mouse or the classic drag', async ({ page }) => {
   await play(page); await dealt(page);
   await openSet(page);
@@ -9411,6 +9461,47 @@ test('top tier: haptics: praise or a goal in the same moment never replaces the 
     setTimeout(() => res(log), 500);
   }));
   assert.deepEqual(r, ['MEDIUM', 'HEAVY', 'HEAVY']);
+});
+test('feel: with the app\'s haptics plugin a pattern is handed over whole: a soft pickup, a landing thump then one snap per line each stronger, a fading rumble after a big combo, a rolling Avalanche; a phone without it keeps the stock taps', async ({ page }) => {
+  await play(page); await dealt(page);
+  const run = (calls, opt = {}) => page.evaluate(({ calls, opt }) => new Promise(res => {
+    const log = [], stock = []; const rec = k => { stock.push(k); return Promise.resolve(); };
+    feelOk = null; hapStop(); CFG.HAP_GAIN = opt.gain || 1;
+    window.Capacitor = { isNativePlatform: () => true, Plugins: {
+      Haptics: { impact: o => rec(o.style), notification: o => rec('notify:' + o.type), vibrate: o => rec('rumble:' + o.duration),
+        selectionStart: () => Promise.resolve(), selectionChanged: () => Promise.resolve(), selectionEnd: () => Promise.resolve() },
+      Feel: opt.none ? undefined : { available: () => Promise.resolve({ value: !opt.cannot }), play: o => { log.push(o.events); return opt.fails ? Promise.reject(new Error('x')) : Promise.resolve(); }, stop: () => { log.push('stop'); return Promise.resolve(); } } } };
+    feelPlugin();                                        // the game asks once; the answer comes a moment later
+    setTimeout(() => { for (const c of calls) haptic(...c); setTimeout(() => { CFG.HAP_GAIN = 1; res({ log, stock }); }, opt.wait || 450); }, 20);
+  }), { calls, opt });
+  assert.deepEqual(await run([['pickup']]), { log: [[{ t: 0, i: .3, s: .45, d: 0, f: false }]], stock: [] }, 'a pickup is a soft tick');
+  assert.deepEqual(await run([['place'], ['clear', 3, 0]]), { stock: [], log: [[
+    { t: 0, i: .6, s: .55, d: 0, f: false }, { t: 90, i: .7, s: .9, d: 0, f: false }, { t: 165, i: .85, s: .9, d: 0, f: false }, { t: 240, i: 1, s: .9, d: 0, f: false }]] }, 'thump, then three snaps, each stronger, in one pattern');
+  const big = await run([['place'], ['combo', 6, 2, 0]]);
+  assert.deepEqual(big.log[0].slice(-1), [{ t: 240, i: .6, s: .2, d: 154, f: true }], 'a big combo closes with a fading rumble');
+  assert.deepEqual((await run([['avaGo']])).log, [[{ t: 0, i: .7, s: .1, d: 260, f: true }]], 'the Avalanche rolls');
+  assert.deepEqual((await run([['deny']])).log, [[{ t: 0, i: .6, s: .1, d: 0, f: false }, { t: 100, i: .6, s: .1, d: 0, f: false }]], 'no is a dull double knock');
+  assert.deepEqual((await run([['place']], { gain: .5 })).log, [[{ t: 0, i: .3, s: .55, d: 0, f: false }]], 'HAP_GAIN scales every strength');
+  // a goal's buzz still waits for the clear's pulses to end, then plays as its own pattern
+  const q = await page.evaluate(() => new Promise(res => {
+    const log = []; feelOk = true; hapStop();
+    window.Capacitor.Plugins.Feel = { available: () => Promise.resolve({ value: true }), play: o => { log.push([Math.round(performance.now()), o.events.length]); return Promise.resolve(); }, stop: () => Promise.resolve() };
+    haptic('place'); haptic('clear', 2, 0); setTimeout(() => haptic('achieve'), 30); setTimeout(() => res(log), 600);
+  }));
+  assert.equal(q.length, 2, 'two patterns: ' + JSON.stringify(q));
+  assert.deepEqual([q[0][1], q[1][1]], [3, 2]);
+  assert.ok(q[1][0] - q[0][0] >= 165, 'the buzz after the last pulse: ' + JSON.stringify(q));
+  // no plugin, a phone that cannot, the switch off, or a failed call: the stock taps
+  assert.deepEqual(await run([['place'], ['clear', 2, 0]], { none: true }), { log: [], stock: ['MEDIUM', 'HEAVY', 'HEAVY'] });
+  assert.deepEqual(await run([['place'], ['clear', 2, 0]], { cannot: true }), { log: [], stock: ['MEDIUM', 'HEAVY', 'HEAVY'] });
+  await page.evaluate(() => { CFG.HAP_RICH = false; });
+  assert.deepEqual(await run([['place']]), { log: [], stock: ['MEDIUM'] }, 'HAP_RICH off');
+  await page.evaluate(() => { CFG.HAP_RICH = true; });
+  const f = await run([['place']], { fails: true });
+  assert.equal(f.log.length, 1);
+  assert.deepEqual(await page.evaluate(() => { feelPlugin(); return new Promise(r => setTimeout(() => { hapStop(); const s = []; window.Capacitor.Plugins.Haptics.impact = o => { s.push(o.style); return Promise.resolve(); }; haptic('place'); setTimeout(() => r(s), 60); }, 20)); }), ['MEDIUM'], 'after a failed call the stock taps take over');
+  await page.evaluate(() => { CFG.HAPTICS = false; feelOk = true; });
+  assert.deepEqual((await run([['place']])).log.filter(x => x !== 'stop'), [], 'Haptics off: nothing');
 });
 // (iPad 3/6) the cards, measured on one page: each card opened on its own, then for every listed part its box on screen, the
 // scale U, the screen, and any button or line whose words run past its own box (clipped)
