@@ -32,7 +32,8 @@ const HAPTIC={
   bonusStart:[6,[[0,'HEAVY']]],
   fanfare:   [7,[[0,'SUCCESS'],[140,'SUCCESS']]],
   sweep:     [7,()=>hapThen([[0,'HEAVY'],[140,'MEDIUM']],CFG.HAP_SWEEP_RUMBLE)],   // the biggest thing the board does ends in the longest rumble
-  goldenWin: [7,[[0,'SUCCESS'],[140,'SUCCESS']]]
+  goldenWin: [7,[[0,'SUCCESS'],[140,'SUCCESS']]],
+  avaGo:     [2,[[0,'HEAVY']]]                          // (top tier) the board lets go: one pulse, weak enough never to cut a clear's or a chain's pattern
 };
 const NOTIFY={SUCCESS:1,WARNING:1,ERROR:1};
 const HAP_LINES={clear:1,combo:1}, HAP_SOFT={praise:1,achieve:1,bonusReady:1};   // (top tier) see haptic()

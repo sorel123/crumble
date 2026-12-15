@@ -1398,6 +1398,7 @@ function frame(now){
     const sp=sprite('tag|'+g.txt+'|'+fs, textW(g.txt,fs)+fs*0.5, fs*1.4, x=>outlined(x,g.txt,fs,'#FFB347',[[fs*0.22,'rgba(40,16,10,.85)']]));
     blit(sp,g.x,g.y-out*cell*0.5,0.4+0.6*easeOutBack(pin),1-out);
   }
+  annStep(dt);                                      // (top tier) the announcement slot's fade, once a frame, before anything draws in it
   for(let i=bands.length-1;i>=0;i--){              // COLOR GONE: a dark band across the board with the words in the lost colours
     const b=bands[i]; b.t+=dt;
     if(b.t<0) continue;
@@ -1414,7 +1415,6 @@ function frame(now){
     });
     blit(sp,W/2,y,(0.5+0.5*easeOutBack(pin))*annFit(sp,sl),(1-out)*annAlpha(sl));
   }
-  annStep(dt);
   for(let i=slams.length-1;i>=0;i--){              // COMBO n: slams in oversized, holds, zips out
     const p=slams[i]; p.t+=dt;
     if(p.t<0) continue;
@@ -1429,7 +1429,7 @@ function frame(now){
       outlined(x,num,nfs,vgrad(x,-fs*0.7,fs*0.6,[[0,'#FFFFFF'],[0.3,p.n>=5?'#FF9CE0':'#FFE66B'],[1,p.n>=5?'#E040A0':'#FF8F1F']]),[[fs*0.36,'rgba(255,255,255,.35)'],[fs*0.2,'rgba(40,20,60,.95)']],x0+ww,fs*0.05);
     });
     const sl=annSlot();
-    blit(sp,W/2,sl.y,sc*annFit(sp,sl),Math.min(1,pin*1.5)*(1-out)*annAlpha(sl),-0.06+0.06*pin);
+    blit(sp,W/2,sl.y,Math.min(sc*annFit(sp,sl),sl.h/sp.h,W*0.96/sp.w),Math.min(1,pin*1.5)*(1-out)*annAlpha(sl),-0.06+0.06*pin);   // even at the slam's oversized start it stays in the band
   }
   for(let i=bursts.length-1;i>=0;i--){             // praise stars + fireworks
     const b=bursts[i];
