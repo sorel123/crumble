@@ -847,6 +847,37 @@ test('drag speed: at gain 2 a piece reaches row 0 and is placed there; one pulle
   assert.deepEqual(await placed(page), [], 'nothing placed');
   assert.equal(await page.evaluate(() => !!tray[1] && !drag), true, 'the piece is back in the tray');
 });
+test('drag speed: Settings > Look > Advanced has a fine slider from 1 to 3 by tenths; a speed between the four shows as Custom in the list, is saved and restored, and a piece moves by it', async ({ page }) => {
+  await play(page); await dealt(page);
+  await openSet(page);
+  await page.evaluate(() => { el('advLook').open = true; });
+  const ui = () => page.evaluate(() => ({ fine: el('dragFine').value, label: el('dragFineVal').textContent, pick: el('dragPick').value, text: el('dragPick').selectedOptions[0].textContent, n: el('dragPick').options.length,
+    gain: CFG.DRAG_GAIN, saved: (JSON.parse(localStorage.getItem(SKIN_STORE) || '{}')).dg, off: el('dragFine').disabled }));
+  assert.deepEqual(await ui(), { fine: '2', label: '2.0x', pick: '2', text: 'Faster', n: 4, gain: 2, saved: undefined, off: false }, 'a fresh install');
+  const set = v => page.evaluate(v => { const r = el('dragFine'); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  await set('1.7');
+  assert.deepEqual(await ui(), { fine: '1.7', label: '1.7x', pick: '1.7', text: 'Custom 1.7x', n: 5, gain: 1.7, saved: 1.7, off: false }, 'a speed of its own');
+  await set('1.5');
+  assert.deepEqual(await ui(), { fine: '1.5', label: '1.5x', pick: '1.5', text: 'Fast', n: 4, gain: 1.5, saved: 1.5, off: false }, 'back on one of the four: no Custom line');
+  await set('2.3');
+  await page.selectOption('#dragPick', '2.5');
+  assert.deepEqual(await ui(), { fine: '2.5', label: '2.5x', pick: '2.5', text: 'Fastest', n: 4, gain: 2.5, saved: 2.5, off: false }, 'the list moves the slider too');
+  await set('1.3');
+  await closeSet(page);
+  await reload(page);
+  await page.waitForFunction(() => state === 'play' && !dealing);
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 1.3, 'kept after a restart');
+  await openSet(page);
+  assert.deepEqual([(await ui()).text, (await ui()).fine], ['Custom 1.3x', '1.3'], 'and shown');
+  await page.click('#classicOn');
+  assert.equal((await ui()).off, true, 'greyed with Classic drag on');
+  await page.click('#classicOn');
+  await closeSet(page);
+  await page.evaluate(() => { localStorage.setItem(SKIN_STORE, JSON.stringify({ ...JSON.parse(localStorage.getItem(SKIN_STORE)), dg: 9 })); });
+  await reload(page);
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 2, 'a saved speed outside 1 to 3 is ignored');
+});
+
 test('drag speed: Settings > Drag speed (Normal, Fast, Faster, Fastest) saves and restores, is greyed with Classic drag on, and never touches the mouse or the classic drag', async ({ page }) => {
   await play(page); await dealt(page);
   await openSet(page);

@@ -48,7 +48,7 @@ function loadSkinSave(){
     if(typeof o.dares==='boolean') CFG.DARES=o.dares;                 // (dares) Crumb's dares
     if(o.tiltPicked===true && typeof o.tilt==='boolean'){ tiltPicked=true; CFG.TILT=o.tilt; }   // (toy) lean the phone and it rolls; legacy unmarked saves start off
     if(typeof o.classic==='boolean') setFeel(o.classic?'A':'B');     // Settings > Classic drag (A); off or never set: the new drag (B)
-    if(DRAG_GAINS.some(g=>g[0]===o.dg)) CFG.DRAG_GAIN=o.dg;          // Settings > Drag speed; never set (or not one of the four): CFG's default
+    if(typeof o.dg==='number' && o.dg>=1 && o.dg<=3) CFG.DRAG_GAIN=Math.round(o.dg*10)/10;   // Settings > Drag speed (one of the four) or Advanced > Fine drag speed (1 to 3 by tenths); never set: CFG's default
     if(typeof o.av2==='boolean') CFG.AVALANCHE=o.av2;                // (Avalanche) the board falls on a streak (`ava` was the off-by-default trial: ignored, so everyone gets it once)
     if(typeof o.lone==='boolean') CFG.LONELY=o.lone;                 // (lonely) single gems crumble after a clear (a trial)
     if(typeof o.gold==='boolean') CFG.SPECIALS.golden=o.gold;        // the golden hand, on a player switch
@@ -205,8 +205,12 @@ function renderFxPicks(){                             // Settings > Look: Clear 
   renderDragPick();
 }
 function renderDragPick(){                            // greyed with Classic drag on: the piece sits at the finger there, so there is no speed to choose
-  const off=CFG.FEEL_PRESET==='A';
-  el('dragPick').value=String(CFG.DRAG_GAIN); el('dragPick').disabled=off; el('dragTog').classList.toggle('dim',off);
+  const off=CFG.FEEL_PRESET==='A', pick=el('dragPick'), g=CFG.DRAG_GAIN;
+  let own=pick.querySelector('[data-own]');                  // a speed from the fine slider that is not one of the four gets its own line in the list
+  if(DRAG_GAINS.some(d=>d[0]===g)){ if(own) own.remove(); }
+  else{ if(!own){ own=document.createElement('option'); own.dataset.own='1'; pick.append(own); } own.value=String(g); own.textContent='Custom '+g.toFixed(1)+'x'; }
+  pick.value=String(g); pick.disabled=off; el('dragTog').classList.toggle('dim',off);
+  el('dragFine').value=String(g); el('dragFine').disabled=off; el('dragFineVal').textContent=g.toFixed(1)+'x'; el('dragFineTog').classList.toggle('dim',off);
 }
 function renderMusicPick(){
   const cur=CFG.MUSIC?CFG.MUSIC_PICK:'off';
@@ -236,7 +240,8 @@ function buildSettingsUI(){
   el('dareOn').onchange=()=>{ CFG.DARES=el('dareOn').checked; saveSkinSave(); };   // (dares) off: the chip goes on the next frame; back on, the run's dare carries on
   el('toyOn').onchange=()=>{ CFG.FX_CRUMB_TOY=el('toyOn').checked; saveSkinSave(); };   // (toy) off: it goes back to its corner on the next frame
   for(const [v,label] of DRAG_GAINS) el('dragPick').append(Object.assign(document.createElement('option'),{value:String(v),textContent:label}));
-  el('dragPick').onchange=()=>{ CFG.DRAG_GAIN=+el('dragPick').value; saveSkinSave(); };   // from the next pickup
+  el('dragPick').onchange=()=>{ CFG.DRAG_GAIN=+el('dragPick').value; saveSkinSave(); renderDragPick(); };   // from the next pickup
+  el('dragFine').oninput=()=>{ CFG.DRAG_GAIN=Math.round(+el('dragFine').value*10)/10; saveSkinSave(); renderDragPick(); };   // (Advanced) any speed from 1 to 3 by tenths, to find the right one
   el('classicOn').onchange=()=>{ setFeel(el('classicOn').checked?'A':'B'); saveSkinSave(); renderDragPick(); };   // from the next pickup (Settings is open, so no piece is held)
   el('tiltOn').onchange=()=>{ CFG.TILT=el('tiltOn').checked; tiltPicked=true; saveSkinSave(); if(CFG.TILT) toyAskTilt(true); else toyTiltStop(); };   // (toy) explicit choice saved; the switch is a tap, so iOS may ask for motion here; off stops listening
   el('tlOn').onchange=()=>{ CFG.FX_TIMELAPSE=el('tlOn').checked; saveSkinSave(); };   // (7.5g) from the next drop; on mid-run, it starts from there
