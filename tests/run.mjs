@@ -9330,6 +9330,58 @@ test('top tier: a press on the tray during an Avalanche ends the fall and its pe
   assert.deepEqual(await page.evaluate(() => [ava.live, !!drag && drag.i, shatters.filter(s => s.t < 0).length, pops.filter(p => p.t < 0).length]), [false, 1, 0, 0]);
   await f.up(1);
 });
+test('iPad (2/6): every iPhone keeps scale 1 and its old board; an iPad draws the game bigger, the top bar lined up with the board', async ({ page }) => {
+  for (const k of ['se', 'phone', 'max']) {
+    await page.setViewportSize(SIZES[k]); await frames(page, 2);
+    const r = await page.evaluate(() => ({ U, B, side: colSide, zoom: getComputedStyle(document.querySelector('.hud')).zoom }));
+    assert.equal(r.U, 1, k + ': scale 1'); assert.equal(r.side, 0, k + ': no side margin');
+    assert.equal(r.B, Math.min(SIZES[k].width - 26, 520), k + ': the board is as wide as before');
+  }
+  await page.setViewportSize(SIZES.ipad13); await frames(page, 2);
+  await play(page); await dealt(page);
+  const r = await page.evaluate(() => { const s = el('scoreBox').getBoundingClientRect(), b = el('pauseBtn').getBoundingClientRect(); return { U, B, bx, by, cell, trayY, trayH, s: s.left, sH: s.height, pR: el('mute').getBoundingClientRect().right, pH: b.height }; });
+  assert.ok(r.U > 1.5 && r.U <= 1.8, 'the 13-inch iPad is drawn about 1.6x: ' + r.U);
+  assert.ok(r.B > 800, 'the board is far bigger than the phone cap of 520: ' + r.B);
+  assert.ok(Math.abs(r.s - (r.bx - 9)) < 2 && Math.abs(r.pR - (r.bx + r.B + 9)) < 2, 'the score and the last button line up with the board frame: ' + JSON.stringify(r));
+  assert.ok(Math.abs(r.pH - 40 * r.U) < 1, 'the buttons are zoomed with the board');
+  assert.ok(r.trayY + r.trayH <= 1376, 'the tray is on screen');
+}, { viewport: SIZES.phone });
+
+test('iPad (2/6): on a 13-inch iPad a dragged piece lands where it was dropped', async ({ page }) => {
+  await play(page);
+  await setup(page, { rows: EMPTY });
+  const before = await snap(page);
+  await dragPiece(page, 0, 3, 3);
+  const after = await snap(page);
+  assert.equal(after.filled, before.tray[0].n, 'the piece is on the board');
+  assert.ok(after.rows.slice(3, 3 + before.tray[0].rows).every(r => /1/.test(r.slice(3, 3 + before.tray[0].cols))), 'where it was dropped');
+}, { viewport: SIZES.ipad13 });
+
+test('iPad (2/6): on a 13-inch iPad the drag speed works in screen points as on a phone: gain 2 moves the piece twice the finger, held a cell past the board, row 0 in reach', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.ok(await page.evaluate(() => U > 1.5 && CFG.DRAG_GAIN === 2), 'drawn bigger, the default gain');
+  await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });
+  let g = await geometry(page), f = await fingers(page), c = g.cell, from = g.trayCenters[1];
+  await f.down(1, from.x, from.y); await frames(page, 2);
+  const p0 = await piecePos(page);
+  near(p0.x, from.x, 'starts at its home'); near(p0.y, g.by + g.B + g.homeYOff * c, 'starts at its home');
+  for (const [dx, dy] of [[40, -60], [-90, -150]]) {
+    await f.move(1, from.x + dx, from.y + dy, 3); await frames(page, 2);
+    const p = await piecePos(page);
+    near(p.cx, p0.x + 2 * dx, `finger (${dx},${dy}) pt: piece x`); near(p.cy, p0.y + 2 * dy, `finger (${dx},${dy}) pt: piece y`);
+  }
+  await f.move(1, from.x + 4 * c, from.y - 7 * c, 4); await frames(page, 2);
+  const p = await piecePos(page);
+  near(p.x, g.bx + g.B + c, 'held one cell past the board'); near(p.y, g.by - c, 'held one cell above it');
+  await f.move(1, from.x, from.y, 3); await f.up(1); await frames(page, 30);
+  await watchPlace(page);
+  await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] });
+  g = await geometry(page); f = await fingers(page);
+  const to = touchFor(g, { rows: 1, cols: 3 }, 0, 4, g.trayCenters[2], 2);
+  await f.down(1, g.trayCenters[2].x, g.trayCenters[2].y); await f.move(1, to.x, to.y, 6); await frames(page, 2);
+  await f.up(1);
+  assert.deepEqual((await placed(page)).map(a => a.map(v => v + 0)), [[2, 0, 4]], 'placed on row 0');
+}, { viewport: SIZES.ipad13 });
 
 test('top tier: the drag-speed test splits the drag log by gain (drags, median time, sent home, ghost differed)', async ({ page }) => {
   const out = await page.evaluate(() => { dlog.buf.length = 0;
