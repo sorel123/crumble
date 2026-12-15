@@ -439,6 +439,7 @@
   #setList .tog{align-self:stretch;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:600;padding:4px 2px}
   #setList .togpair[hidden]{display:none}
   #setList .tog[hidden]{display:none}
+  #setList .tog.dim span,#setList select:disabled{opacity:.45}
   #setList input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold)}
   .looks{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;width:min(300px,100%)}
   .look-btn{font-family:var(--font);font-size:12.5px;font-weight:600;color:var(--fg);background:var(--chip);
@@ -759,6 +760,7 @@
         <div class="motifs" id="motifRow"></div>
       </details>
       <label class="tog" id="classicTog"><span>Classic drag: the piece jumps to your finger</span><input type="checkbox" id="classicOn"></label>
+      <label class="tog" id="dragTog"><span>Drag speed</span><select id="dragPick" aria-label="Drag speed"></select></label>
       <label class="tog" id="tiltTog"><span>Tilt: lean the phone to roll Crumb and tip gravity in Avalanche and the Bakery</span><input type="checkbox" id="tiltOn"></label>
       <p class="setgroup">Sound</p>
       <div class="togpair"><label class="tog"><span>Sound effects</span><input type="checkbox" id="sndOn"></label>

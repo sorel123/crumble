@@ -15,7 +15,7 @@ function saveSkinSave(){
   try{ localStorage.setItem(SKIN_STORE,JSON.stringify({
     unlocked:[...unlocked], style:CFG.STYLE, motif:CFG.MOTIF,
     homeWorld:CFG.HOME_WORLD, discovered:[...discoveredWorlds], newLook,
-    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, tiltPicked, classic:CFG.FEEL_PRESET==='A', av2:CFG.AVALANCHE, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
+    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, tiltPicked, classic:CFG.FEEL_PRESET==='A', dg:CFG.DRAG_GAIN, av2:CFG.AVALANCHE, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
   })); }catch(e){}
   cloudDirty();
 }
@@ -48,6 +48,7 @@ function loadSkinSave(){
     if(typeof o.dares==='boolean') CFG.DARES=o.dares;                 // (dares) Crumb's dares
     if(o.tiltPicked===true && typeof o.tilt==='boolean'){ tiltPicked=true; CFG.TILT=o.tilt; }   // (toy) lean the phone and it rolls; legacy unmarked saves start off
     if(typeof o.classic==='boolean') setFeel(o.classic?'A':'B');     // Settings > Classic drag (A); off or never set: the new drag (B)
+    if(DRAG_GAINS.some(g=>g[0]===o.dg)) CFG.DRAG_GAIN=o.dg;          // Settings > Drag speed; never set (or not one of the four): CFG's default
     if(typeof o.av2==='boolean') CFG.AVALANCHE=o.av2;                // (Avalanche) the board falls on a streak (`ava` was the off-by-default trial: ignored, so everyone gets it once)
     if(typeof o.gold==='boolean') CFG.SPECIALS.golden=o.gold;        // the golden hand, on a player switch
     if(typeof o.tl==='boolean') CFG.FX_TIMELAPSE=o.tl;                // the game-over timelapse (7.5g)
@@ -182,6 +183,7 @@ function renderLooks(){
 /* ═══════ the player's Settings: look + sound, saved as the player's defaults.
    (The admin panel — tuning, testing — opens from its footer in dev mode.) */
 const SOUND_STYLES=[['original','Original'],['strings','Strings'],['steel','Steel drum'],['bells','Bells']];
+const DRAG_GAINS=[[1,'Normal'],[1.5,'Fast'],[2,'Faster'],[2.5,'Fastest']];   // Settings > Drag speed: CFG.DRAG_GAIN, how far the piece goes for the finger's move
 function renderThemes(){
   el('themeGrid').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(CFG.THEME===b.dataset.id)));
 }
@@ -199,6 +201,11 @@ function renderFxPicks(){                             // Settings > Look: Clear 
   el('avaOn').checked=!!CFG.AVALANCHE; el('goldOn').checked=!!CFG.SPECIALS.golden; el('talkOn').checked=!!CFG.FX_CRUMB_TALK; el('dareOn').checked=!!CFG.DARES;
   el('toyOn').checked=!!CFG.FX_CRUMB_TOY; el('tiltOn').checked=!!CFG.TILT;
   el('tlOn').checked=!!CFG.FX_TIMELAPSE;
+  renderDragPick();
+}
+function renderDragPick(){                            // greyed with Classic drag on: the piece sits at the finger there, so there is no speed to choose
+  const off=CFG.FEEL_PRESET==='A';
+  el('dragPick').value=String(CFG.DRAG_GAIN); el('dragPick').disabled=off; el('dragTog').classList.toggle('dim',off);
 }
 function renderMusicPick(){
   const cur=CFG.MUSIC?CFG.MUSIC_PICK:'off';
@@ -216,7 +223,7 @@ function buildSettingsUI(){
   el('musicPick').onchange=()=>{ const v=el('musicPick').value; if(v!=='off') ac(); musicSetPick(v); renderMusicPick(); saveSkinSave(); };   // Off is the music switch
   el('clearPick').onchange=()=>{ CFG.CLEAR_STYLE=el('clearPick').value; saveSkinSave(); };     // takes effect from the next clear, mid-run too
   el('glintOn').onchange=()=>{ CFG.FX_ANTICIPATION=el('glintOn').checked; saveSkinSave(); };
-  el('hapOn').onchange=()=>{ CFG.HAPTICS=el('hapOn').checked; saveSkinSave(); if(CFG.HAPTICS) haptic('place'); };   // a taste when switched on
+  el('hapOn').onchange=()=>{ CFG.HAPTICS=el('hapOn').checked; saveSkinSave(); if(CFG.HAPTICS) haptic('clear',2,0); else hapStop(); };   // a taste when switched on: a 2-line clear's pulses
   el('pcOn').onchange=()=>{ CFG.FX_PIECE_COLOR_CLEAR=el('pcOn').checked; saveSkinSave(); };   // (D) from the next clear
   el('fireOn').onchange=()=>{ CFG.FX_COMBO_FIRE=el('fireOn').checked; saveSkinSave(); };   // (7.5d) off mid-streak: the flames fade
   el('chaseOn').onchange=()=>{ CFG.FX_CHASE=el('chaseOn').checked; saveSkinSave(); chaseSync(); };   // (7.5e) the marker shows or hides at once
@@ -226,7 +233,9 @@ function buildSettingsUI(){
   el('talkOn').onchange=()=>{ CFG.FX_CRUMB_TALK=el('talkOn').checked; saveSkinSave(); };   // (talk) off: the bubble goes on the next frame
   el('dareOn').onchange=()=>{ CFG.DARES=el('dareOn').checked; saveSkinSave(); };   // (dares) off: the chip goes on the next frame; back on, the run's dare carries on
   el('toyOn').onchange=()=>{ CFG.FX_CRUMB_TOY=el('toyOn').checked; saveSkinSave(); };   // (toy) off: it goes back to its corner on the next frame
-  el('classicOn').onchange=()=>{ setFeel(el('classicOn').checked?'A':'B'); saveSkinSave(); };   // from the next pickup (Settings is open, so no piece is held)
+  for(const [v,label] of DRAG_GAINS) el('dragPick').append(Object.assign(document.createElement('option'),{value:String(v),textContent:label}));
+  el('dragPick').onchange=()=>{ CFG.DRAG_GAIN=+el('dragPick').value; saveSkinSave(); };   // from the next pickup
+  el('classicOn').onchange=()=>{ setFeel(el('classicOn').checked?'A':'B'); saveSkinSave(); renderDragPick(); };   // from the next pickup (Settings is open, so no piece is held)
   el('tiltOn').onchange=()=>{ CFG.TILT=el('tiltOn').checked; tiltPicked=true; saveSkinSave(); if(CFG.TILT) toyAskTilt(true); else toyTiltStop(); };   // (toy) explicit choice saved; the switch is a tap, so iOS may ask for motion here; off stops listening
   el('tlOn').onchange=()=>{ CFG.FX_TIMELAPSE=el('tlOn').checked; saveSkinSave(); };   // (7.5g) from the next drop; on mid-run, it starts from there
   el('journeyOn').onchange=()=>{ CFG.JOURNEY_SKY=el('journeyOn').checked; saveSkinSave(); syncHomeSky(); };   // (7.5b)
@@ -290,7 +299,7 @@ function renderFeelLab(){
     }
     box.append(r);
   };
-  row('Feel',feel,v=>{ setFeel(v===2?'B':'A'); el('classicOn').checked=CFG.FEEL_PRESET==='A'; saveSkinSave(); });   // the same saved choice as Settings > Classic drag
+  row('Feel',feel,v=>{ setFeel(v===2?'B':'A'); el('classicOn').checked=CFG.FEEL_PRESET==='A'; renderDragPick(); saveSkinSave(); });   // the same saved choice as Settings > Classic drag
   row('Ghost',ghost,v=>{ CFG.GHOST_STYLE=v===2?'matte':'gem'; try{ localStorage.setItem('crumble.ghost',CFG.GHOST_STYLE); }catch(e){} });
   const out=document.createElement('p'); out.id='feelOut'; out.style.cssText='margin:0;font-size:11px;line-height:1.35;opacity:.8;white-space:pre-wrap;text-align:left';
   out.textContent=`Key: Feel 1 = A (the drag as it was), Feel 2 = B (the new drag). Ghost 1 = gem, Ghost 2 = matte.\n`

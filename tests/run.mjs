@@ -444,7 +444,7 @@ const unlockPlay = async page => {
 };
 // the tests open with no notch or home bar; the home's clamps were chosen for the phone's safe areas (59 pt above, 34 pt below)
 const phoneInsets = page => page.evaluate(() => { safeProbe.style.paddingTop = '59px'; safeProbe.style.paddingBottom = '34px'; layout(); });
-const D_KEYS = ['type', 't', 'ses', 'p', 'gs', 'm', 'sh', 'q', 'qMs', 'ms', 'f1Ms', 'g1Ms', 'tapOx', 'tapOy', 'clx', 'cly', 'path', 'dist', 'spd', 'upOk', 'upDx', 'upDy', 'armed', 'upArm',
+const D_KEYS = ['type', 't', 'ses', 'p', 'gs', 'm', 'sh', 'q', 'qMs', 'ms', 'f1Ms', 'g1Ms', 'tapOx', 'tapOy', 'clx', 'cly', 'gn', 'path', 'dist', 'spd', 'upOk', 'upDx', 'upDy', 'armed', 'upArm',
   'dSlot', 'dAt', 'mSlot', 'uSlot', 'cSlot', 'pSlot', 'age', 'kind', 'dr', 'dc', 'rfr', 'rfc', 'nearRet', 'altClr'];
 const Q_KEYS = ['type', 't', 'ses', 'p', 'm', 'why', 'qMs', 'out', 'tapOx', 'tapOy'];
 
@@ -686,9 +686,9 @@ test('feel B: a tap or a small wiggle on a tray piece sends it back, a short sli
   await f.up(1);
   await back('downward wiggle', 'tap');
   assert.ok((await lastLog(page)).path > 0.25, 'the wiggle moved farther in total than the guard, but never that far from the touchdown');
-  // 3. a deliberate short slide along the bottom row
+  // 3. a deliberate short slide along the bottom row (the piece moves one cell: the finger 1/gain of that)
   await f.down(1, from.x, from.y);
-  await f.move(1, from.x + 1.0 * c, from.y, 4);
+  await f.move(1, from.x + 1.0 * c / g.gain, from.y, 4);
   await frames(page, 3);
   assert.deepEqual((await dragView(page)).slot, { r: 7, c: 1 });
   await f.up(1);
@@ -725,10 +725,10 @@ test('feel B: every press inside a piece\'s own slot gives the same home, unclam
     const v = await dragView(page);
     assert.equal(v.i, i);
     near(v.cx, g.trayCenters[i].x, `slot ${i}, press ${dx} cells off-centre: home x`); near(v.cy, homeY, 'home y');
-    await f.move(1, x + 2 * c, y - 3 * c, 2);                     // then exactly as far as the finger moves
+    await f.move(1, x + 2 * c / g.gain, y - 3 * c / g.gain, 2);   // then gain (CFG.DRAG_GAIN) times as far as the finger moves
     await frames(page, 2);
     const w = await dragView(page);
-    near(w.cx, g.trayCenters[i].x + 2 * c, 'moves 1:1 sideways'); near(w.cy, homeY - 3 * c, 'moves 1:1 upward');
+    near(w.cx, g.trayCenters[i].x + 2 * c, 'moves gain x the finger sideways'); near(w.cy, homeY - 3 * c, 'moves gain x the finger upward');
     await f.move(1, x, y, 1);                                      // back to the tray: a cancel
     await f.up(1);
     const e = await lastLog(page);
@@ -758,6 +758,142 @@ test('feel B: every press inside a piece\'s own slot gives the same home, unclam
   assert.deepEqual([e.clx, e.kind, e.cSlot], [1, 'commit', [7, 3]], 'the bottom row');
   e = await drop(9.2, 3, EMPTY);
   assert.deepEqual([e.clx, e.kind, e.cSlot], [1, 'cancel', null], 'pulled back below the board: it goes home');
+});
+
+// ── Drag speed: the relative drag moves the piece CFG.DRAG_GAIN times as far as the finger, inside a box ──
+// The piece's centre where the drag has it now (floatPos), and where it was drawn on the last frame.
+const piecePos = page => page.evaluate(() => { const f = floatPos(); return { x: f.x, y: f.y, cx: drag.cx, cy: drag.cy, gn: drag.gn }; });
+test('drag speed: at gain 1 the piece moves exactly as far as the finger, as before (finger + the home\'s offset)', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.DRAG_GAIN = 1; });
+  await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });
+  const g = await geometry(page), f = await fingers(page), c = g.cell, from = g.trayCenters[1];
+  const home = { x: from.x, y: g.by + g.B + g.homeYOff * c };      // a press at the slot's centre: the home is unclamped
+  await f.down(1, from.x, from.y);
+  for (const [dx, dy] of [[0.6, -1.3], [-1.7, -3.1], [2.2, -5.4], [0, 0.4]]) {
+    const x = from.x + dx * c, y = from.y + dy * c;
+    await f.move(1, x, y, 3); await frames(page, 2);
+    const p = await piecePos(page);
+    assert.equal(p.gn, 1);
+    near(p.x, x + home.x - from.x, `(${dx},${dy}) x`); near(p.y, y + home.y - from.y, `(${dx},${dy}) y`);
+    near(p.cx, p.x, 'drawn where it floats'); near(p.cy, p.y, 'drawn where it floats');
+  }
+  await f.move(1, from.x, from.y, 3); await f.up(1);
+});
+test('drag speed: at gain 2 a finger move of d cells moves the piece 2d cells; the default is 2', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 2, 'the default');
+  await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });
+  const g = await geometry(page), f = await fingers(page), c = g.cell, from = g.trayCenters[1];
+  await f.down(1, from.x, from.y); await frames(page, 2);
+  const p0 = await piecePos(page);
+  assert.equal(p0.gn, 2);
+  near(p0.x, from.x, 'starts at its home'); near(p0.y, g.by + g.B + g.homeYOff * c, 'starts at its home');
+  for (const [dx, dy] of [[0.5, -1], [-1, -2.5], [1.2, -3]]) {
+    await f.move(1, from.x + dx * c, from.y + dy * c, 3); await frames(page, 2);
+    const p = await piecePos(page);
+    near(p.cx, p0.x + 2 * dx * c, `finger (${dx},${dy}) cells: piece x`); near(p.cy, p0.y + 2 * dy * c, `finger (${dx},${dy}) cells: piece y`);
+  }
+  await f.move(1, from.x, from.y, 3); await f.up(1);
+});
+test('drag speed: a huge move stops the piece at the edge of its box, and a small move back brings it back at once (no dead zone)', async ({ page }) => {
+  await play(page); await dealt(page);
+  await setup(page, { rows: EMPTY, trayShapes: [0, 0, 0] });
+  const g = await geometry(page), f = await fingers(page), c = g.cell, from = g.trayCenters[0];
+  const homeY = g.by + g.B + g.homeYOff * c;
+  await f.down(1, from.x, from.y);
+  await f.move(1, from.x + 4 * c, from.y, 4); await frames(page, 2);   // the piece would go 8 cells: past the board's right edge
+  let p = await piecePos(page);
+  near(p.x, g.bx + g.B + c, 'sideways: held one cell past the board'); near(p.y, homeY, 'height unchanged');
+  await f.move(1, from.x + 3.75 * c, from.y, 1); await frames(page, 2);   // a quarter cell back
+  p = await piecePos(page);
+  near(p.x, g.bx + g.B + c - 2 * 0.25 * c, 'back at once by gain x the move');
+  await f.move(1, from.x + 3.75 * c, from.y - 7 * c, 4); await frames(page, 2);   // up: it would go 14 cells
+  p = await piecePos(page);
+  near(p.y, g.by - c, 'upward: held one cell above the board');
+  await f.move(1, from.x + 3.75 * c, from.y - 6.6 * c, 1); await frames(page, 2);
+  p = await piecePos(page);
+  near(p.y, g.by - c + 2 * 0.4 * c, 'down again at once');
+  const T = await page.evaluate(() => trayY + trayH / 2);
+  await f.move(1, from.x + 3.75 * c, from.y + 3 * c, 4); await frames(page, 2);   // down past the tray
+  p = await piecePos(page);
+  near(p.y, Math.max(homeY, T), 'downward: held at the tray\'s middle (lower than the home)');
+  assert.deepEqual(await page.evaluate(() => [dragClamp(-1e4, 1e4).x, dragClamp(1e4, -1e4).y].map(Math.round)), [Math.round(g.bx - c), Math.round(g.by - c)], 'the box: a cell past the board left and top');
+  await f.up(1);
+});
+test('drag speed: at gain 2 a piece reaches row 0 and is placed there; one pulled back down below the board goes home', async ({ page }) => {
+  await play(page); await dealt(page);
+  await watchPlace(page);
+  for (const [i, shape, s, col] of [[0, 0, { rows: 1, cols: 1 }, 0], [1, 3, { rows: 1, cols: 3 }, 5], [2, 10, { rows: 3, cols: 3 }, 2]]) {
+    await setup(page, { rows: EMPTY, trayShapes: [shape, shape, shape] });
+    const g = await geometry(page), f = await fingers(page), from = g.trayCenters[i];
+    const to = touchFor(g, s, 0, col, from, i);
+    await f.down(1, from.x, from.y); await f.move(1, to.x, to.y, 6); await frames(page, 2);
+    assert.deepEqual((await dragView(page)).slot, { r: 0, c: col }, `slot ${i}: row 0`);
+    await f.up(1);
+    assert.deepEqual(await placed(page), [[i, 0, col]], `slot ${i}: placed on row 0`);
+    await frames(page, 30);
+  }
+  await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] });
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[1];
+  const to = touchFor(g, { rows: 1, cols: 3 }, 7, 2, from, 1);
+  await f.down(1, from.x, from.y); await f.move(1, to.x, to.y, 4); await frames(page, 2);
+  assert.deepEqual((await dragView(page)).slot, { r: 7, c: 2 }, 'over the bottom row');
+  await f.move(1, from.x, from.y + g.cell, 4); await frames(page, 2);    // pulled back down past the touchdown
+  assert.equal((await dragView(page)).slot, null, 'below the board: no slot');
+  await f.up(1); await frames(page, 30);
+  assert.deepEqual(await placed(page), [], 'nothing placed');
+  assert.equal(await page.evaluate(() => !!tray[1] && !drag), true, 'the piece is back in the tray');
+});
+test('drag speed: Settings > Drag speed (Normal, Fast, Faster, Fastest) saves and restores, is greyed with Classic drag on, and never touches the mouse or the classic drag', async ({ page }) => {
+  await play(page); await dealt(page);
+  await openSet(page);
+  const ui = () => page.evaluate(() => ({ v: el('dragPick').value, off: el('dragPick').disabled, dim: el('dragTog').classList.contains('dim'), gain: CFG.DRAG_GAIN,
+    next: el('dragTog').previousElementSibling.id, saved: (JSON.parse(localStorage.getItem(SKIN_STORE) || '{}')).dg }));
+  assert.deepEqual(await page.evaluate(() => [...el('dragPick').options].map(o => [o.value, o.textContent])), [['1', 'Normal'], ['1.5', 'Fast'], ['2', 'Faster'], ['2.5', 'Fastest']]);
+  assert.deepEqual(await ui(), { v: '2', off: false, dim: false, gain: 2, next: 'classicTog', saved: undefined }, 'a fresh install: Faster (2), right under Classic drag');
+  await page.selectOption('#dragPick', '1.5');
+  assert.deepEqual(await ui(), { v: '1.5', off: false, dim: false, gain: 1.5, next: 'classicTog', saved: 1.5 }, 'picked and saved');
+  await closeSet(page);
+  await reload(page);
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 1.5, 'kept after a restart');
+  await page.waitForFunction(() => state === 'play' && !dealing);
+  await openSet(page);
+  assert.equal((await ui()).v, '1.5', 'the choice shows');
+  await page.click('#classicOn');
+  assert.deepEqual(await ui(), { v: '1.5', off: true, dim: true, gain: 1.5, next: 'classicTog', saved: 1.5 }, 'Classic drag on: greyed, the choice kept');
+  await closeSet(page);
+  await reload(page);
+  await page.waitForFunction(() => state === 'play' && !dealing);
+  await openSet(page);
+  assert.equal((await ui()).off, true, 'still greyed after a restart');
+  await page.click('#classicOn');
+  assert.equal((await ui()).off, false, 'Classic drag off: back');
+  await closeSet(page);
+  await page.evaluate(() => { const o = JSON.parse(localStorage.getItem(SKIN_STORE)); o.dg = 7; localStorage.setItem(SKIN_STORE, JSON.stringify(o)); });
+  await reload(page);
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 2, 'a saved value that is not one of the four: the default');
+  // the mouse and the classic drag: the piece is at the finger, whatever the gain
+  await page.waitForFunction(() => state === 'play' && !dealing);
+  await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });
+  const g = await geometry(page), c = g.cell, from = g.trayCenters[1];
+  const at = async (gain, how) => {
+    await page.evaluate(k => { CFG.DRAG_GAIN = k; }, gain);
+    const f = how === 'mouse' ? null : await fingers(page), x = from.x + 1.5 * c, y = from.y - 4 * c;
+    if (f) { await f.down(1, from.x, from.y); await f.move(1, x, y, 4); } else { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 4 }); }
+    await frames(page, 12);
+    const p = await piecePos(page);
+    if (f) { await f.move(1, from.x, from.y, 3); await f.up(1); } else { await page.mouse.move(from.x, from.y, { steps: 3 }); await page.mouse.up(); }
+    await frames(page, 30);
+    near(p.x, x, `${how} at gain ${gain}: at the finger sideways`);
+    assert.equal(p.gn, 1, `${how}: no gain`);
+    return p;
+  };
+  for (const how of ['mouse', 'classic']) {
+    if (how === 'classic') await page.evaluate(() => setFeel('A'));
+    const a = await at(1, how), b = await at(2.5, how);
+    near(a.y, b.y, `${how}: the same height at gain 1 and 2.5`);
+  }
 });
 
 const fiveTaps = page => page.evaluate(() => { for (let k = 0; k < 5; k++) el('setNote').click(); });   // five quick taps on the Settings note
@@ -844,7 +980,7 @@ test('feel: the matte ghost draws a flat shape where the gem ghost was', async (
   await play(page); await dealt(page);
   await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
   const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0];
-  const to = touchFor(g, { rows: 2, cols: 2 }, 5.45, 1.45, from, 0);   // the held piece sits off the cell's corner, so the ghost shows there
+  const to = touchFor(g, { rows: 2, cols: 2 }, 5.4, 1.4, from, 0);   // the held piece sits off the cell's corner, so the ghost shows there (clear of the nearest-slot hold, which grows with the drag speed)
   const px = () => page.evaluate(() => { shake = 0; const at = (x, y) => [...ctx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data.slice(0, 3)];
     return { ghost: at(bx + 1.25 * cell, by + 5.25 * cell), empty: at(bx + 5.25 * cell, by + 5.25 * cell) }; });
   const diff = (a, b) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
@@ -888,7 +1024,9 @@ for (const size of ['phone', 'se'])
     const sw = await page.evaluate(() => { const t = el('classicTog'), b = t.getBoundingClientRect(), l = el('setList').getBoundingClientRect();
       return { text: t.textContent.trim(), adv: !!t.closest('details'), shown: b.height > 0 && b.top >= l.top && b.bottom <= l.bottom, on: el('classicOn').checked }; });
     assert.deepEqual(sw, { text: 'Classic drag: the piece jumps to your finger', adv: false, shown: true, on: false }, 'an ordinary switch, off, on screen without scrolling');
-    const fit = await page.evaluate(() => { const l = el('setList'); return { sh: l.scrollHeight, ch: l.clientHeight, done: el('setDone').getBoundingClientRect().bottom, vh: innerHeight }; });
+    // measured without the Drag speed row under it: that row was added later and is the one thing that makes 390x844 scroll (by its own height)
+    const fit = await page.evaluate(() => { const l = el('setList'), d = el('dragTog'); d.hidden = true; const sh = l.scrollHeight; d.hidden = false;
+      return { sh, ch: l.clientHeight, done: el('setDone').getBoundingClientRect().bottom, vh: innerHeight }; });
     if (size === 'phone') assert.ok(fit.sh <= fit.ch + 1, `Settings scrolls: ${fit.sh} > ${fit.ch}`);   // 375x667 scrolled to its Sound settings before this switch
     assert.ok(fit.done <= fit.vh, 'Done is on screen');
     await page.click('#classicOn');
@@ -979,8 +1117,11 @@ for (const [size, top, bot] of [['se', 20, 0], ['pro', 62, 34], ['max', 62, 34]]
     // 2. a flat 1x3 lifted from tray centre, tray bottom, safe-area bottom, or 10 pt from glass edge can always cancel above Hb
     const s = { rows: 1, cols: 3 };
     for (const [label, y] of [['tray centre', g.trayCenters[1].y], ['tray bottom', T.bot], ['safe-area bottom', safeY], ['10 pt from glass', H - 10]]) {
+      // a press below Hb (in the home bar's strip): at a gain above 1 the finger's travel inside that strip is not counted (dragY),
+      // so the piece is at its home with the finger at Hb and every depth can cancel at the default gain
+      const gain = g.gain;
       await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] });
-      const to = touchFor(g, s, 7, 2, { x, y }, 1);
+      const to = touchFor({ ...g, gain }, s, 7, 2, { x, y: gain === 1 ? y : Math.min(y, g.Hb) }, 1);
       await f.down(1, x, y);
       await f.move(1, to.x, to.y, 4); await frames(page, 2);
       assert.deepEqual((await dragView(page)).slot, { r: 7, c: 2 }, `${label}: acquires row 7`);
@@ -1486,7 +1627,9 @@ test('the hesitation log times the first drop of each tray, skips restored trays
 
 test('Settings fits one screen; a look sets theme, world, skin and motif together and survives a reload; locked looks refuse', async ({ page }) => {
   await page.click('#startSettings');
-  const fit = await page.evaluate(() => { const l = el('setList'); return { sh: l.scrollHeight, ch: l.clientHeight, done: el('setDone').getBoundingClientRect().bottom, vh: innerHeight }; });
+  // measured without the Drag speed row (added later, beside Classic drag): with it the list scrolls by that row's height at 390x844
+  const fit = await page.evaluate(() => { const l = el('setList'), d = el('dragTog'); d.hidden = true; const sh = l.scrollHeight; d.hidden = false;
+    return { sh, ch: l.clientHeight, done: el('setDone').getBoundingClientRect().bottom, vh: innerHeight }; });
   assert.ok(fit.sh <= fit.ch + 1, `Settings scrolls: ${fit.sh} > ${fit.ch}`);
   assert.ok(fit.done <= fit.vh, 'Done is on screen');
   assert.equal(await page.locator('#lookGrid .look-btn').count(), 9, 'five everyday looks and the four earned ones');
@@ -5648,16 +5791,17 @@ test('haptics: silent no-op on the web, buzzes in the app (fake Capacitor), stro
     window.__hap = [];
     window.Capacitor = { isNativePlatform: () => true, Plugins: { Haptics: {
       impact: o => { __hap.push('impact:' + o.style); return Promise.resolve(); },
+      vibrate: o => { __hap.push('vibrate:' + o.duration); return Promise.resolve(); },
       notification: o => { __hap.push('notify:' + o.type); return Promise.resolve(); } } } };
   });
-  const flush = () => page.evaluate(() => new Promise(r => setTimeout(r, 60)).then(() => __hap.splice(0)));
+  const flush = (ms = 60) => page.evaluate(ms => new Promise(r => setTimeout(r, ms)).then(() => __hap.splice(0)), ms);
   await setup(page, { rows: EMPTY });
   await dragPiece(page, 1, 3, 3);                                   // slot 0 was used above
   const buzz = await flush();
   assert.ok(buzz.includes('impact:LIGHT') && buzz.includes('impact:MEDIUM'), 'pickup then place buzz: ' + buzz);
   await dealt(page);
   await page.evaluate(() => { Sfx.place(1); Sfx.clear(1, 0, 1); Sfx.combo(3, 1, 0); });
-  assert.deepEqual(await flush(), ['impact:HEAVY'], 'place + clear + combo in one moment: one buzz, the biggest');
+  assert.deepEqual(await flush(400), ['impact:MEDIUM', 'impact:HEAVY', 'vibrate:110'], 'place + clear + combo in one moment: the placement thump, then the biggest (a 1-line combo 3: one pulse and the closing rumble)');
   await page.evaluate(() => Sfx.deny());
   assert.deepEqual(await flush(), ['notify:WARNING']);
   await openSet(page);
@@ -5667,6 +5811,65 @@ test('haptics: silent no-op on the web, buzzes in the app (fake Capacitor), stro
   assert.ok(await page.evaluate(() => !CFG.HAPTICS && JSON.parse(localStorage.getItem('crumble.skins')).haptics === false), 'off, and saved');
   await page.evaluate(() => { Sfx.clear(1, 0, 1); Sfx.pickup(); });
   assert.deepEqual(await flush(), [], 'off: silent');
+  assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
+});
+
+// A line clear you can feel: the placement thump, then one HEAVY per line (at most 3) 75 ms apart, from the clear's beat.
+test('haptics: a clear is the placement thump then a HEAVY pulse per line (at most 3, 75 ms apart); a big combo ends in a rumble; off stops it, even mid-pattern', async ({ page, errors }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => {
+    window.__hap = [];
+    const rec = k => { __hap.push([performance.now(), k]); return Promise.resolve(); };
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { Haptics: {
+      impact: o => rec(o.style), notification: o => rec('notify:' + o.type), vibrate: o => rec('rumble:' + o.duration),
+      selectionStart: () => Promise.resolve(), selectionChanged: () => Promise.resolve(), selectionEnd: () => Promise.resolve() } } };
+  });
+  assert.deepEqual(await page.evaluate(() => [CFG.HAP_CLEAR_GAP, CFG.HAP_CLEAR_MAX, CFG.HAP_AFTER_PLACE, CFG.HAP_RUMBLE, CFG.HAP_SWEEP_RUMBLE]), [75, 3, 90, 110, 220]);
+  const take = (ms = 500) => page.evaluate(ms => new Promise(r => setTimeout(r, ms)).then(() => { const a = __hap.splice(0); return a.map(([t, k]) => [Math.round(t - (a[0] ? a[0][0] : 0)), k]); }), ms);
+  const names = a => a.map(e => e[1]);
+  const gaps = a => a.slice(1).map((e, k) => e[0] - a[k][0]);
+  const g = await geometry(page);
+  const drop = async (rows, shape, i, r, c) => {         // a real drag with the mouse; the pickup's tap is taken off before the release
+    await page.evaluate(() => { combo = 0; comboMiss = 0; });
+    await setup(page, { rows, trayShapes: [shape, shape, shape] });
+    const s = await page.evaluate(i => ({ rows: tray[i].s.rows, cols: tray[i].s.cols }), i), from = g.trayCenters[i], to = fingerFor(g, s, r, c);
+    await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 4 });
+    await page.evaluate(() => new Promise(r => setTimeout(r, 60))); await take(0);
+    await page.mouse.up();
+    const a = await take(); await dealt(page); return a;
+  };
+  let a = await drop(EMPTY, 0, 0, 3, 3);
+  assert.deepEqual(names(a), ['MEDIUM'], 'a placement that clears nothing: one MEDIUM');
+  a = await drop(['01111111', ...EMPTY.slice(1, 7), '10000000'], 0, 1, 0, 0);   // a gem left over: not a sweep
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY'], 'a 1-line clear: the thump, then one HEAVY');
+  assert.ok(a[1][0] >= 88, `...felt apart: ${a[1][0]} ms after the thump`);
+  a = await drop(THREE_LINES, 4, 2, 0, 0);
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY'], 'a 3-line clear: the thump, then three HEAVY');
+  assert.ok(a[1][0] >= 88 && gaps(a).slice(1).every(d => d >= 70 && d <= 140), `...75 ms apart: ${JSON.stringify(a)}`);
+  await page.evaluate(() => { Sfx.place(1); Sfx.clear(5, 0); });
+  a = await take();
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY'], 'five lines: still three pulses');
+  await page.evaluate(() => { Sfx.place(1); Sfx.combo(2, 2, 0); });
+  assert.deepEqual(names(await take()), ['MEDIUM', 'HEAVY', 'HEAVY'], 'a small combo: its lines\' pulses, no rumble');
+  await page.evaluate(() => { Sfx.place(1); Sfx.combo(CFG.BIG_COMBO, 2, 0); });
+  a = await take();
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'rumble:110'], 'a big combo: the pulses, then a 110 ms rumble');
+  assert.ok(a[3][0] - a[2][0] >= 70, 'the rumble after the last pulse');
+  await page.evaluate(() => { Sfx.clear(3, 0); setTimeout(() => Sfx.pickup(), 20); });
+  assert.deepEqual(names(await take()), ['HEAVY', 'HEAVY', 'HEAVY'], 'a weaker tap while a clear plays is dropped');
+  await page.evaluate(() => { Sfx.clear(3, 0); setTimeout(() => Sfx.sweep(), 40); });   // between the clear's first and second pulse
+  a = names(await take());
+  assert.ok(a.filter(k => k === 'HEAVY').length < 4 && a.slice(-3).join() === 'HEAVY,MEDIUM,rumble:220', 'a sweep cuts the clear\'s other pulses off and plays its own, ending in the long rumble: ' + a);
+  await page.evaluate(() => { CFG.HAPTICS = false; Sfx.place(1); Sfx.clear(2, 0); });
+  assert.deepEqual(await take(), [], 'Haptics off: nothing');
+  await page.evaluate(() => { CFG.HAPTICS = true; Sfx.place(1); Sfx.clear(3, 0); setTimeout(() => { CFG.HAPTICS = false; }, 120); });
+  assert.deepEqual(names(await take()), ['MEDIUM', 'HEAVY'], 'switched off mid-pattern: the rest never plays');
+  await page.evaluate(() => { CFG.HAPTICS = false; });
+  await openSet(page);
+  await page.click('#hapOn');
+  a = await take();
+  assert.deepEqual(names(a), ['HEAVY', 'HEAVY'], 'switched on in Settings: the taste is a 2-line clear');
+  await closeSet(page);
   assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
 });
 

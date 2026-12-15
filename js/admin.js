@@ -93,6 +93,7 @@ const DEV_SOUND_TOGGLES=[       // shown in the Sound section
   ['PHONE_SPEAKER','Phone speaker mode (cut bass)']
 ];
 const DEV_SLIDERS=[            // [CFG key, label, min, max, step]
+  ['DRAG_GAIN','Drag speed: piece travel per finger travel (touch, new drag)',1,3,0.1],   // live only: Settings > Drag speed keeps the player's saved choice
   ['MUSIC_VOL','Music volume',0,1,0.05],
   ['SND_PICKUP_VOL','Pickup volume',0,1.5,0.05],
   ['SND_PLACE_VOL','Place volume',0,1.5,0.05],
@@ -287,6 +288,7 @@ function devLoad(){
     if(o.scaleV!==SCORE_SCALE){ delete o.STAR_PER_GEM; delete o.COLOR_GONE_BONUS; }   // (8.0) tuning saved before the points boost holds old-size point values
     if(!o.clearV) delete o.CLEAR_STYLE;                  // (7.5) tuning saved before crumble was the default keeps its other values but not the old 'squash'
     delete o.TILT;                                       // Settings and Admin both save the player's Tilt choice in crumble.skins: that is the only copy read
+    delete o.DRAG_GAIN;                                  // (drag speed) the Admin slider is live only: the player's choice is Settings', saved in crumble.skins
     for(const k of DEV_KEYS) if(typeof o[k]===typeof DEV_DEFAULTS[k]) cfgSet(k,o[k]);   // a value of the wrong type is dropped: tuning saved while CFG had two GUIDE keys holds GUIDE:true (the guided first game's switch, now GUIDED_START), which must not become the numeric dealing weight
     for(const [k,,options] of DEV_CHOICES) if(!options.some(x=>x.value===CFG[k])) CFG[k]=DEV_DEFAULTS[k];
     const dl=new URLSearchParams(location.search).get('dealer'); if(dl){ CFG.DEALER_HOME=dl==='home'; CFG.DEALER_CURVE=dl==='curve'; }   // ?dealer=home|curve|tide beats the saved switches

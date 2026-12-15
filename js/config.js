@@ -223,7 +223,8 @@ const CFG = {
   // ── the drag: the new drag (B) for everyone; Settings > "Classic drag" brings back the drag as it was (A). FEEL lists the only four values that differ ──
   FEEL_LAB:       false,  // the hidden test panel (five taps on the Settings note) and the local drag log. false in any store build; a test build may turn it on
   FEEL_PRESET:    'B',    // 'B' = the new drag (default), 'A' = the classic drag (setFeel() in game.js copies FEEL[preset] over the four keys; the four below are B's)
-  DRAG_REL:       true,   // touch and pen: the piece jumps to a fixed home above its tray slot, then moves exactly as far as the finger does. A mouse keeps MOUSE_LIFT
+  DRAG_REL:       true,   // touch and pen: the piece jumps to a fixed home above its tray slot, then moves DRAG_GAIN times as far as the finger does. A mouse keeps MOUSE_LIFT
+  DRAG_GAIN:      2.0,    // (drag speed) the relative drag only: the piece travels this many times the finger's move, like a pointer's sensitivity (1 = as far as the finger, the drag as it was). The player picks 1, 1.5, 2 or 2.5 in Settings > Drag speed (DRAG_GAINS in ui.js). Never the mouse or the classic drag
   TAP_GUARD:      0.25,   // cells the finger must travel (straight line from touchdown) before a relative drag can have a landing slot (guess; taps went back on the phone)
   HOME_Y_OFF:     0.07,   // the home's centre is this many cells below the board's bottom edge (measured from reference recordings)
   DRAG_OX_MAX:    1.35,   // most the home may sit sideways from the touchdown, in cells (guess; just over the slot's half width of 1.333, so only an empty-slot handoff is clamped)
@@ -402,6 +403,11 @@ const CFG = {
                               // counts a ranked event that recurs every 24 hours as a frequent contest (13+). Held back to 1.1; the Daily mode
                               // itself is unchanged. tools/gc-setup.mjs reads this too and skips the Daily board while it is false
   HAPTICS:        true,       // (5.1) the iPhone app buzzes on pickup, place, clears, combos (js/native.js); the web build has nothing to buzz
+  HAP_CLEAR_GAP:  75,         // ms between a line clear's HEAVY pulses (one per line), so a clear is felt apart from a placement's single thump; over the 35 ms anti-stutter guard
+  HAP_CLEAR_MAX:  3,          // ...at most this many pulses, however many lines go
+  HAP_AFTER_PLACE:90,         // ms at least from a placement's thump to its clear's first pulse (later if the clear's beat is later), so the two are felt as two
+  HAP_RUMBLE:     110,        // ms of continuous rumble that closes a big combo (BIG_COMBO+), a gap after its last pulse
+  HAP_SWEEP_RUMBLE:220,       // ms of rumble that ends a clean sweep
   MUSIC:          true,       // (6.8) calm background music (Settings -> Sound); its own switch, independent of Sound effects
   MUSIC_PICK:     'shuffle', // (7.4) 'shuffle' or a MUSIC_TRACKS id (js/music.js); Off is the switch above
   MUSIC_VOL:      .5,         // 0..1; the music is quiet at .5 on purpose
