@@ -1659,6 +1659,21 @@ test('Settings fits one screen; a look sets theme, world, skin and motif togethe
   assert.equal((await look()).s, 'neon', 'an unlocked look can be picked');
 });
 
+test('Settings on a small phone (375x667): the list fades at its bottom edge while there is more below, not once scrolled to the end; at 430x932 it fits and never fades', async ({ page }) => {
+  const more = () => page.evaluate(() => { const l = el('setList'); return { more: l.classList.contains('more'), mask: getComputedStyle(l).maskImage !== 'none', over: l.scrollHeight > l.clientHeight + 1, top: l.scrollTop }; });
+  await page.click('#startSettings'); await page.waitForSelector('#setPanel:not([hidden])');
+  assert.deepEqual(await more(), { more: true, mask: true, over: true, top: 0 }, 'it runs past the screen: the bottom edge fades');
+  await page.evaluate(() => { const l = el('setList'); l.scrollTop = l.scrollHeight; });
+  await page.waitForFunction(() => !el('setList').classList.contains('more'), null, { timeout: 2000 });
+  assert.equal((await more()).mask, false, 'scrolled to the end: no fade');
+  await page.evaluate(() => { el('setList').scrollTop = 0; });
+  await page.waitForFunction(() => el('setList').classList.contains('more'), null, { timeout: 2000 });
+  await page.click('#setDone');
+  await page.setViewportSize({ width: 430, height: 932 }); await frames(page, 2);
+  await page.click('#startSettings'); await page.waitForSelector('#setPanel:not([hidden])');
+  assert.deepEqual(await more(), { more: false, mask: false, over: false, top: 0 }, '430x932: it fits, no fade');
+}, { viewport: SIZES.se });
+
 test('slow frames shrink the particle budget, and it grows back', async ({ page }) => {
   await play(page);
   const before = await page.evaluate(() => { perf.fx = 1; return perf.fx; });   // start from a full budget: a slow CI runner may already have cut it
@@ -5578,6 +5593,127 @@ test('fix: an Avalanche that empties the board is a clean sweep whose show start
   assert.ok(r.banners.indexOf('AVALANCHE!') < r.banners.indexOf('CLEAN SWEEP'), 'AVALANCHE! first, then CLEAN SWEEP, one at a time');
 });
 
+// ── Lonely gems crumble (js/avalanche.js lonelyCrumble; CFG.LONELY, off by default) ──
+// Row 0 fills with a 1x1 at (0,0). Left after the clear: a lonely gem (3,3), a pair (5,1)-(5,2), a gem against the left wall (4,0)
+// and two gems touching only at a corner (2,5), (3,6): four lonely gems, the pair stays
+const LONE_ROWS = ['01111111', '00000000', '00000100', '00010010', '10000000', '01100000', '00000000', '00000000'];
+const LONE_LEFT = ['00000000', '00000000', '00000000', '00000000', '00000000', '01100000', '00000000', '00000000'];
+const loneDrop = (page, rows, at = [0, 0], pre = '') => page.evaluate(([rows, at, pre]) => {
+  grid = rows.map(r => [...r].map((ch, c) => ch === '1' ? { gi: c % 6, t: 1, f: 0, l: 0 } : null));
+  tray = [{ s: SHAPES[0], gi: 0 }, { s: SHAPES[0], gi: 0 }, { s: SHAPES[0], gi: 0 }];
+  combo = 0; comboMiss = 0; banners.length = 0; shatters.length = 0; tags.length = 0;
+  if (pre) (0, eval)(pre);
+  const s0 = score, sw0 = stats.sweeps, l0 = lonely.gems, ls0 = lonely.swept, j0 = jJumps;
+  place(0, at[0], at[1]);
+  return { board: grid.map(r => r.map(g => g ? 1 : 0).join('')), gained: score - s0, combo, sweeps: stats.sweeps - sw0, gems: lonely.gems - l0, swept: lonely.swept - ls0,
+    jumps: jJumps - j0, banners: banners.map(b => b.txt), lone: shatters.filter(s => s.lone).map(s => ({ r: s.r, c: s.c, tier: s.tier, wait: -s.t0 })),
+    clearWait: Math.max(0, ...shatters.filter(s => !s.lone).map(s => -s.t0)), tags: tags.map(t => t.txt), ava: ava.live ? ava.end : 0 };
+}, [rows, at, pre]);
+
+test('lonely gems: off by default; a clear then leaves single gems alone', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.equal(await page.evaluate(() => CFG.LONELY), false, 'off by default');
+  const r = await loneDrop(page, LONE_ROWS);
+  assert.deepEqual(r.board, ['00000000', ...LONE_ROWS.slice(1)], 'only the row went');
+  assert.deepEqual([r.gems, r.lone.length, r.tags.length], [0, 0, 0], 'nothing crumbled, no tag');
+});
+
+test('lonely gems: on, a clear takes exactly the lonely plain gems (the wall and a corner are no neighbours, a pair stays), LONELY_POINTS each, the combo is the clear\'s own; the cookie\'s gem stays and is a neighbour', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.LONELY = true; });
+  const r = await loneDrop(page, LONE_ROWS);
+  assert.deepEqual(r.board, LONE_LEFT, 'four lonely gems crumbled, the pair stays');
+  assert.equal(r.gems, 4);
+  const [base, lp] = await page.evaluate(() => [SCORE_SCALE + CFG.LINE_POINTS, CFG.LONELY_POINTS]);
+  assert.equal(lp, 5 * SCORE_SCALE);
+  assert.equal(r.gained, base + 4 * lp, 'the piece, the line, and LONELY_POINTS per gem');
+  assert.equal(r.combo, 1, 'the clear alone made the combo');
+  assert.deepEqual(r.tags, ['+' + 4 * lp], 'one small tag');
+  assert.deepEqual(r.lone.map(s => s.r + ',' + s.c).sort(), ['2,5', '3,3', '3,6', '4,0'], 'each breaks in the picture');
+  assert.ok(r.lone.every(s => s.tier === 1 && s.wait > r.clearWait), 'at the smallest size, after the clear\'s pop ' + JSON.stringify(r));
+  assert.equal(r.sweeps, 0);
+  // the cookie on (3,3): its gem never crumbles and keeps (3,4) company; a cookie gem alone on (6,6) stays too, so no sweep
+  const c = await loneDrop(page, ['01111111', '00000000', '00000000', '00011000', '00000000', '00000000', '00000010', '00000000'], [0, 0], 'ck.g = grid[3][3];');
+  assert.deepEqual(c.board, ['00000000', '00000000', '00000000', '00011000', '00000000', '00000000', '00000000', '00000000'], 'the cookie gem and its neighbour stay; the lonely plain gem goes');
+  const c2 = await loneDrop(page, ['01111111', '00000000', '00000000', '00000000', '00000000', '00000000', '00000010', '00000000'], [0, 0], 'ck.g = grid[6][6];');
+  assert.deepEqual([c2.board[6], c2.gems, c2.sweeps], ['00000010', 0, 0], 'a lonely cookie gem stays');
+  await page.evaluate(() => { ck.g = null; });
+});
+
+test('lonely gems: on, a clear that leaves only lonely gems empties the board: exactly one clean sweep (count, sky jump, payoff once)', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.LONELY = true; });
+  const [base, lp, sb, sg] = await page.evaluate(() => [SCORE_SCALE + CFG.LINE_POINTS, CFG.LONELY_POINTS, CFG.SWEEP_BONUS, CFG.SWEEP_PER_GEM]);
+  const r = await loneDrop(page, ['01111111', '00000000', '00000000', '00010000', '00000000', '00000000', '00000010', '00000000']);
+  assert.deepEqual(r.board, Array(8).fill('00000000'));
+  assert.deepEqual([r.sweeps, r.swept, r.jumps, r.banners.filter(b => b === 'CLEAN SWEEP').length], [1, 1, 1, 1], 'one sweep, finished by the crumble');
+  assert.equal(r.gained, base + 2 * lp + sb + 10 * sg, 'the sweep pays once; the crumbled gems count among the swept gems');
+  assert.ok(r.lone.length === 2 && r.lone.every(s => s.tier === 4), 'the sweep breaks them at its size');
+  const q = await loneDrop(page, ['01111111', ...Array(7).fill('00000000')]);   // the clear itself empties the board: nothing to crumble
+  assert.deepEqual([q.sweeps, q.swept, q.gems, q.banners.filter(b => b === 'CLEAN SWEEP').length], [1, 0, 0, 1]);
+  assert.equal(q.gained, base + sb + 8 * sg, 'paid once');
+});
+
+test('lonely gems: on, nothing crumbles in Daily, Challenge, Adventure or the guided first game', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.LONELY = true; });
+  for (const pre of ["mode = 'daily';", "mode = 'challenge';", "mode = 'adventure';", 'guide = { n: 3, ln: 0, sw: false, dn: 0 };']) {
+    const r = await loneDrop(page, LONE_ROWS, [0, 0], pre);
+    await page.evaluate(() => { mode = 'endless'; guide = null; });
+    assert.deepEqual([r.board, r.gems, r.tags.length], [['00000000', ...LONE_ROWS.slice(1)], 0, 0], pre);
+  }
+  assert.deepEqual((await loneDrop(page, LONE_ROWS)).board, LONE_LEFT, 'back in Endless it does');
+});
+
+test('lonely gems: on, a drop that clears nothing crumbles nothing', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.LONELY = true; });
+  const r = await loneDrop(page, LONE_ROWS, [7, 7]);
+  const want = LONE_ROWS.slice(); want[7] = '00000001';
+  assert.deepEqual([r.board, r.gems, r.combo, r.lone.length], [want, 0, 0, 0], 'the lonely gems and the new lonely one stay');
+});
+
+test('lonely gems: the Settings switch is saved and reloads; a run saved mid-crumble resumes on the settled board', async ({ page }) => {
+  await play(page); await dealt(page);
+  await openSet(page);
+  await page.click('#advLook summary');
+  assert.equal(await page.isChecked('#loneOn'), false, 'off');
+  assert.equal(await page.evaluate(() => el('loneOn').closest('label').textContent), 'Lonely gems crumble (new)');
+  await page.click('#loneOn');
+  await closeSet(page);
+  assert.ok(await page.evaluate(() => CFG.LONELY === true && JSON.parse(localStorage.getItem('crumble.skins')).lone === true), 'on, and saved');
+  const r = await loneDrop(page, LONE_ROWS);
+  const mid = await page.evaluate(() => ({ run: localStorage.getItem('crumble.run'), busy: fxBusy(), breaking: shatters.filter(s => s.lone && s.t < 0).length }));
+  assert.ok(mid.busy && mid.breaking === 4, 'the crumble is still to play, and keeps the frame pacer busy');
+  const saved = JSON.parse(mid.run);
+  assert.deepEqual(saved.grid.map(row => row.map(v => v >= 0 ? 1 : 0).join('')), LONE_LEFT, 'the save has the settled board');
+  await page.reload(); await toGame(page);
+  await page.waitForFunction(() => state === 'play');
+  assert.equal(await page.evaluate(() => CFG.LONELY), true, 'the switch came back on');
+  await openSet(page); await page.click('#advLook summary');
+  assert.equal(await page.isChecked('#loneOn'), true, 'and shows it');
+  await closeSet(page);
+  assert.deepEqual(await boardStr(page), r.board, 'resumed: the settled board');
+  assert.equal(await page.evaluate(() => score), saved.score, 'and the score with the crumble in it');
+});
+
+test('lonely gems: with an Avalanche chain the crumble comes once, after the chain has landed', async ({ page }) => {
+  await play(page); await dealt(page);
+  const rows = ['01111111', '10000000', '11100000', '00011100', '00000011', '11011000', '00100111', '10100110'];
+  const pre = 'CFG.AVALANCHE = true; CFG.AVA_CHANCE = 1; CFG.AVA_MAX = 1; CFG.TRANSFORM_COMBO = 99; combo = 4;';
+  const off = await loneDrop(page, rows, [0, 0], pre);
+  await page.waitForFunction(() => !ava.live, null, { timeout: 5000 });
+  assert.deepEqual(off.board.slice(6), ['10000000', '10100110'], 'off: the chain settles with (7,2) alone');
+  await page.evaluate(() => { CFG.LONELY = true; });
+  const on = await loneDrop(page, rows, [0, 0], pre);
+  assert.ok(on.ava > 0, 'an avalanche fell');
+  assert.deepEqual(on.board.slice(6), ['10000000', '10000110'], 'on: the gem the chain left alone crumbled, nothing else');
+  assert.deepEqual([on.gems, on.lone.length, on.tags.length], [1, 1, 1], 'once');
+  assert.equal(on.combo, off.combo, 'the chain\'s combo, untouched');
+  assert.ok(on.lone[0].wait > on.ava - 6, 'it breaks after the chain\'s last landing ' + JSON.stringify(on));
+  assert.equal(on.gained - off.gained, await page.evaluate(() => CFG.LONELY_POINTS));
+});
+
 test('fix: a cannonball that passes the player’s best raises NEW BEST; one that breaks the last gem is a full clean sweep (bonus, count, sky, look, show, save)', async ({ page }) => {
   await play(page);
   await dealt(page);
@@ -5853,7 +5989,11 @@ test('haptics: a clear is the placement thump then a HEAVY pulse per line (at mo
   assert.ok(a[1][0] >= 88 && gaps(a).slice(1).every(d => d >= 70 && d <= 140), `...75 ms apart: ${JSON.stringify(a)}`);
   await page.evaluate(() => { Sfx.place(1); Sfx.clear(5, 0); });
   a = await take();
-  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY'], 'five lines: still three pulses');
+  assert.deepEqual(names(a).slice(0, 4), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY'], 'five lines: still three pulses (a goal reached on the way waits for them)');
+  await page.evaluate(() => { Sfx.place(1); Sfx.clear(3, 0); setTimeout(() => haptic('achieve'), 120); });
+  a = await take(700);
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY', 'notify:SUCCESS'], 'a goal reached mid-clear: its buzz comes after the last pulse, never instead of one');
+  assert.ok(a[4][0] - a[3][0] >= 70, `...a gap after it: ${JSON.stringify(a)}`);
   await page.evaluate(() => { Sfx.place(1); Sfx.combo(2, 2, 0); });
   assert.deepEqual(names(await take()), ['MEDIUM', 'HEAVY', 'HEAVY'], 'a small combo: its lines\' pulses, no rumble');
   await page.evaluate(() => { Sfx.place(1); Sfx.combo(CFG.BIG_COMBO, 2, 0); });
@@ -7528,6 +7668,30 @@ test('sky bite: a late stop deals leaner (shorter EASY, longer LEAN, fewer small
   assert.equal(dawn.bad + deep.bad, 0, 'every tray dealt has a solution');
 });
 
+// (over) Endless: under the score, how close the run came to the player's best before it (chaseBest)
+const overLine = (page, sc, pb) => page.evaluate(([sc, pb]) => { el('overCard').hidden = true; tlStop(); state = 'play'; rescuesUsed = 0; score = sc; chaseBest = best = pb; gameOver();
+  return { title: el('overTitle').textContent, score: el('overScore').textContent, line: el('overBest').hidden ? null : el('overBest').textContent, below: el('overBest').hidden || el('overBest').getBoundingClientRect().top >= el('overScore').getBoundingClientRect().bottom - 2 }; }, [sc, pb]);
+test('game-over card (over): Endless says how close the run came to the best: a new best, so close, far short, nothing on a first game', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.deepEqual(await overLine(page, 12500, 10000), { title: 'New best!', score: '12,500', line: 'Beat your old best by 2,500.', below: true });
+  assert.deepEqual(await overLine(page, 9200, 10000), { title: 'Out of moves', score: '9,200', line: 'So close! 800 short of your best of 10,000.', below: true }, 'within 10%');
+  assert.deepEqual(await overLine(page, 9000, 10000), { title: 'Out of moves', score: '9,000', line: 'So close! 1,000 short of your best of 10,000.', below: true }, 'exactly 10% is still close');
+  assert.deepEqual(await overLine(page, 4321, 10000), { title: 'Out of moves', score: '4,321', line: '5,679 short of your best of 10,000.', below: true }, 'far short');
+  assert.deepEqual(await overLine(page, 4321, 0), { title: 'Out of moves', score: '4,321', line: null, below: true }, 'a first game: no line');
+  assert.equal(await page.evaluate(() => best), 4321, 'the first game is the new best');
+});
+test('game-over card (over): Daily, Challenge and Adventure cards show no best line', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.ok((await overLine(page, 9200, 10000)).line, 'Endless shows it first');
+  for (const [m, go] of [['daily', 'playDaily()'], ['challenge', "playChal('over-test', true)"], ['adventure', 'playLevel(1)']]) {
+    await page.evaluate(() => { el('overCard').hidden = true; tlStop(); });
+    await page.evaluate(go); await dealt(page);
+    const r = await page.evaluate(() => { best = chaseBest = 10000; score = 9200; rescuesUsed = 0; gameOver(); return { mode, shown: !el('overCard').hidden, line: !el('overBest').hidden, title: el('overTitle').textContent }; });
+    assert.equal(r.mode, m);
+    assert.equal(r.line, false, m + ': no best line on its card ' + JSON.stringify(r));
+    assert.notEqual(r.title, 'New best!', m);
+  }
+});
 test('sky bite: the game-over card names the stop and the player’s farthest (saved, past Space too, an older save without it), and still fits', async ({ page }) => {
   await play(page); await dealt(page);
   await setup(page, { rows: EMPTY, trayShapes: [0, 0, 0] });
@@ -8199,10 +8363,11 @@ test('report: the stamp thumps in after the score (fxBusy only while it moves; R
   for (const [r, c] of [[0, 0], [1, 1], [2, 2], [3, 3]]) await tlPlace(page, r, c);
   await dealt(page);
   const lay = async () => page.evaluate(() => { const r = id => el(id).getBoundingClientRect();
-    return { box: r('rcBox'), stamp: r('rcStamp'), score: r('overScore'), tl: r('tlBoard'), tlShown: !el('tlBoard').hidden, revive: !el('reviveBox').hidden, btns: ['reviveBtn', 'shareBtn', 'againBtn', 'overMenuBtn'].map(r), h: innerHeight, w: innerWidth }; });
+    return { box: r('rcBox'), stamp: r('rcStamp'), score: r('overScore'), best: r('overBest'), bestShown: !el('overBest').hidden, tl: r('tlBoard'), tlShown: !el('tlBoard').hidden, revive: !el('reviveBox').hidden, btns: ['reviveBtn', 'shareBtn', 'againBtn', 'overMenuBtn'].map(r), h: innerHeight, w: innerWidth }; });
   const fits = (l, tag) => {
     assert.ok(l.tlShown && l.revive, tag + ': the replay and Second chance are on the card');
     assert.ok(l.box.top >= l.score.bottom - 2 && l.box.bottom <= l.tl.top + 1, tag + ': the report row sits between the score and the replay: ' + JSON.stringify([l.score, l.box, l.tl]));
+    assert.ok(l.bestShown && l.best.top >= l.score.bottom - 2 && l.best.bottom <= l.box.top + 1, tag + ': (over) the best line sits between the score and the report row: ' + JSON.stringify([l.score, l.best, l.box]));
     assert.ok(l.box.left >= 0 && l.box.right <= l.w, tag + ': inside the screen');
     assert.ok(l.btns.every(b => b.bottom <= l.h), tag + ': every button on screen: ' + JSON.stringify(l.btns.map(b => Math.round(b.bottom))) + ' / ' + l.h);
   };
@@ -8217,9 +8382,10 @@ test('report: the stamp thumps in after the score (fxBusy only while it moves; R
   await page.evaluate(() => { el('overMsg').hidden = false; el('overMsg').textContent = 'New skin unlocked: Candy, Glass!'; });
   fits(await lay(), '390x844 + new skin');
   await page.setViewportSize({ width: 375, height: 667 }); await frames(page, 4);
-  await over({ score: 61234, best: 100000 });
+  await over({ score: 91234, best: 100000 });                // (over) the longest best line: "So close! 8,766 short of your best of 100,000."
   await page.evaluate(() => { el('overMsg').hidden = false; el('overMsg').textContent = 'New skin unlocked: Candy!'; });
   fits(await lay(), '375x667');
+  await page.screenshot({ path: 'tests/out/over-best-375x667.png' });
   await page.setViewportSize({ width: 390, height: 844 }); await frames(page, 4);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload(); await toGame(page);
@@ -9178,7 +9344,7 @@ test('top tier: a press that waited out a deal does not then wait out an Avalanc
   assert.deepEqual(await page.evaluate(() => [ava.live, !!drag && drag.i]), [false, 1]);
   await page.evaluate(() => { onUp({ pointerId: 5, clientX: -1, clientY: -1 }); });
 });
-test('top tier: haptics: praise or a goal in the same moment never replaces the line clear\'s thump-then-pulses', async ({ page }) => {
+test('top tier: haptics: praise or a goal in the same moment never replaces the line clear\'s thump-then-pulses; it follows them', async ({ page }) => {
   await play(page); await dealt(page);
   const r = await page.evaluate(() => new Promise(res => {
     const log = []; const rec = k => { log.push(k); return Promise.resolve(); };
@@ -9186,9 +9352,9 @@ test('top tier: haptics: praise or a goal in the same moment never replaces the 
       impact: o => rec(o.style), notification: o => rec('notify:' + o.type), vibrate: o => rec('rumble:' + o.duration),
       selectionStart: () => Promise.resolve(), selectionChanged: () => Promise.resolve(), selectionEnd: () => Promise.resolve() } } };
     haptic('place'); haptic('clear', 2, 0); haptic('praise', 3); haptic('achieve');
-    setTimeout(() => res(log), 500);
+    setTimeout(() => res(log), 700);
   }));
-  assert.deepEqual(r, ['MEDIUM', 'HEAVY', 'HEAVY']);
+  assert.deepEqual(r, ['MEDIUM', 'HEAVY', 'HEAVY', 'notify:SUCCESS'], 'the clear plays whole; the goal\'s buzz follows it');
 });
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run

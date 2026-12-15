@@ -385,10 +385,12 @@ function place(idx,r,c){
         banners.splice(Math.max(0,banners.indexOf(a.banner))+1,0,{t:0,txt:goneA.length>1?goneA.length+' COLORS GONE!':'COLOR GONE!',sub:'+'+cb,col:`hsl(${GEMS[goneA[0]].h} 95% 72%)`,k:1.2});
       }
     }
+    let lone=0;                                    // (lonely) gems left alone crumble, after the clear and any chain (avalanche.js)
+    if(lonelyOn()&&(lone=lonelyCrumble(maxDelay+CFG.LONELY_LAG))){ gained+=lone*CFG.LONELY_POINTS; cleared+=lone; maxDelay+=CFG.LONELY_LAG; }
     // clean sweep — board completely emptied
     if(boardEmpty()){
       gained+=sweepPayoff(cleared,maxDelay+6);
-      swept=true;
+      swept=true; if(lone) lonely.swept++;
     }
     const escaped=wasTight&&!swept&&roomOf(packGrid(grid))>=CFG.ROOM_EDGE;   // (6.3) out of the edge or a recovery
     if(CFG.FX_NARROW_ESCAPE&&escaped){   // (6.3) a narrow escape: out of the edge or a recovery. Its own short flourish: a gold rim, two soft rings, one word

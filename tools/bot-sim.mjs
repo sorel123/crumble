@@ -60,11 +60,13 @@
 // was first dealt at), scoreMedian / scoreP90 and jumpsMedian (sweeps and beaten bests) of finished games, biteShare (trays by bite).
 // The quiet opening (QUIET_START, on by default here as in the game; the test harness turns it off): no Volcano, no cannonball and no
 // x2 meter before Day, so the early scoring, and so the trays each stop is reached at, are the game's own. QUIET_START=0 for without.
+// Lonely gems (LONELY=1; off by default): the 'lonely:' line gives the gems crumbled (all, per tray) and the share of clean sweeps a
+// crumble finished (the clear itself left only lonely gems).
 import { serve, openGame, play } from '../tests/harness.mjs';
 
 const args = process.argv.slice(2), kv = args.filter(a => a.includes('=')), pos = args.filter(a => !a.includes('='));
 const TRAYS = +(pos[0] || 4000), SEED = +(pos[1] || 1);
-const OVR = Object.fromEntries(kv.map(a => { const [k, v] = a.split('='); if (/^[\[{]/.test(v)) return [k, JSON.parse(v)]; return [k, isNaN(+v) ? v : +v]; }));   // arrays as JSON: CURVE_TABLE=[26,70,50,46,70,25,80,6]
+const OVR = Object.fromEntries(kv.map(a => { const [k, v] = a.split('='); if (/^[\[{]/.test(v) || v === 'true' || v === 'false') return [k, JSON.parse(v)]; return [k, isNaN(+v) ? v : +v]; }));   // arrays as JSON: CURVE_TABLE=[26,70,50,46,70,25,80,6]; true / false as booleans (LONELY=1 works too)
 const BOT = OVR.BOT || 'casual', RESCUE = !!OVR.RESCUE; delete OVR.BOT; delete OVR.RESCUE;
 const srv = await serve();
 const { browser, page } = await openGame(srv.url, { seed: SEED });
@@ -347,7 +349,9 @@ const out = await page.evaluate(([TRAYS, BOT, RESCUE]) => {
     [10, 25, 50, 75, 100, 150, 200, 300].forEach(n => { const a = allG.filter(g => g.length >= n).map(g => g[n - 1]); if (a.length) atTray[n] = { games: a.length, kScore: Math.round(median(a.map(t => t.score)) / 1000), stop: median(a.map(t => t.stop)) }; });
     return { live: lastT ? { trays: live.length, stop: lastT.stop } : null, atTray, endedAt: end, games: perGame.map((a, i) => [a.length, ends[i].stop]), firstReached: reach, scoreMedian: median(sc), scoreP90: sc.length ? sc.slice().sort((x, y) => x - y)[Math.floor((sc.length - 1) * 0.9)] : 0, jumpsMedian: median(ends.map(e => e.jumps)),
       biteShare: (() => { const o = {}; trays.forEach(t => { const k = t.bite.toFixed(2); o[k] = (o[k] || 0) + 1; }); for (const k in o) o[k] = Math.round(100 * o[k] / trays.length) + '%'; return o; })() }; })();
-  return { homeLine, g1, series, pace6, ym, sky,
+  const sweepsAll = trays.reduce((x, t) => x + t.sweeps, 0), lone = typeof lonely === 'object' ? lonely : { gems: 0, swept: 0 };   // (lonely) gems crumbled, sweeps a crumble finished
+  const lonelyLine = { on: !!CFG.LONELY, gems: lone.gems, perTray: +(lone.gems / Math.max(1, trays.length)).toFixed(3), sweeps: sweepsAll, byCrumble: lone.swept, byCrumbleShare: Math.round(100 * lone.swept / Math.max(1, sweepsAll)) + '%' };
+  return { homeLine, g1, series, pace6, ym, sky, lonelyLine,
     trays: trays.length, games, goldens, goldensPerGame: +(goldens / (games + 1)).toFixed(2), traysPerGame: Math.round(trays.length / (games + 1)), buckets,
     obviousAtDealAll: pct(trays, t => t.obv), boardAllowsAll: pct(trays, t => t.possible), clearPerTrayAll: pct(trays, t => t.cleared), allThreeAll: pct(trays, t => t.obvN === 3), clearsPerTrayAll: mean(trays, t => t.clears),
     medianFill: Math.round(100 * median(trays.map(t => t.fill))),
@@ -355,11 +359,12 @@ const out = await page.evaluate(([TRAYS, BOT, RESCUE]) => {
     dealMs: { median: +median(costs).toFixed(2), p95: +(sorted[Math.floor(sorted.length * 0.95)] || 0).toFixed(2), max: +(sorted[sorted.length - 1] || 0).toFixed(2) },
   };
 }, [TRAYS, BOT, RESCUE]);
-console.log(JSON.stringify({ bot: BOT, rescue: RESCUE, overrides: OVR, ...out, sky: undefined, buckets: undefined, pace6: undefined, g1: undefined, series: undefined, homeLine: undefined }));
+console.log(JSON.stringify({ bot: BOT, rescue: RESCUE, overrides: OVR, ...out, lonelyLine: undefined, sky: undefined, buckets: undefined, pace6: undefined, g1: undefined, series: undefined, homeLine: undefined }));
 console.log('home:', JSON.stringify(out.homeLine));
 console.log('pace (6.1):', JSON.stringify(out.pace6));
 console.log('coaster (1.1 G):', JSON.stringify(out.g1));
 console.log('sky (bite):', JSON.stringify(out.sky));
+console.log('lonely:', JSON.stringify(out.lonelyLine));
 if (process.env.SERIES) (await import('node:fs')).writeFileSync(process.env.SERIES, JSON.stringify(out.series));
 { // the study's yardstick: one compact table, this run beside the study's measured numbers (REF; the tray study's summary)
   const b = out.ym, w = out.homeLine.wipes, REF = { '0-12': [19, 77, 3, 0, 92, 5.76, 0.62, 0.15, 5.42, 5.1, 20.1], '13-24': [47, 49, 4, 1, 90, 10.89, 2.6, 0.24, 5.29, 6.2, 21.4], '25-36': [68, 26, 2, 4, 81, 13.92, 6.54, 0.39, 4.72, 12.4, 27.7], '37+': [77, 4, 0, 18, 50, 14.67, 10.67, 0.4, 4.59, 20.5, 15.9], all: [45, 50, 3, 2, 86, null, null, null, 5.14, 8.3, 22.2] };

@@ -47,24 +47,29 @@ function haptic(kind,...a){                             // called from the same 
   const e={kind,p:d[0],steps:typeof d[1]==='function'?d[1](a):d[1],at:Math.max(0,(+beat||0)*1000)};
   if(kind==='place') hapPlaced=true;
   if(!hapQ){ hapQ=e; queueMicrotask(hapFlush); }        // everything in one tick -> only the biggest (but see hapFlush: a placement that clears keeps its thump)
-  else if(HAP_SOFT[kind]&&HAP_LINES[hapQ.kind]) {}      // (top tier) a word on screen (praise, a goal) never takes a line clear's own pattern away
-  else if(HAP_LINES[kind]&&HAP_SOFT[hapQ.kind]) hapQ=e;
+  else if(HAP_SOFT[kind]&&HAP_LINES[hapQ.kind]){ if(e.steps.length===1) hapQ.after=e; }   // (top tier) a word on screen (praise, a goal) in the same moment as a line clear waits for the clear's pattern, never takes it away
+  else if(HAP_LINES[kind]&&HAP_SOFT[hapQ.kind]){ if(hapQ.steps.length===1) e.after=hapQ; hapQ=e; }
   else if(e.p>hapQ.p) hapQ=e;
 }
 function hapFlush(){
   const e=hapQ, placed=hapPlaced; hapQ=null; hapPlaced=false; if(!e) return;
-  if(hapRun){ if(e.p<hapRun.p||(HAP_SOFT[e.kind]&&HAP_LINES[hapRun.kind])) return; hapStop(); }     // a pattern still playing: a weaker moment is dropped, a stronger one (or another like it) cuts the rest off
+  if(hapRun){                                           // a pattern still playing: a weaker moment is dropped, a far stronger one (or another like it) cuts the rest off...
+    if(e.p<hapRun.p) return;
+    if(e.p>hapRun.p&&e.p<6&&e.steps.length===1){ if(!hapRun.after||e.p>hapRun.after.p) hapRun.after=e; return; }   // ...and a single buzz just above it (a goal reached, a big praise word) waits for the pattern's end, so a clear's pulses are never cut short by it
+    hapStop();
+  }
   let steps=e.steps.map(([t,s])=>[t+e.at,s]);
   if(placed&&(e.kind==='clear'||e.kind==='combo'))       // a piece that lands and clears: the thump at once, then the clear, far enough behind to be felt apart
     steps=[...HAPTIC.place[1],...e.steps.map(([t,s])=>[t+Math.max(e.at,CFG.HAP_AFTER_PLACE),s])];
-  hapPlay(e.p,steps.sort((x,y)=>x[0]-y[0]),e.kind);
+  hapPlay(e.p,steps.sort((x,y)=>x[0]-y[0]));
+  if(e.after&&hapRun) hapRun.after=e.after;            // (top tier) a word that came with the clear follows it
 }
 // Each step is timed from the one before (not all from the start), so a busy frame that holds one back never bunches it into the next.
-function hapPlay(p,steps,kind){
-  const run={p,timer:0,kind}; hapRun=run;
+function hapPlay(p,steps){
+  const run={p,timer:0,after:null}; hapRun=run;
   const go=k=>{
     if(hapRun!==run) return;
-    if(k===steps.length-1) hapRun=null;
+    if(k===steps.length-1){ hapRun=null; if(run.after){ const e=run.after; setTimeout(()=>{ if(!hapRun) hapPlay(e.p,e.steps); },CFG.HAP_CLEAR_GAP); } }
     hapStep(steps[k][1]);
     if(hapRun===run) run.timer=setTimeout(go,steps[k+1][0]-steps[k][0],k+1);
   };

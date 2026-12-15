@@ -15,7 +15,7 @@ function saveSkinSave(){
   try{ localStorage.setItem(SKIN_STORE,JSON.stringify({
     unlocked:[...unlocked], style:CFG.STYLE, motif:CFG.MOTIF,
     homeWorld:CFG.HOME_WORLD, discovered:[...discoveredWorlds], newLook,
-    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, tiltPicked, classic:CFG.FEEL_PRESET==='A', dg:CFG.DRAG_GAIN, av2:CFG.AVALANCHE, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
+    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, tiltPicked, classic:CFG.FEEL_PRESET==='A', dg:CFG.DRAG_GAIN, av2:CFG.AVALANCHE, lone:CFG.LONELY, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
   })); }catch(e){}
   cloudDirty();
 }
@@ -51,6 +51,7 @@ function loadSkinSave(){
     if(o.dg===2.5) o.dg=2;                                         // (top tier) Fastest is gone: a player who picked it keeps the fastest there is
     if(DRAG_GAINS.some(g=>g[0]===o.dg)) CFG.DRAG_GAIN=o.dg;          // Settings > Drag speed; never set (or not one of the four): CFG's default
     if(typeof o.av2==='boolean') CFG.AVALANCHE=o.av2;                // (Avalanche) the board falls on a streak (`ava` was the off-by-default trial: ignored, so everyone gets it once)
+    if(typeof o.lone==='boolean') CFG.LONELY=o.lone;                 // (lonely) single gems crumble after a clear (a trial)
     if(typeof o.gold==='boolean') CFG.SPECIALS.golden=o.gold;        // the golden hand, on a player switch
     if(typeof o.tl==='boolean') CFG.FX_TIMELAPSE=o.tl;                // the game-over timelapse (7.5g)
     if(typeof o.music==='boolean') CFG.MUSIC=o.music; else if(o.muted===true) CFG.MUSIC=false;   // the player chose silence before music existed: keep it                // 6.8: music is on for everyone until the player turns it off
@@ -199,7 +200,7 @@ function renderFxPicks(){                             // Settings > Look: Clear 
   el('hapTog').hidden=!Native.on(); el('hapOn').checked=!!CFG.HAPTICS;
   el('chaseOn').checked=!!CFG.FX_CHASE;
   el('mascotOn').checked=!!CFG.FX_MASCOT;
-  el('avaOn').checked=!!CFG.AVALANCHE; el('goldOn').checked=!!CFG.SPECIALS.golden; el('talkOn').checked=!!CFG.FX_CRUMB_TALK; el('dareOn').checked=!!CFG.DARES;
+  el('avaOn').checked=!!CFG.AVALANCHE; el('loneOn').checked=!!CFG.LONELY; el('goldOn').checked=!!CFG.SPECIALS.golden; el('talkOn').checked=!!CFG.FX_CRUMB_TALK; el('dareOn').checked=!!CFG.DARES;
   el('toyOn').checked=!!CFG.FX_CRUMB_TOY; el('tiltOn').checked=!!CFG.TILT;
   el('tlOn').checked=!!CFG.FX_TIMELAPSE;
   renderDragPick();
@@ -230,6 +231,7 @@ function buildSettingsUI(){
   el('chaseOn').onchange=()=>{ CFG.FX_CHASE=el('chaseOn').checked; saveSkinSave(); chaseSync(); };   // (7.5e) the marker shows or hides at once
   el('mascotOn').onchange=()=>{ CFG.FX_MASCOT=el('mascotOn').checked; saveSkinSave(); };   // (7.5f) the crumb shows or hides on the next frame
   el('avaOn').onchange=()=>{ CFG.AVALANCHE=el('avaOn').checked; saveSkinSave(); };   // (Avalanche) from the next clear
+  el('loneOn').onchange=()=>{ CFG.LONELY=el('loneOn').checked; saveSkinSave(); };   // (lonely) from the next clear
   el('goldOn').onchange=()=>{ CFG.SPECIALS.golden=el('goldOn').checked; if(!CFG.SPECIALS.golden) goldenNext=false; saveSkinSave(); };   // off: no new golden hand is dealt (a queued one is dropped); one already in the tray plays out and pays as usual
   el('talkOn').onchange=()=>{ CFG.FX_CRUMB_TALK=el('talkOn').checked; saveSkinSave(); };   // (talk) off: the bubble goes on the next frame
   el('dareOn').onchange=()=>{ CFG.DARES=el('dareOn').checked; saveSkinSave(); };   // (dares) off: the chip goes on the next frame; back on, the run's dare carries on
@@ -250,7 +252,11 @@ function openSettings(){
   el('classicOn').checked=CFG.FEEL_PRESET==='A';
   el('setPanel').hidden=false;
   if(el('feelLab')) renderFeelLab();
+  setMore();
 }
+// (small phone) a list that runs past the screen fades at its bottom edge until it is scrolled to the end
+function setMore(){ const l=el('setList'); l.classList.toggle('more',!el('setPanel').hidden&&l.scrollHeight-l.scrollTop-l.clientHeight>2); }
+el('setList').addEventListener('scroll',setMore,{passive:true}); el('advLook').addEventListener('toggle',setMore); addEventListener('resize',setMore);
 el('setBtn').onclick=e=>{ e.stopPropagation(); openSettings(); };
 el('startSettings').onclick=e=>{ e.stopPropagation(); openSettings(); };
 el('setDone').onclick=e=>{ e.stopPropagation(); el('setPanel').hidden=true; if(!overlayOpen()) paused=false; };   // opened over the mode menu, the game still waits

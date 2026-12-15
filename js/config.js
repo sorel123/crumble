@@ -225,7 +225,7 @@ const CFG = {
   FEEL_PRESET:    'B',    // 'B' = the new drag (default), 'A' = the classic drag (setFeel() in game.js copies FEEL[preset] over the four keys; the four below are B's)
   DRAG_REL:       true,   // touch and pen: the piece jumps to a fixed home above its tray slot, then moves DRAG_GAIN times as far as the finger does. A mouse keeps MOUSE_LIFT
   DRAG_GAIN:      1.5,    // (top tier) 1.5 by default: three of four seats, about 30 pt of finger per cell on a 390 pt phone; 2x stays a choice. Her timed test decides
-  // (drag speed, was 2.0) the relative drag only: the piece travels this many times the finger's move, like a pointer's sensitivity (1 = as far as the finger, the drag as it was). The player picks 1, 1.5, 2 or 2.5 in Settings > Drag speed (DRAG_GAINS in ui.js). Never the mouse or the classic drag
+  // (drag speed, was 2.0) the relative drag only: the piece travels this many times the finger's move, like a pointer's sensitivity (1 = as far as the finger, the drag as it was). The player picks 1, 1.5 or 2 in Settings > Drag speed (DRAG_GAINS in ui.js). Never the mouse or the classic drag
   TAP_GUARD:      0.25,   // cells the finger must travel (straight line from touchdown) before a relative drag can have a landing slot (guess; taps went back on the phone)
   HOME_Y_OFF:     0.07,   // the home's centre is this many cells below the board's bottom edge (measured from reference recordings)
   DRAG_OX_MAX:    1.35,   // most the home may sit sideways from the touchdown, in cells (guess; just over the slot's half width of 1.333, so only an empty-slot handoff is clamped)
@@ -373,6 +373,7 @@ const CFG = {
   REPORT_W:          [45,25,15,10,5],   // (report) points of the 0-100 mark: score vs the player's best before the run, sky stop, best combo, sweeps, dares beaten + cookies eaten
   REPORT_TOP:        [1,5,12,3,3],      // (report) ... each part is full at: (score: the player's best), stop 5 (Space), combo 12, 3 sweeps, 3 dares + cookies
   REPORT_CUTS:       [0,25,35,45,55,65,75,84,92],   // (report) the mark each grade starts at: D, C, C+, B-, B, B+, A-, A, A+. A new best is never below A- (REPORT_CUTS[6])
+  OVER_CLOSE:        .1,     // (over) Endless game-over card: a run within this share of the player's best reads "So close!"
   REPORT_CANNON:     10,     // (report) gems one cannonball must break for "that cannonball carried you."
   QUIET_START:       true,   // (quiet) Endless: until the second sky stop (Day) no Volcano or other transformation, no cannonball charge and no bonus meter (hidden); the combo, fire, sweeps, Avalanche, dares and the cookie are as ever (game.js quietNow)
   INTRO_BY_GAMES:    true,   // (top tier) Endless brings its systems in by finished games, not inside one run: game 1 is the board, combos, the sky and Crumb
@@ -396,6 +397,9 @@ const CFG = {
   AVA_PRESS_ENDS:    true,   // (top tier) a press on the tray while the board is falling ends the picture at once and picks the piece up (the grid is already settled): no felt lock
   AVA_LEAN:          true,   // (Avalanche) with tilt live, a leaned phone sends the gems to the low wall and full columns clear (else it falls down)
   AVA_LEAN_MIN:      .3,     // (Avalanche) the lean that counts, share of gravity (.3 = about 17 degrees; held in the hand reads under ~.15, a deliberate 25 degree lean ~.42)
+  LONELY:            false,  // (lonely) Endless: after a drop that clears, every gem left with no gem beside it crumbles (js/avalanche.js lonelyCrumble). A trial: off by default
+  LONELY_POINTS:     5*SCORE_SCALE,   // (lonely) points per crumbled gem (never a combo step)
+  LONELY_LAG:        8,      // (lonely) frames after the clear's last pop (or the chain's last landing) before the lonely gems break
   FX_TIMELAPSE:      true,   // (7.5g) the run's boards are recorded (capped, in the run save) and replay on the game-over card (js/timelapse.js)
   FX_ANTICIPATION:   true,   // (7.5c) while the player drags a piece near a landing that completes a line, that line's gems shiver and a glint runs along it
   ANTIC_REACH:       2.5,    // (7.5c) cells from a completing landing where the shiver starts; it peaks as the piece arrives
