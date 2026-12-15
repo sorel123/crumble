@@ -49,7 +49,11 @@ function haptic(kind,...a){                             // called from the same 
 }
 function hapFlush(){
   const e=hapQ, placed=hapPlaced; hapQ=null; hapPlaced=false; if(!e) return;
-  if(hapRun){ if(e.p<hapRun.p) return; hapStop(); }     // a pattern still playing: a weaker moment is dropped, a stronger one (or another like it) cuts the rest off
+  if(hapRun){                                           // a pattern still playing: a weaker moment is dropped, a far stronger one (or another like it) cuts the rest off...
+    if(e.p<hapRun.p) return;
+    if(e.p>hapRun.p&&e.p<6&&e.steps.length===1){ if(!hapRun.after||e.p>hapRun.after.p) hapRun.after=e; return; }   // ...and a single buzz just above it (a goal reached, a big praise word) waits for the pattern's end, so a clear's pulses are never cut short by it
+    hapStop();
+  }
   let steps=e.steps.map(([t,s])=>[t+e.at,s]);
   if(placed&&(e.kind==='clear'||e.kind==='combo'))       // a piece that lands and clears: the thump at once, then the clear, far enough behind to be felt apart
     steps=[...HAPTIC.place[1],...e.steps.map(([t,s])=>[t+Math.max(e.at,CFG.HAP_AFTER_PLACE),s])];
@@ -57,10 +61,10 @@ function hapFlush(){
 }
 // Each step is timed from the one before (not all from the start), so a busy frame that holds one back never bunches it into the next.
 function hapPlay(p,steps){
-  const run={p,timer:0}; hapRun=run;
+  const run={p,timer:0,after:null}; hapRun=run;
   const go=k=>{
     if(hapRun!==run) return;
-    if(k===steps.length-1) hapRun=null;
+    if(k===steps.length-1){ hapRun=null; if(run.after){ const e=run.after; setTimeout(()=>{ if(!hapRun) hapPlay(e.p,e.steps); },CFG.HAP_CLEAR_GAP); } }
     hapStep(steps[k][1]);
     if(hapRun===run) run.timer=setTimeout(go,steps[k+1][0]-steps[k][0],k+1);
   };

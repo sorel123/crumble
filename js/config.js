@@ -372,6 +372,7 @@ const CFG = {
   REPORT_W:          [45,25,15,10,5],   // (report) points of the 0-100 mark: score vs the player's best before the run, sky stop, best combo, sweeps, dares beaten + cookies eaten
   REPORT_TOP:        [1,5,12,3,3],      // (report) ... each part is full at: (score: the player's best), stop 5 (Space), combo 12, 3 sweeps, 3 dares + cookies
   REPORT_CUTS:       [0,25,35,45,55,65,75,84,92],   // (report) the mark each grade starts at: D, C, C+, B-, B, B+, A-, A, A+. A new best is never below A- (REPORT_CUTS[6])
+  OVER_CLOSE:        .1,     // (over) Endless game-over card: a run within this share of the player's best reads "So close!"
   REPORT_CANNON:     10,     // (report) gems one cannonball must break for "that cannonball carried you."
   QUIET_START:       true,   // (quiet) Endless: until the second sky stop (Day) no Volcano or other transformation, no cannonball charge and no bonus meter (hidden); the combo, fire, sweeps, Avalanche, dares and the cookie are as ever (game.js quietNow)
   AVALANCHE:         true,   // (Avalanche) Endless: a clear deep in a streak may bring the whole board down; rows that fill clear and it falls again (js/avalanche.js). On by default since 2026-11-14
@@ -387,6 +388,9 @@ const CFG = {
   AVA_GAP:           10,     // (Avalanche) frames between a chain clear and the next fall
   AVA_LEAN:          true,   // (Avalanche) with tilt live, a leaned phone sends the gems to the low wall and full columns clear (else it falls down)
   AVA_LEAN_MIN:      .3,     // (Avalanche) the lean that counts, share of gravity (.3 = about 17 degrees; held in the hand reads under ~.15, a deliberate 25 degree lean ~.42)
+  LONELY:            false,  // (lonely) Endless: after a drop that clears, every gem left with no gem beside it crumbles (js/avalanche.js lonelyCrumble). A trial: off by default
+  LONELY_POINTS:     5*SCORE_SCALE,   // (lonely) points per crumbled gem (never a combo step)
+  LONELY_LAG:        8,      // (lonely) frames after the clear's last pop (or the chain's last landing) before the lonely gems break
   FX_TIMELAPSE:      true,   // (7.5g) the run's boards are recorded (capped, in the run save) and replay on the game-over card (js/timelapse.js)
   FX_ANTICIPATION:   true,   // (7.5c) while the player drags a piece near a landing that completes a line, that line's gems shiver and a glint runs along it
   ANTIC_REACH:       2.5,    // (7.5c) cells from a completing landing where the shiver starts; it peaks as the piece arrives
