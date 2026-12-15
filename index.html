@@ -34,6 +34,7 @@
     --overlay:radial-gradient(120% 90% at 50% 40%,rgba(45,20,74,.78),rgba(12,6,22,.96)); --accent:var(--gold); }
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   html,body{height:100%;overflow:hidden;background:var(--bg)}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}   /* an iPad held upright must not enlarge small lines of text by itself (a tile's second line came out bigger than its title) */
   body{font-family:var(--font);touch-action:none;user-select:none;color:var(--fg)}
   #stage{position:fixed;inset:0}
   canvas{display:block;width:100%;height:100%}
