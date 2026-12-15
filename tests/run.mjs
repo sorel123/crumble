@@ -9084,9 +9084,9 @@ test('top tier: headlines (COMBO n, banners, praise, COLOR GONE) sit in the band
   await frames(page, 3);
   await setup(page, { rows: EMPTY, trayShapes: [0, 0, 0] });
   const g = await geometry(page), f = await fingers(page), from = g.trayCenters[1];
-  await f.down(1, from.x, from.y); await frames(page, 3);
-  assert.equal(await page.evaluate(() => annAlpha(annSlot())), 0, 'a piece held at its home (over the band): the line steps aside');
-  await f.move(1, from.x, from.y - 4 * g.cell, 4); await frames(page, 3);
+  await f.down(1, from.x, from.y); await frames(page, 14);
+  assert.equal(await page.evaluate(() => annAlpha(annSlot())), 0, 'a piece held at its home (over the band): the line fades aside');
+  await f.move(1, from.x, from.y - 4 * g.cell, 4); await frames(page, 14);
   assert.equal(await page.evaluate(() => annAlpha(annSlot())), 1, 'the piece up over the board: the line is back');
   await f.up(1);
 });
@@ -9108,6 +9108,8 @@ test('top tier: Endless introductions count finished games; an older save counts
   const n = await page.evaluate(() => stats.ends);
   await page.evaluate(() => { gameOver(); });
   assert.equal(await page.evaluate(() => stats.ends), n + 1, 'a finished Endless game counts');
+  await page.evaluate(() => { state = 'play'; gameOver(); });
+  assert.equal(await page.evaluate(() => stats.ends), n + 1, 'once per run: a Second chance that ends again is the same game');
   await page.evaluate(() => { localStorage.setItem(STATS_STORE, JSON.stringify({ v: 1, best: 10, games: 7 })); });
   await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
   assert.equal(await page.evaluate(() => stats.ends), 7, 'a save from before the count: its games count as finished');
@@ -9119,11 +9121,11 @@ test('top tier: one board event per drop: a drop that started a new look does no
     evtClear = 0; toyCharge(CFG.CANNON_COMBO + 1); return [a, toy.hot]; });
   assert.deepEqual(r, [false, true], 'held back one drop, then charged on the next clear of the streak');
 });
-test('top tier: Crumb keeps quiet mid-streak and between trays; after his first slingshot his glow replaces "PULL ME BACK!"', async ({ page }) => {
+test('top tier: Crumb keeps quiet over a headline and between trays; after his first slingshot his glow replaces "PULL ME BACK!"', async ({ page }) => {
   await topOn(page);
   await play(page); await dealt(page);
-  const r = await page.evaluate(() => { say.last = -1e9; combo = 3; const streak = crumbSay('hi', 1000);
-    combo = 0; say.last = -1e9; say.tray = undefined; const first = crumbSay('hi', 1000);
+  const r = await page.evaluate(() => { say.last = -1e9; banners.push({ t: 0, txt: 'X', sub: '', col: '#fff' }); const streak = crumbSay('hi', 1000);
+    banners.length = 0; say.last = -1e9; say.tray = undefined; const first = crumbSay('hi', 1000);
     say.last = -1e9; const again = crumbSay('hi', 1000);
     say.last = -1e9; const forced = crumbSay('hi', 1000, 'say', true);
     return { streak, first, again, forced }; });
@@ -9158,6 +9160,36 @@ test('top tier: a press on the tray during an Avalanche ends the fall and its pe
   await f.up(1);
 });
 
+test('top tier: the drag-speed test splits the drag log by gain (drags, median time, sent home, ghost differed)', async ({ page }) => {
+  const out = await page.evaluate(() => { dlog.buf.length = 0;
+    const d = (gn, kind, ms, diff) => dlog.buf.push({ type: 'd', p: 'B', gn, kind, ms, dSlot: [1, 1], cSlot: diff ? [1, 2] : [1, 1] });
+    d(1.5, 'commit', 400); d(1.5, 'commit', 500); d(1.5, 'return', 900); d(2, 'commit', 300); d(2, 'commit', 320, true);
+    return gainStats(); });
+  assert.equal(out, 'Drag speed test\n1.5x: 3 drags · median 500 ms · sent home 33% · ghost differed 0%\n2x: 2 drags · median 320 ms · sent home 0% · ghost differed 50%');
+});
+test('top tier: a press that waited out a deal does not then wait out an Avalanche still falling', async ({ page }) => {
+  await play(page); await dealt(page);
+  await setup(page, { rows: EMPTY, trayShapes: [0, 9, 0] });
+  await page.evaluate(() => { CFG.AVA_PRESS_ENDS = true; ava.live = true; ava.t = 0; ava.end = 300;
+    pendingPress = { id: 5, pt: 'touch', downX: 0, downY: 0, x: 0, y: 0, t0: performance.now(), why: 'deal', slot: 1, path: 0 }; });
+  const g = await geometry(page);
+  await page.evaluate(({ x, y }) => { pendingPress.downX = pendingPress.x = x; pendingPress.downY = pendingPress.y = y; }, g.trayCenters[1]);
+  await frames(page, 2);
+  assert.deepEqual(await page.evaluate(() => [ava.live, !!drag && drag.i]), [false, 1]);
+  await page.evaluate(() => { onUp({ pointerId: 5, clientX: -1, clientY: -1 }); });
+});
+test('top tier: haptics: praise or a goal in the same moment never replaces the line clear\'s thump-then-pulses', async ({ page }) => {
+  await play(page); await dealt(page);
+  const r = await page.evaluate(() => new Promise(res => {
+    const log = []; const rec = k => { log.push(k); return Promise.resolve(); };
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { Haptics: {
+      impact: o => rec(o.style), notification: o => rec('notify:' + o.type), vibrate: o => rec('rumble:' + o.duration),
+      selectionStart: () => Promise.resolve(), selectionChanged: () => Promise.resolve(), selectionEnd: () => Promise.resolve() } } };
+    haptic('place'); haptic('clear', 2, 0); haptic('praise', 3); haptic('achieve');
+    setTimeout(() => res(log), 500);
+  }));
+  assert.deepEqual(r, ['MEDIUM', 'HEAVY', 'HEAVY']);
+});
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run
 // locally but on CI (CI=true) is listed and counted as a timing miss. A functional assertion, a page error or an exception in

@@ -579,6 +579,7 @@ function startDrag(id,x,y,pt,q){
   return true;
 }
 function stepPending(){                               // called each frame: the deal finished and the player's finger is still down
+  if(pendingPress&&!dealing&&avaBusy()&&!drag&&CFG.AVA_PRESS_ENDS&&typeof avaFinish==='function') avaFinish();   // (top tier) a press that waited out a deal does not then wait out the fall
   if(!pendingPress||dealing||avaBusy()||drag) return;
   const p=pendingPress;
   if(!(state==='play'&&!paused&&!(stuck&&toyLast())&&!labBusy())){ endPending('pause'); return; }

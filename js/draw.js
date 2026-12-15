@@ -450,12 +450,15 @@ function annSlot(){
   if(b-t>=18) return {y:(t+b)/2,h:b-t};
   const t2=(hudH||0)+2, b2=by-9; return {y:(t2+b2)/2,h:Math.max(14,b2-t2)};
 }
-function annAlpha(sl){
-  if(!drag||!tray[drag.i]||drag.cy===undefined) return 1;
+function annOver(sl){                                // a held piece is over the band
+  if(!drag||!tray[drag.i]||drag.cy===undefined) return false;
   const s=tray[drag.i].s, top=drag.cy-s.rows*cell/2, bot=drag.cy+s.rows*cell/2;
-  return bot<sl.y-sl.h/2||top>sl.y+sl.h/2?1:0;
+  return !(bot<sl.y-sl.h/2||top>sl.y+sl.h/2);
 }
-const annFit=(sp,sl,k=0.92)=>Math.min(1,sl.h*k/sp.h);
+let annV=1;                                           // the line's visibility, eased (annStep, once a frame) so it fades aside, never blinks
+function annStep(dt){ const k=annOver(annSlot())?0:1; annV+=(k-annV)*Math.min(1,dt*0.35); if(Math.abs(k-annV)<0.01) annV=k; }
+const annAlpha=sl=>annV;
+const annFit=(sp,sl,k=0.92)=>Math.min(1,sl.h*k/sp.h,W*0.92/sp.w);   // fits the band's height and the screen's width
 function sprite(key,w,h,draw){                       // draw(x) renders centred on (0,0) with middle baseline
   let sp=SPRITES.get(key); if(sp) return sp;
   w=Math.ceil(w); h=Math.ceil(h);
@@ -1411,6 +1414,7 @@ function frame(now){
     });
     blit(sp,W/2,y,(0.5+0.5*easeOutBack(pin))*annFit(sp,sl),(1-out)*annAlpha(sl));
   }
+  annStep(dt);
   for(let i=slams.length-1;i>=0;i--){              // COMBO n: slams in oversized, holds, zips out
     const p=slams[i]; p.t+=dt;
     if(p.t<0) continue;
@@ -1450,7 +1454,7 @@ function frame(now){
     const sp=sprite('praise|'+p.word+'|'+size+'|'+p.a+p.b, tw+size*0.7, size*1.6, x=>
       outlined(x,p.word,size,vgrad(x,-size*0.45,size*0.45,[[0,'#FFFFFF'],[0.28,p.a],[1,p.b]]),[[size*0.3,p.b,0.35],[size*0.16,'rgba(28,8,46,.92)']]));   // soft coloured halo, dark edge, bright fill
     const sl=annSlot();
-    if(slams.length) continue;                                   // one voice in the slot: COMBO n has it
+    if(slams.some(q=>q.t>=0)) continue;                          // one voice in the slot: a COMBO n on screen has it (one still waiting does not)
     blit(sp,W/2,sl.y-out*sl.h*0.3,sc*annFit(sp,sl),(1-out)*annAlpha(sl),reduce?0:Math.sin(p.t*18)*0.05*(1-pin));
   }
 

@@ -35,6 +35,7 @@ const HAPTIC={
   goldenWin: [7,[[0,'SUCCESS'],[140,'SUCCESS']]]
 };
 const NOTIFY={SUCCESS:1,WARNING:1,ERROR:1};
+const HAP_LINES={clear:1,combo:1}, HAP_SOFT={praise:1,achieve:1,bonusReady:1};   // (top tier) see haptic()
 // hapQ: this tick's strongest moment; hapPlaced: a placement came in the same tick; hapRun: the pattern still playing {p, timer}
 let hapQ=null, hapPlaced=false, hapRun=null, hapLast=0;
 function haptic(kind,...a){                             // called from the same places that call Sfx, via sfxEvent/Sfx.pickup/Sfx.place, with the sound's arguments
@@ -45,19 +46,21 @@ function haptic(kind,...a){                             // called from the same 
   const e={kind,p:d[0],steps:typeof d[1]==='function'?d[1](a):d[1],at:Math.max(0,(+beat||0)*1000)};
   if(kind==='place') hapPlaced=true;
   if(!hapQ){ hapQ=e; queueMicrotask(hapFlush); }        // everything in one tick -> only the biggest (but see hapFlush: a placement that clears keeps its thump)
+  else if(HAP_SOFT[kind]&&HAP_LINES[hapQ.kind]) {}      // (top tier) a word on screen (praise, a goal) never takes a line clear's own pattern away
+  else if(HAP_LINES[kind]&&HAP_SOFT[hapQ.kind]) hapQ=e;
   else if(e.p>hapQ.p) hapQ=e;
 }
 function hapFlush(){
   const e=hapQ, placed=hapPlaced; hapQ=null; hapPlaced=false; if(!e) return;
-  if(hapRun){ if(e.p<hapRun.p) return; hapStop(); }     // a pattern still playing: a weaker moment is dropped, a stronger one (or another like it) cuts the rest off
+  if(hapRun){ if(e.p<hapRun.p||(HAP_SOFT[e.kind]&&HAP_LINES[hapRun.kind])) return; hapStop(); }     // a pattern still playing: a weaker moment is dropped, a stronger one (or another like it) cuts the rest off
   let steps=e.steps.map(([t,s])=>[t+e.at,s]);
   if(placed&&(e.kind==='clear'||e.kind==='combo'))       // a piece that lands and clears: the thump at once, then the clear, far enough behind to be felt apart
     steps=[...HAPTIC.place[1],...e.steps.map(([t,s])=>[t+Math.max(e.at,CFG.HAP_AFTER_PLACE),s])];
-  hapPlay(e.p,steps.sort((x,y)=>x[0]-y[0]));
+  hapPlay(e.p,steps.sort((x,y)=>x[0]-y[0]),e.kind);
 }
 // Each step is timed from the one before (not all from the start), so a busy frame that holds one back never bunches it into the next.
-function hapPlay(p,steps){
-  const run={p,timer:0}; hapRun=run;
+function hapPlay(p,steps,kind){
+  const run={p,timer:0,kind}; hapRun=run;
   const go=k=>{
     if(hapRun!==run) return;
     if(k===steps.length-1) hapRun=null;

@@ -116,7 +116,7 @@ function crumbSay(txt,ms,kind,force,over,key){
   const now=performance.now();
   if(!force&&now-say.last<CFG.TALK_GAP) return false;
   if(!force&&!over&&state==='play'){                       // (top tier) Crumb speaks less: never mid-streak, and one line per few trays
-    if(combo>=2&&!STREAK_OK[key]) return false;          // (a line about the streak itself may speak: its last life, the Avalanche it brought down)
+    if(!STREAK_OK[key]&&(slams.length||banners.length||bands.length)) return false;   // never over a headline (a line about the streak itself may: its last life, the Avalanche)
     if(trayNo-(say.tray|0)<CFG.TALK_TRAYS&&say.tray!==undefined) return false;
   }
   if(state==='play') say.tray=trayNo;

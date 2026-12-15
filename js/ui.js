@@ -48,6 +48,7 @@ function loadSkinSave(){
     if(typeof o.dares==='boolean') CFG.DARES=o.dares;                 // (dares) Crumb's dares
     if(o.tiltPicked===true && typeof o.tilt==='boolean'){ tiltPicked=true; CFG.TILT=o.tilt; }   // (toy) lean the phone and it rolls; legacy unmarked saves start off
     if(typeof o.classic==='boolean') setFeel(o.classic?'A':'B');     // Settings > Classic drag (A); off or never set: the new drag (B)
+    if(o.dg===2.5) o.dg=2;                                         // (top tier) Fastest is gone: a player who picked it keeps the fastest there is
     if(DRAG_GAINS.some(g=>g[0]===o.dg)) CFG.DRAG_GAIN=o.dg;          // Settings > Drag speed; never set (or not one of the four): CFG's default
     if(typeof o.av2==='boolean') CFG.AVALANCHE=o.av2;                // (Avalanche) the board falls on a streak (`ava` was the off-by-default trial: ignored, so everyone gets it once)
     if(typeof o.gold==='boolean') CFG.SPECIALS.golden=o.gold;        // the golden hand, on a player switch
@@ -282,6 +283,17 @@ function feelStats(p){
     +` · mean dr ${mean('dr')} dc ${mean('dc')} · line nearby ${C.filter(e=>e.altClr).length} · near miss ${D.filter(e=>e.nearRet).length}`
     +` · queued ${D.filter(e=>e.q).length} · first frame ${f1.length?f1[f1.length>>1]+' ms':'-'}`;
 }
+// (top tier) The drag-speed test: the same log split by gain, so a few games at Fast and a few at Faster say which one her
+// hands are quicker and surer with. Per gain: drags, median ms from touch to drop, pieces sent home (aimed but no slot), and
+// drops whose landing differed from the ghost she last saw. Faster with more misses loses.
+function gainStats(){
+  const D=dlog.buf.filter(e=>e.type==='d'&&e.p==='B'&&e.gn), by={};
+  for(const e of D) (by[e.gn]||(by[e.gn]=[])).push(e);
+  const pct=(a,b)=>b?Math.round(a*100/b)+'%':'-', med=a=>{ a=a.slice().sort((x,y)=>x-y); return a.length?a[a.length>>1]:'-'; };
+  const rows=Object.keys(by).sort().map(g=>{ const A=by[g], C=A.filter(e=>e.kind==='commit'), R=A.filter(e=>e.kind==='return');
+    return `${g}x: ${A.length} drags · median ${med(C.map(e=>e.ms))} ms · sent home ${pct(R.length,C.length+R.length)} · ghost differed ${pct(C.filter(e=>String(e.dSlot)!==String(e.cSlot)).length,C.length)}`; });
+  return rows.length?'Drag speed test\n'+rows.join('\n'):'Drag speed test: no drags with the new drag yet';
+}
 function renderFeelLab(){
   const box=el('feelLab'); if(!box) return;
   dragLogSave();                                      // the panel is open, no piece is held: a safe moment to write the log down
@@ -304,7 +316,7 @@ function renderFeelLab(){
   const out=document.createElement('p'); out.id='feelOut'; out.style.cssText='margin:0;font-size:11px;line-height:1.35;opacity:.8;white-space:pre-wrap;text-align:left';
   out.textContent=`Key: Feel 1 = A (the drag as it was), Feel 2 = B (the new drag). Ghost 1 = gem, Ghost 2 = matte.\n`
     +`Now: Feel ${feel} (${CFG.FEEL_PRESET}), Ghost ${ghost} (${CFG.GHOST_STYLE}).\n`
-    +`Log: ${dlog.buf.length} of ${DLOG_MAX} entries, ${lost} queued presses dropped.\n${feelStats('A')}\n${feelStats('B')}\n`
+    +`Log: ${dlog.buf.length} of ${DLOG_MAX} entries, ${lost} queued presses dropped.\n${feelStats('A')}\n${feelStats('B')}\n${gainStats()}\n`
     +(last?'Last: '+(last.type==='q'?`queued press (${last.why}) ended ${last.out} after ${last.qMs} ms`
       :`${last.p} ${last.kind}${last.cSlot?' at row '+last.cSlot[0]+' col '+last.cSlot[1]:''}, ${last.ms} ms, ${last.dist} cells${last.q?', queued '+last.qMs+' ms ('+last.q+')':''}`)+'\n':'')
     +(d?`Frames while dragging: ${d.fps} fps, ${d.late}% late, worst ${d.worst} ms (${d.n} frames)`:'No drag frames yet');
