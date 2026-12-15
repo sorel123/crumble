@@ -5984,7 +5984,11 @@ test('haptics: a clear is the placement thump then a HEAVY pulse per line (at mo
   assert.ok(a[1][0] >= 88 && gaps(a).slice(1).every(d => d >= 70 && d <= 140), `...75 ms apart: ${JSON.stringify(a)}`);
   await page.evaluate(() => { Sfx.place(1); Sfx.clear(5, 0); });
   a = await take();
-  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY'], 'five lines: still three pulses');
+  assert.deepEqual(names(a).slice(0, 4), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY'], 'five lines: still three pulses (a goal reached on the way waits for them)');
+  await page.evaluate(() => { Sfx.place(1); Sfx.clear(3, 0); setTimeout(() => haptic('achieve'), 120); });
+  a = await take(700);
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY', 'notify:SUCCESS'], 'a goal reached mid-clear: its buzz comes after the last pulse, never instead of one');
+  assert.ok(a[4][0] - a[3][0] >= 70, `...a gap after it: ${JSON.stringify(a)}`);
   await page.evaluate(() => { Sfx.place(1); Sfx.combo(2, 2, 0); });
   assert.deepEqual(names(await take()), ['MEDIUM', 'HEAVY', 'HEAVY'], 'a small combo: its lines\' pulses, no rumble');
   await page.evaluate(() => { Sfx.place(1); Sfx.combo(CFG.BIG_COMBO, 2, 0); });
