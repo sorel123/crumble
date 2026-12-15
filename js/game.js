@@ -564,7 +564,7 @@ function startDrag(id,x,y,pt,q){
         // the rest is for the drag log only
         t0,q:q?q.why:'',qMs:q?Math.max(1,Math.round(now-t0)):0,tapOx:(downX-homeX)/cell,tapOy:(downY-homeY)/cell,clx,cly,
         path:(q?q.path:0),hist:[{t:now,x,y}],f1:-1,g1:-1,dSlot:null,dT:-1,mSlot:null,pSlot:null,slotT:now};
-  if(rel){ const p=dragClamp(downX+ox+gn*(x-downX),downY+oy+gn*(y-downY)); drag.px=p.x; drag.py=p.y; }   // the home, plus what a queued press has already travelled (times the gain)
+  if(rel){ const p=dragClamp(downX+ox+gn*(x-downX),downY+oy+gn*(dragY(y)-dragY(downY))); drag.px=p.x; drag.py=p.y; }   // the home, plus what a queued press has already travelled (times the gain)
   updateSlot(); drag.mSlot=drag.slot; hesPick(); guideTouch(); hapSelect('start');
   drag.tick=1;                                        // from here on, a new landing cell ticks
   Sfx.pickup(); if(tray[i]&&tray[i].s.star) Sfx.starPick();
@@ -582,7 +582,7 @@ function onMove(e){
   if(!drag||paused||e.pointerId!==drag.id) return;
   const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
   drag.path+=Math.hypot(dx,dy);
-  if(drag.rel){ const p=dragClamp(drag.px+drag.gn*dx,drag.py+drag.gn*dy); drag.px=p.x; drag.py=p.y; }   // (drag speed) the piece moves gain times the finger's step, then is kept in its box
+  if(drag.rel){ const p=dragClamp(drag.px+drag.gn*dx,drag.py+drag.gn*(dragY(e.clientY)-dragY(drag.y))); drag.px=p.x; drag.py=p.y; }   // (drag speed) the piece moves gain times the finger's step, then is kept in its box
   drag.x=e.clientX; drag.y=e.clientY;
   if(!drag.armed&&Math.hypot(drag.x-drag.downX,drag.y-drag.downY)>=CFG.TAP_GUARD*cell) drag.armed=true;
   drag.hist.push({t:performance.now(),x:drag.x,y:drag.y}); if(drag.hist.length>12) drag.hist.shift();
@@ -625,13 +625,17 @@ function sendBack(){
 // its box a turn of the finger brings it back at once, with no dead zone. Gain 1 is the drag as it was: finger + offset, unclamped.
 // For any finger point (x,y) this answers where the piece would be if the finger went there from drag.x, drag.y (slotAt, the log's uSlot).
 function floatPosAt(x,y,s){
-  if(drag.rel) return drag.gn===1?{x:x+drag.ox, y:y+drag.oy}:dragClamp(drag.px+drag.gn*(x-drag.x),drag.py+drag.gn*(y-drag.y));
+  if(drag.rel) return drag.gn===1?{x:x+drag.ox, y:y+drag.oy}:dragClamp(drag.px+drag.gn*(x-drag.x),drag.py+drag.gn*(dragY(y)-dragY(drag.y)));
   return {x, y:y-cell*drag.lift*easeOutCubic(drag.g)-s.rows*cell/2};
 }
 function floatPos(){ return floatPosAt(drag.x,drag.y,tray[drag.i].s); }
 // (drag speed) The box a relative drag keeps the piece's centre in, so a fast finger can't fling it out of reach: one cell past
 // the board on the left, right and top, and down to its home or the tray's middle, whichever is lower, so it can always be
 // pulled back down to the tray to cancel. Only a gain above 1 uses it.
+// A press can land in the strip under Hb (beside the home bar), where the finger has no room left to pull down. With a gain
+// above 1 the piece is only home again when the finger is back at its touchdown, so up-and-down travel inside that strip is
+// not counted: a finger that comes back down to Hb has the piece at its home, and a flat piece on the last row can still be pulled off.
+const dragY=y=>drag&&drag.gn===1?y:Math.min(y,Hb||H);
 function dragClamp(x,y){
   if(drag.gn===1) return {x,y};
   return {x:clamp(x,bx-cell,bx+B+cell), y:clamp(y,by-cell,Math.max(drag.hy,trayY+trayH/2))};
@@ -654,7 +658,7 @@ function slotAt(x,y,s,cur,reach=CFG.MAGNET_REACH){
       if(d<bd && canPlace(s,r,c,grid)){ bd=d; best={r,c}; }
     }
   // hysteresis: the slot it's in holds until it is clearly out of reach or clearly not the nearest
-  if(cur && canPlace(s,cur.r,cur.c,grid) && cheb(cur.r,cur.c)<=reach+CFG.MAGNET_HOLD && (!best || eu(cur.r,cur.c)<=bd+CFG.MAGNET_HOLD)) return cur;
+  if(cur && canPlace(s,cur.r,cur.c,grid) && cheb(cur.r,cur.c)<=reach+CFG.MAGNET_HOLD && (!best || eu(cur.r,cur.c)<=bd+CFG.MAGNET_HOLD*(drag&&drag.gn||1))) return cur;   // (drag speed) the same finger wobble moves the piece gain times as far, so the nearest-slot hold grows with it
   return best;
 }
 function updateSlot(){

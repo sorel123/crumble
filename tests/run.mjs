@@ -980,7 +980,7 @@ test('feel: the matte ghost draws a flat shape where the gem ghost was', async (
   await play(page); await dealt(page);
   await setup(page, { rows: EMPTY, trayShapes: [9, 3, 0] });
   const g = await geometry(page), f = await fingers(page), from = g.trayCenters[0];
-  const to = touchFor(g, { rows: 2, cols: 2 }, 5.45, 1.45, from, 0);   // the held piece sits off the cell's corner, so the ghost shows there
+  const to = touchFor(g, { rows: 2, cols: 2 }, 5.4, 1.4, from, 0);   // the held piece sits off the cell's corner, so the ghost shows there (clear of the nearest-slot hold, which grows with the drag speed)
   const px = () => page.evaluate(() => { shake = 0; const at = (x, y) => [...ctx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data.slice(0, 3)];
     return { ghost: at(bx + 1.25 * cell, by + 5.25 * cell), empty: at(bx + 5.25 * cell, by + 5.25 * cell) }; });
   const diff = (a, b) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
@@ -1117,13 +1117,11 @@ for (const [size, top, bot] of [['se', 20, 0], ['pro', 62, 34], ['max', 62, 34]]
     // 2. a flat 1x3 lifted from tray centre, tray bottom, safe-area bottom, or 10 pt from glass edge can always cancel above Hb
     const s = { rows: 1, cols: 3 };
     for (const [label, y] of [['tray centre', g.trayCenters[1].y], ['tray bottom', T.bot], ['safe-area bottom', safeY], ['10 pt from glass', H - 10]]) {
-      // a press below Hb (in the home bar's strip) at a gain above 1: the piece is back at its home only when the finger is back
-      // at the touchdown, which is below Hb, so pulling down to Hb leaves it gain x (touchdown - Hb) short. dragOyMax() was sized
-      // for gain 1, so that press is checked at gain 1 (the others at the default gain)
-      const gain = label === '10 pt from glass' ? 1 : g.gain;
-      await page.evaluate(k => { CFG.DRAG_GAIN = k; }, gain);
+      // a press below Hb (in the home bar's strip): at a gain above 1 the finger's travel inside that strip is not counted (dragY),
+      // so the piece is at its home with the finger at Hb and every depth can cancel at the default gain
+      const gain = g.gain;
       await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] });
-      const to = touchFor({ ...g, gain }, s, 7, 2, { x, y }, 1);
+      const to = touchFor({ ...g, gain }, s, 7, 2, { x, y: gain === 1 ? y : Math.min(y, g.Hb) }, 1);
       await f.down(1, x, y);
       await f.move(1, to.x, to.y, 4); await frames(page, 2);
       assert.deepEqual((await dragView(page)).slot, { r: 7, c: 2 }, `${label}: acquires row 7`);
