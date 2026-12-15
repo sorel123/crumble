@@ -170,7 +170,7 @@ function migrateScale(){
 }
 
 /* ═══════ best score + lifetime stats — their own key, loaded before the unlock check ═══════ */
-const stats={games:0,lines:0,placed:0,sweeps:0,bestCombo:0,totalScore:0,bonuses:0,starSeen:0,escapes:0,farStop:0};   // bonuses: bonus runs earned; farStop: (sky bite) the farthest Endless journey stop + 1 (0: none yet; older saves)
+const stats={games:0,lines:0,placed:0,sweeps:0,bestCombo:0,totalScore:0,bonuses:0,starSeen:0,escapes:0,farStop:0,ends:0};   // (top tier) ends: finished Endless games, for the introductions (CFG.INTRO_*)   // bonuses: bonus runs earned; farStop: (sky bite) the farthest Endless journey stop + 1 (0: none yet; older saves)
 function saveStats(){
   try{ localStorage.setItem(STATS_STORE,JSON.stringify({v:1,best:Math.max(best,state==='play'&&mode==='endless'?score:0),...stats})); }catch(e){}
   cloudDirty();                                     // (1.1 F) the iCloud backup follows, a few seconds later
@@ -180,6 +180,7 @@ function loadStats(){
     const o=JSON.parse(localStorage.getItem(STATS_STORE)||'{}');
     if(isInt(o.best,0,1e9)) best=o.best;
     for(const k in stats) if(isInt(o[k],0,1e12)) stats[k]=o[k];
+    if(!isInt(o.ends,0,1e12)) stats.ends=stats.games;   // (top tier) a save from before the count: every game it played counts as finished, so nothing it knew goes away
   }catch(e){}
 }
 

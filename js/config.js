@@ -224,7 +224,8 @@ const CFG = {
   FEEL_LAB:       false,  // the hidden test panel (five taps on the Settings note) and the local drag log. false in any store build; a test build may turn it on
   FEEL_PRESET:    'B',    // 'B' = the new drag (default), 'A' = the classic drag (setFeel() in game.js copies FEEL[preset] over the four keys; the four below are B's)
   DRAG_REL:       true,   // touch and pen: the piece jumps to a fixed home above its tray slot, then moves DRAG_GAIN times as far as the finger does. A mouse keeps MOUSE_LIFT
-  DRAG_GAIN:      2.0,    // (drag speed) the relative drag only: the piece travels this many times the finger's move, like a pointer's sensitivity (1 = as far as the finger, the drag as it was). The player picks 1, 1.5, 2 or 2.5 in Settings > Drag speed (DRAG_GAINS in ui.js). Never the mouse or the classic drag
+  DRAG_GAIN:      1.5,    // (top tier) 1.5 by default: three of four seats, about 30 pt of finger per cell on a 390 pt phone; 2x stays a choice. Her timed test decides
+  // (drag speed, was 2.0) the relative drag only: the piece travels this many times the finger's move, like a pointer's sensitivity (1 = as far as the finger, the drag as it was). The player picks 1, 1.5, 2 or 2.5 in Settings > Drag speed (DRAG_GAINS in ui.js). Never the mouse or the classic drag
   TAP_GUARD:      0.25,   // cells the finger must travel (straight line from touchdown) before a relative drag can have a landing slot (guess; taps went back on the phone)
   HOME_Y_OFF:     0.07,   // the home's centre is this many cells below the board's bottom edge (measured from reference recordings)
   DRAG_OX_MAX:    1.35,   // most the home may sit sideways from the touchdown, in cells (guess; just over the slot's half width of 1.333, so only an empty-slot handoff is clamped)
@@ -270,7 +271,7 @@ const CFG = {
 
   // the specials, one switch each (plan 4.5). Each comes back on once it has been rebuilt to be a real highlight:
   // All four specials are back (bonus trays 6.2, star 4.5b, golden hand 4.5c, transformations-as-achievements 4.5d). special(name) reads these.
-  SPECIALS: {bonus:true, star:true, golden:true, transform:true},
+  SPECIALS: {bonus:false, star:true, golden:true, transform:true},   // (top tier) the x2 bonus meter is off: the weakest of the live systems, and a pill under the tray all game
   SPECIAL_FROM_TRAY: 6,  // no special before this tray number (plan 3.1: the opening is calm); see specialOk()
   BIG_COMBO: 3,          // the loud celebration (COMBO slam, score orbs, COLOR GONE band, fireworks, punch zoom) starts at this combo; every clear below it is calm: a squash, point tags and one praise word
 
@@ -374,17 +375,25 @@ const CFG = {
   REPORT_CUTS:       [0,25,35,45,55,65,75,84,92],   // (report) the mark each grade starts at: D, C, C+, B-, B, B+, A-, A, A+. A new best is never below A- (REPORT_CUTS[6])
   REPORT_CANNON:     10,     // (report) gems one cannonball must break for "that cannonball carried you."
   QUIET_START:       true,   // (quiet) Endless: until the second sky stop (Day) no Volcano or other transformation, no cannonball charge and no bonus meter (hidden); the combo, fire, sweeps, Avalanche, dares and the cookie are as ever (game.js quietNow)
+  INTRO_BY_GAMES:    true,   // (top tier) Endless brings its systems in by finished games, not inside one run: game 1 is the board, combos, the sky and Crumb
+  INTRO_DARES:       2,      // ...Crumb's dares and the cookie on the board from the 3rd game (2 finished)
+  INTRO_CANNON:      4,      // ...the cannonball charge from the 5th game (the crumb is a toy before that)
+  INTRO_AVA_STOP:    3,      // ...Avalanche once a run has reached Golden hour (stats.farStop is stop + 1)
+  SLUNG_QUIET:       true,   // (top tier) after the player's first slingshot, a charged Crumb glows without the "PULL ME BACK!" words (the last chance keeps them)
+  TALK_TRAYS:        3,      // (top tier) Crumb's own lines (not the forced ones: game over, the toy's moments, idle signs) at most once per this many trays, and never mid-streak
+  ONE_EVENT:         true,   // (top tier) at most one board event per clear: a new look (transform), an Avalanche or the crumb's cannon charge. Later ones wait (the charge comes on the next clear) or are not rolled (Avalanche); nothing earned is lost
   AVALANCHE:         true,   // (Avalanche) Endless: a clear deep in a streak may bring the whole board down; rows that fill clear and it falls again (js/avalanche.js). On by default since 2026-11-14
   AVA_COMBO:         4,      // (Avalanche) the streak it can start from
   AVA_CHANCE:        .3,     // (Avalanche) odds at AVA_COMBO ...
   AVA_STEP:          .1,     // ... plus this per combo step above it ...
   AVA_MAX:           .7,     // ... up to this. A roll, never a rule
   AVA_MIN_MOVE:      6,      // (Avalanche) only when at least this many gems would fall
-  AVA_G:             .016,   // (Avalanche) gravity, cells per frame squared
-  AVA_LEAD:          10,     // (Avalanche) frames after the clear's own pop before the rumble
-  AVA_RUMBLE:        22,     // (Avalanche) frames the board shakes before it lets go
+  AVA_G:             .028,   // (Avalanche) gravity, cells per frame squared
+  AVA_LEAD:          4,      // (Avalanche) frames after the clear's own pop before the rumble
+  AVA_RUMBLE:        8,      // (Avalanche) frames the board shakes before it lets go
   AVA_BEAT:          6,      // (Avalanche) frames a landed row waits before it breaks
   AVA_GAP:           10,     // (Avalanche) frames between a chain clear and the next fall
+  AVA_PRESS_ENDS:    true,   // (top tier) a press on the tray while the board is falling ends the picture at once and picks the piece up (the grid is already settled): no felt lock
   AVA_LEAN:          true,   // (Avalanche) with tilt live, a leaned phone sends the gems to the low wall and full columns clear (else it falls down)
   AVA_LEAN_MIN:      .3,     // (Avalanche) the lean that counts, share of gravity (.3 = about 17 degrees; held in the hand reads under ~.15, a deliberate 25 degree lean ~.42)
   FX_TIMELAPSE:      true,   // (7.5g) the run's boards are recorded (capped, in the run save) and replay on the game-over card (js/timelapse.js)

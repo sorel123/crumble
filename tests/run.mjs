@@ -780,9 +780,10 @@ test('drag speed: at gain 1 the piece moves exactly as far as the finger, as bef
   }
   await f.move(1, from.x, from.y, 3); await f.up(1);
 });
-test('drag speed: at gain 2 a finger move of d cells moves the piece 2d cells; the default is 2', async ({ page }) => {
+test('drag speed: at gain 2 a finger move of d cells moves the piece 2d cells; the default is 1.5', async ({ page }) => {
   await play(page); await dealt(page);
-  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 2, 'the default');
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 1.5, 'the default (top tier: 1.5, was 2)');
+  await page.evaluate(() => { CFG.DRAG_GAIN = 2; });
   await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });
   const g = await geometry(page), f = await fingers(page), c = g.cell, from = g.trayCenters[1];
   await f.down(1, from.x, from.y); await frames(page, 2);
@@ -798,6 +799,7 @@ test('drag speed: at gain 2 a finger move of d cells moves the piece 2d cells; t
 });
 test('drag speed: a huge move stops the piece at the edge of its box, and a small move back brings it back at once (no dead zone)', async ({ page }) => {
   await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.DRAG_GAIN = 2; });
   await setup(page, { rows: EMPTY, trayShapes: [0, 0, 0] });
   const g = await geometry(page), f = await fingers(page), c = g.cell, from = g.trayCenters[0];
   const homeY = g.by + g.B + g.homeYOff * c;
@@ -823,6 +825,7 @@ test('drag speed: a huge move stops the piece at the edge of its box, and a smal
 });
 test('drag speed: at gain 2 a piece reaches row 0 and is placed there; one pulled back down below the board goes home', async ({ page }) => {
   await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.DRAG_GAIN = 2; });
   await watchPlace(page);
   for (const [i, shape, s, col] of [[0, 0, { rows: 1, cols: 1 }, 0], [1, 3, { rows: 1, cols: 3 }, 5], [2, 10, { rows: 3, cols: 3 }, 2]]) {
     await setup(page, { rows: EMPTY, trayShapes: [shape, shape, shape] });
@@ -845,13 +848,14 @@ test('drag speed: at gain 2 a piece reaches row 0 and is placed there; one pulle
   assert.deepEqual(await placed(page), [], 'nothing placed');
   assert.equal(await page.evaluate(() => !!tray[1] && !drag), true, 'the piece is back in the tray');
 });
-test('drag speed: Settings > Drag speed (Normal, Fast, Faster, Fastest) saves and restores, is greyed with Classic drag on, and never touches the mouse or the classic drag', async ({ page }) => {
+test('drag speed: Settings > Drag speed (Normal, Fast, Faster) saves and restores, is greyed with Classic drag on, and never touches the mouse or the classic drag', async ({ page }) => {
   await play(page); await dealt(page);
   await openSet(page);
   const ui = () => page.evaluate(() => ({ v: el('dragPick').value, off: el('dragPick').disabled, dim: el('dragTog').classList.contains('dim'), gain: CFG.DRAG_GAIN,
     next: el('dragTog').previousElementSibling.id, saved: (JSON.parse(localStorage.getItem(SKIN_STORE) || '{}')).dg }));
-  assert.deepEqual(await page.evaluate(() => [...el('dragPick').options].map(o => [o.value, o.textContent])), [['1', 'Normal'], ['1.5', 'Fast'], ['2', 'Faster'], ['2.5', 'Fastest']]);
-  assert.deepEqual(await ui(), { v: '2', off: false, dim: false, gain: 2, next: 'classicTog', saved: undefined }, 'a fresh install: Faster (2), right under Classic drag');
+  assert.deepEqual(await page.evaluate(() => [...el('dragPick').options].map(o => [o.value, o.textContent])), [['1', 'Normal'], ['1.5', 'Fast'], ['2', 'Faster']]);
+  assert.deepEqual(await ui(), { v: '1.5', off: false, dim: false, gain: 1.5, next: 'classicTog', saved: undefined }, 'a fresh install: Fast (1.5), right under Classic drag');
+  await page.selectOption('#dragPick', '2');
   await page.selectOption('#dragPick', '1.5');
   assert.deepEqual(await ui(), { v: '1.5', off: false, dim: false, gain: 1.5, next: 'classicTog', saved: 1.5 }, 'picked and saved');
   await closeSet(page);
@@ -872,7 +876,7 @@ test('drag speed: Settings > Drag speed (Normal, Fast, Faster, Fastest) saves an
   await closeSet(page);
   await page.evaluate(() => { const o = JSON.parse(localStorage.getItem(SKIN_STORE)); o.dg = 7; localStorage.setItem(SKIN_STORE, JSON.stringify(o)); });
   await reload(page);
-  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 2, 'a saved value that is not one of the four: the default');
+  assert.equal(await page.evaluate(() => CFG.DRAG_GAIN), 1.5, 'a saved value that is not one of the three: the default');
   // the mouse and the classic drag: the piece is at the finger, whatever the gain
   await page.waitForFunction(() => state === 'play' && !dealing);
   await setup(page, { rows: EMPTY, trayShapes: [10, 10, 10] });
@@ -1354,9 +1358,9 @@ test('trays 1-5 never carry a special, even with every special on; from tray 6 t
   assert.equal(r.earlyTransform, false, 'an achievement cannot start a transformation in the opening either');
 });
 
-test('one switch per special: all four are on; transformations are three-plus-one named achievements', async ({ page }) => {
+test('one switch per special: star, golden and transform on, the x2 bonus off (top tier); transformations are three-plus-one named achievements', async ({ page }) => {
   await play(page);
-  assert.deepEqual(await page.evaluate(() => CFG.SPECIALS), { bonus: true, star: true, golden: true, transform: true });
+  assert.deepEqual(await page.evaluate(() => ({ ...CFG.SPECIALS, bonus: __topDefault.bonus })), { bonus: false, star: true, golden: true, transform: true }, '(top tier) the x2 bonus meter is off by default');
   const r = await page.evaluate(() => {
     starForced = true;
     let stars = 0;
@@ -1973,7 +1977,7 @@ test('game-over card (8.1): the Second chance offer is marked one-time, then onl
   await play(page); await dealt(page);
   await page.evaluate(() => { score = 500; rescuesUsed = 0; gameOver(); });
   await page.waitForSelector('#overCard:not([hidden])');
-  assert.deepEqual(await cardState(page), { title: 'Out of moves', second: true, btn: 'Second chance', note: 'Clears space so you can keep this run. Once per game.', again: 'Play again', againCta: false, home: 'Home' });
+  assert.deepEqual(await cardState(page), { title: 'Out of moves', second: true, btn: 'Second chance', note: 'Clears space so you can keep this run. Once per game.', again: 'Play again', againCta: true, home: 'Home' });
   await page.click('#reviveBtn');
   assert.equal(await page.evaluate(() => state), 'play');
   await dealt(page);
@@ -1998,7 +2002,7 @@ test('game-over card (8.1): Daily and Adventure use the same card', async ({ pag
   await page.evaluate(() => { mode = 'daily'; start(); }); await dealt(page);
   await page.evaluate(() => { score = 400; rescuesUsed = 0; gameOver(); });
   await page.waitForSelector('#overCard:not([hidden])');
-  assert.deepEqual(await cardState(page), { title: 'Out of moves', second: true, btn: 'Second chance', note: 'Clears space so you can keep this run. Once per game.', again: 'Play again', againCta: false, home: 'Home' });
+  assert.deepEqual(await cardState(page), { title: 'Out of moves', second: true, btn: 'Second chance', note: 'Clears space so you can keep this run. Once per game.', again: 'Play again', againCta: true, home: 'Home' });
   await page.click('#reviveBtn'); await dealt(page);
   await page.evaluate(() => { gameOver(); });
   await page.waitForSelector('#overCard:not([hidden])');
@@ -3125,7 +3129,7 @@ const chalStart = async (page, seed) => {
 };
 
 test('Challenge: the fourth mode tile opens its card; Today\'s challenge starts a 12-tray round with the next medal and the tray in the HUD', async ({ page }) => {
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#startCard .homeGrid .tile b')].map(b => b.textContent).join(',')), "Crumb's Bakery,Adventure,Daily,Challenge,Goals");
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#startCard .homeGrid .tile b')].map(b => b.textContent).join(',')), "Adventure,Daily,Challenge,Goals,Crumb's Bakery");
   assert.ok(await page.evaluate(() => el('startSettings').getBoundingClientRect().bottom <= innerHeight), 'Settings still fits under the tiles');
   await page.click('#startChal'); await page.waitForSelector('#chalCard:not([hidden])');
   assert.deepEqual(await page.evaluate(() => ({ cont: el('chalCont').hidden, today: el('chalToday').className })), { cont: true, today: 'cta' });
@@ -5362,6 +5366,7 @@ test('Avalanche lean: the way is fixed when it fires (leaning back mid-slide cha
 test('Avalanche lean: the first avalanche down with tilt live says "next time, lean the phone." once (saved); not before tilt is live; a sideways one gets its own line', async ({ page }) => {
   await play(page);
   await dealt(page);
+  await page.waitForFunction(() => !document.querySelector('.crumbleFx'), null, { timeout: 4000 });   // (top tier) the crumb is on screen: a quicker fall no longer outlasts the opening logo
   const drop = async (lean, tilt) => {
     await page.waitForFunction(() => !ava.live && !dealing, null, { timeout: 8000 });
     await frames(page, 3);
@@ -8871,7 +8876,9 @@ const SHIPPED = { shipped: true };
 const shErrors = errors => errors.filter(e => !/net::ERR_FAILED/.test(e));
 // a player who has finished the guided first game: the flag the game itself writes, then a fresh load
 const shReturning = async page => {
-  await page.evaluate(() => localStorage.setItem('crumble.guide', '1'));
+  await page.evaluate(() => { localStorage.setItem('crumble.guide', '1');
+    // (top tier) a returning player who has finished a few games and reached Golden hour, so the introductions are all in
+    localStorage.setItem(STATS_STORE, JSON.stringify({ v: 1, best: 0, games: 6, ends: 6, farStop: 4 })); });
   await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell);
 };
 // the scripted player: the drop that clears the most lines, then the one with the most filled neighbours (walls count)
@@ -8948,7 +8955,7 @@ test('as shipped: 80 scripted drops of Endless: every drop lands where aimed, th
   assert.deepEqual(shErrors(errors), [], 'no page error');
 }, SHIPPED);
 
-test('as shipped: a press on a tray piece made while an Avalanche is falling is picked up when the tray unlocks and lands where aimed', async ({ page, errors }) => {
+test('as shipped: a press on a tray piece made while an Avalanche is falling ends the fall, is picked up at once and lands where aimed', async ({ page, errors }) => {
   await shReturning(page);
   await play(page); await dealt(page);
   await watchPlace(page);
@@ -8967,9 +8974,7 @@ test('as shipped: a press on a tray piece made while an Avalanche is falling is 
   await f.down(1, from.x, from.y);
   await f.move(1, to.x, to.y, 3);
   await frames(page, 3);
-  assert.deepEqual(await page.evaluate(() => [!!drag, ava.live, pendingPress && pendingPress.why]), [false, true, 'ava'], 'nothing is picked up mid-fall; the press waits');
-  await page.waitForFunction(() => !ava.live, null, { timeout: 5000 });
-  await page.waitForFunction(() => drag && drag.i === 1, null, { timeout: 2000 });
+  assert.deepEqual(await page.evaluate(() => [!!drag && drag.i, ava.live, pendingPress]), [1, false, null], '(top tier) the press ends the fall at once and picks the piece up: no wait');
   await frames(page, 10);
   assert.deepEqual((await dragView(page)).slot, { r: 3, c: 3 }, 'the drag starts where the finger is now');
   await f.up(1);
@@ -9063,6 +9068,95 @@ for (const size of ['se', 'max'])
     assert.ok(await page.evaluate(() => grid.length === 8 && grid.every(row => row.length === 8)), 'nothing off the board');
     assert.deepEqual(shErrors(errors), [], 'no page error');
   }, { ...SHIPPED, viewport: SIZES[size] });
+
+/* ═══════ Top tier (meeting 2026-12-15): the agreed changes ═══════ */
+const topOn = page => page.evaluate(() => { window.__introAll = false; Object.assign(CFG, { SLUNG_QUIET: __topDefault.SLUNG_QUIET, INTRO_BY_GAMES: __topDefault.INTRO_BY_GAMES, ONE_EVENT: __topDefault.ONE_EVENT, TALK_TRAYS: __topDefault.TALK_TRAYS, AVA_PRESS_ENDS: __topDefault.AVA_PRESS_ENDS }); CFG.SPECIALS.bonus = __topDefault.bonus; });
+test('top tier: the real defaults (x2 meter off, introductions by games, one event per drop, talk budget, a press ends the fall, drag 1.5x)', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => ({ ...__topDefault, gain: CFG.DRAG_GAIN })),
+    { INTRO_BY_GAMES: true, ONE_EVENT: true, TALK_TRAYS: 3, bonus: false, AVA_PRESS_ENDS: true, SLUNG_QUIET: true, gain: 1.5 });
+});
+test('top tier: headlines (COMBO n, banners, praise, COLOR GONE) sit in the band between the board and the tray, and step aside for a held piece', async ({ page }) => {
+  await play(page); await dealt(page);
+  const r = await page.evaluate(() => { const sl = annSlot(); return { y: sl.y, h: sl.h, top: by + B, tray: trayY }; });
+  assert.ok(r.y - r.h / 2 >= r.top && r.y + r.h / 2 <= r.tray, `the slot ${JSON.stringify(r)} is below the board and above the tray`);
+  assert.ok(r.h >= 18, 'room for a line at 390x844');
+  await page.evaluate(() => { pushBanner('TEST', 'sub', '#fff'); });
+  await frames(page, 3);
+  await setup(page, { rows: EMPTY, trayShapes: [0, 0, 0] });
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[1];
+  await f.down(1, from.x, from.y); await frames(page, 3);
+  assert.equal(await page.evaluate(() => annAlpha(annSlot())), 0, 'a piece held at its home (over the band): the line steps aside');
+  await f.move(1, from.x, from.y - 4 * g.cell, 4); await frames(page, 3);
+  assert.equal(await page.evaluate(() => annAlpha(annSlot())), 1, 'the piece up over the board: the line is back');
+  await f.up(1);
+});
+test('top tier: a small phone keeps the slot inside the space it has', async ({ page }) => {
+  await play(page); await dealt(page);
+  const r = await page.evaluate(() => { const sl = annSlot(); return { y: sl.y, h: sl.h, by, B, trayY, hudH }; });
+  assert.ok(r.h >= 14 && (r.y + r.h / 2 <= r.trayY || r.y + r.h / 2 <= r.by), JSON.stringify(r));
+}, { viewport: SIZES.se });
+test('top tier: Endless introductions count finished games; an older save counts every game it played', async ({ page }) => {
+  await topOn(page);
+  await page.evaluate(() => { stats.ends = 0; stats.farStop = 0; });
+  await play(page); await dealt(page);
+  const at = () => page.evaluate(() => ({ dares: daresOn(), ava: (() => { combo = 9; return CFG.INTRO_BY_GAMES && (stats.farStop | 0) < CFG.INTRO_AVA_STOP; })(), cannon: introAt(CFG.INTRO_CANNON) }));
+  assert.deepEqual(await at(), { dares: false, ava: true, cannon: false }, 'game 1: no dares, no Avalanche, no cannon charge');
+  await page.evaluate(() => { stats.ends = 2; });
+  assert.deepEqual(await at(), { dares: true, ava: true, cannon: false }, 'game 3: dares');
+  await page.evaluate(() => { stats.ends = 4; stats.farStop = 3; });
+  assert.deepEqual(await at(), { dares: true, ava: false, cannon: true }, 'game 5 and Golden hour reached: all in');
+  const n = await page.evaluate(() => stats.ends);
+  await page.evaluate(() => { gameOver(); });
+  assert.equal(await page.evaluate(() => stats.ends), n + 1, 'a finished Endless game counts');
+  await page.evaluate(() => { localStorage.setItem(STATS_STORE, JSON.stringify({ v: 1, best: 10, games: 7 })); });
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  assert.equal(await page.evaluate(() => stats.ends), 7, 'a save from before the count: its games count as finished');
+});
+test('top tier: one board event per drop: a drop that started a new look does not also charge the crumb', async ({ page }) => {
+  await topOn(page);
+  await play(page); await dealt(page);
+  const r = await page.evaluate(() => { stats.ends = 9; toyRunReset(); evtClear = 1; toyCharge(CFG.CANNON_COMBO); const a = toy.hot;
+    evtClear = 0; toyCharge(CFG.CANNON_COMBO + 1); return [a, toy.hot]; });
+  assert.deepEqual(r, [false, true], 'held back one drop, then charged on the next clear of the streak');
+});
+test('top tier: Crumb keeps quiet mid-streak and between trays; after his first slingshot his glow replaces "PULL ME BACK!"', async ({ page }) => {
+  await topOn(page);
+  await play(page); await dealt(page);
+  const r = await page.evaluate(() => { say.last = -1e9; combo = 3; const streak = crumbSay('hi', 1000);
+    combo = 0; say.last = -1e9; say.tray = undefined; const first = crumbSay('hi', 1000);
+    say.last = -1e9; const again = crumbSay('hi', 1000);
+    say.last = -1e9; const forced = crumbSay('hi', 1000, 'say', true);
+    return { streak, first, again, forced }; });
+  assert.deepEqual(r, { streak: false, first: true, again: false, forced: true });
+  await page.evaluate(() => { localStorage.setItem('crumble.slung', '1'); toySlungV = null; say.until = 0; toy.hot = true; toy.mode = 'rim'; say.key = ''; });
+  await frames(page, 3);
+  assert.equal(await page.evaluate(() => el('crumbSay').hidden || el('crumbSay').textContent === ''), true, 'no PULL ME BACK once slung before');
+  await page.evaluate(() => { toy.hot = false; });
+});
+test('top tier: three hats for playing the Daily on 3, 7 and 14 different days (not a streak)', async ({ page }) => {
+  const r = await page.evaluate(() => { daily.d = {}; const own = () => ['sunhat', 'wizard', 'laurel'].map(closetOwns);
+    const a = own(); ['2026-01-01', '2026-02-11', '2026-03-05'].forEach(k => { daily.d[k] = { s: 1, l: 0, n: 1 }; }); const b = own();
+    for (let i = 10; i < 21; i++) daily.d['2026-04-' + i] = { s: 1, l: 0, n: 1 }; return [a, b, own()]; });
+  assert.deepEqual(r, [[false, false, false], [true, false, false], [true, true, true]]);
+});
+test('top tier: Play again is the big first button on the game-over card, with a Second chance under it; Bakery sits below the modes', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { best = 100; score = 400 * SCORE_SCALE; rescuesUsed = 0; gameOver(); });
+  await page.waitForSelector('#overCard:not([hidden])');
+  const r = await page.evaluate(() => ({ cta: el('againBtn').className, rev: el('reviveBtn').className, before: !!(el('againBtn').compareDocumentPosition(el('reviveBox')) & Node.DOCUMENT_POSITION_FOLLOWING),
+    home: [...document.querySelectorAll('#startCard .homeGrid button')].map(b => b.id) }));
+  assert.deepEqual(r, { cta: 'cta', rev: 'ghost', before: true, home: ['startAdv', 'startDaily', 'startChal', 'startGoals', 'startBakery'] });
+});
+test('top tier: a press on the tray during an Avalanche ends the fall and its pending breaks, and picks the piece up at once', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.AVA_PRESS_ENDS = true; });
+  await setup(page, { rows: EMPTY, trayShapes: [0, 9, 0] });
+  await page.evaluate(() => { ava.live = true; ava.t = 0; ava.end = 200; shatters.push({ r: 0, c: 0, gi: 0, t: -50, t0: -50, av: [] }); pops.push({ x: 0, y: 0, t: -1, txt: '+1' }); });
+  const g = await geometry(page), f = await fingers(page), from = g.trayCenters[1];
+  await f.down(1, from.x, from.y); await frames(page, 2);
+  assert.deepEqual(await page.evaluate(() => [ava.live, !!drag && drag.i, shatters.filter(s => s.t < 0).length, pops.filter(p => p.t < 0).length]), [false, 1, 0, 0]);
+  await f.up(1);
+});
 
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run

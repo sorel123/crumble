@@ -46,6 +46,9 @@ const comboCarries=()=>CFG.COMBO_CARRY&&paced()&&mode!=='challenge'&&!guide;
    Not in Daily, Challenge, Adventure, the Lab or the guided first game (ck.off marks that whole run, cookie.js). */
 const quietNow=()=>!!CFG.QUIET_START&&mode==='endless'&&!guide&&!ck.off&&skyStop()<1;
 let quietHid=false, quietIn=0;                      // the meter is hidden by the quiet opening; when it slides in (ms, fxBusy)
+// (top tier) introductions by finished Endless games (CFG.INTRO_*); other modes are not gated
+const introAt=n=>mode!=='endless'||!CFG.INTRO_BY_GAMES||!!window.__introAll||(stats.ends|0)>=n;   // __introAll: the test harness, set before any script runs
+let evtClear=0;                                     // (top tier) board events this drop has started: a live transform, an Avalanche, a cannon charge
 function triggerTransform(id){
   if(!special('transform') || !ACHIEVE[id] || guide || quietNow()) return;   // (1.1 D) specials stay off in the guided first game; (quiet) and in the quiet opening
   const first=!discoveredWorlds.has(id), live=canGoLive(id), name=TRANSFORMS[id].name;
@@ -54,6 +57,7 @@ function triggerTransform(id){
     if(el('lookGrid').children.length) renderLooks();
   }
   if(live){
+    evtClear++;
     transform={id,remaining:CFG.TRANSFORM_PLACEMENTS};
     startFlip(id,TRANSFORMS[id].skin);
     Sfx.transformShift(); renderPips();
@@ -201,6 +205,7 @@ function sweepPayoff(cleared,lead,quiet){            // returns the bonus; the c
   if(quiet) toySweepSnd(); else Sfx.sweep();
   tension=0;
   if(CFG.FX_SWEEP_SHOW&&!reduce){              // (B) the show; the new sky and look wait for its end
+    for(const p of slams) lead=Math.max(lead,48-p.t);   // never under a COMBO slam still up (a quicker Avalanche can land before it is gone)
     const hold=lead+CFG.SWEEP_SHOW_LEN;
     sweepShow={t:-lead,n:jJumps};          // jJumps: this run's sweeps (draw.js)
     if(jPend) jPend.t=Math.max(jPend.t,hold);
@@ -243,6 +248,7 @@ function place(idx,r,c){
     cols=grid.some(row=>row[c])?[c]:[];
   } else ({rows,cols}=linesFor(grid));
   const total=rows.length+cols.length;
+  evtClear=0;                                        // (top tier) board events started by this drop (CFG.ONE_EVENT)
   let gained=s.n*SCORE_SCALE, swept=false, avaLines=0, colourGone=false, avaHit=false;   // (dares) a colour wiped out, an avalanche fell
   hesPlace(total>0);                               // the hesitation log (save.js): the tray's first drop, timed
 
@@ -358,14 +364,15 @@ function place(idx,r,c){
                sub:slammed?'':combo>1?'COMBO ×'+combo:(total>1?total+' LINES':''),combo,lines:total});
 
     const aDir=s.star?'down':avaDir();             // (lean) which way it would fall, read once, now: the fall keeps it
-    if(!s.star&&avaDue(combo,aDir)){               // (Avalanche) the streak brings the board down: gems fall, lines that fill clear, and again
+    if(!s.star&&!(CFG.ONE_EVENT&&evtClear)&&avaDue(combo,aDir)){   // (top tier) not on a drop that already started a new look
+      evtClear++;               // (Avalanche) the streak brings the board down: gems fall, lines that fill clear, and again
       const combo0=combo, a=avalanche(maxDelay+CFG.AVA_LEAD,lastGi,aDir);
       gained+=a.gained; cleared+=a.cleared; avaLines=a.lines; avaHit=true; maxDelay=Math.max(maxDelay,a.end);
       // each chain clear counts like an ordinary clear: it fills the bonus meter, a combo it reaches can earn Volcano and the star
       for(const [n,cmb] of a.steps) chargeBonus(n,cmb);
       if(a.steps.length){
         if(special('star') && combo>=CFG.STAR_COMBO) starForced=true;
-        if(combo0<CFG.TRANSFORM_COMBO && combo>=CFG.TRANSFORM_COMBO) triggerTransform('volcano');   // (the clear itself already tried, at its own combo)
+        if(combo0<CFG.TRANSFORM_COMBO && combo>=CFG.TRANSFORM_COMBO && !CFG.ONE_EVENT) triggerTransform('volcano');   // (top tier) with one event per drop, the next clear of the streak earns it   // (the clear itself already tried, at its own combo)
       }
       // COLOR GONE for a colour the fall wiped out (the clear's own was paid above). Its words queue right behind the
       // AVALANCHE! banner, so one headline shows at a time and none of it is drawn over the chain's falling gems
@@ -529,6 +536,7 @@ function onDown(e){
   if(stuck&&toyLast()) return;               // (toy) the last chance: no piece fits, the only move is the crumb
   if(labBusy()) return;                      // (Lab) a try is being judged
   if(e.target&&e.target.closest&&e.target.closest('button')) return;
+  if(CFG.AVA_PRESS_ENDS&&avaBusy()&&!dealing&&inTrayZone(e.clientX,e.clientY)&&typeof avaFinish==='function') avaFinish();   // (top tier) a press ends the fall's picture at once
   if(dealing||avaBusy()){                    // taken the moment the new tray appears (stepPending)
     if(pendingPress||!inTrayZone(e.clientX,e.clientY)) return;
     pendingPress={id:e.pointerId,pt:e.pointerType,downX:e.clientX,downY:e.clientY,x:e.clientX,y:e.clientY,

@@ -83,7 +83,8 @@ function hapSelect(k){
   if(!CFG.HAPTICS || !Native.on()) return;
   const h=Native.plugin('Haptics'); if(!h) return;
   try{
-    if(k==='start'){ if(!hapSelOn){ hapSelOn=true; h.selectionStart()?.catch?.(()=>{}); } }
+    if(k==='start'){ hapStop();                         // (top tier) a new pickup cuts off a clear's pattern still playing: the hand is on the next piece
+      if(!hapSelOn){ hapSelOn=true; h.selectionStart()?.catch?.(()=>{}); } }
     else if(k==='end'){ if(hapSelOn){ hapSelOn=false; h.selectionEnd()?.catch?.(()=>{}); } }
     else if(hapSelOn){ const now=performance.now(); if(now-hapSelLast<CFG.SLOT_TICK_MS) return; hapSelLast=now; h.selectionChanged()?.catch?.(()=>{}); }
   }catch(e){}

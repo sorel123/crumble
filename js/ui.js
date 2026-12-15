@@ -183,7 +183,7 @@ function renderLooks(){
 /* ═══════ the player's Settings: look + sound, saved as the player's defaults.
    (The admin panel — tuning, testing — opens from its footer in dev mode.) */
 const SOUND_STYLES=[['original','Original'],['strings','Strings'],['steel','Steel drum'],['bells','Bells']];
-const DRAG_GAINS=[[1,'Normal'],[1.5,'Fast'],[2,'Faster'],[2.5,'Fastest']];   // Settings > Drag speed: CFG.DRAG_GAIN, how far the piece goes for the finger's move
+const DRAG_GAINS=[[1,'Normal'],[1.5,'Fast'],[2,'Faster']];   // (top tier) three choices, not four   // Settings > Drag speed: CFG.DRAG_GAIN, how far the piece goes for the finger's move
 function renderThemes(){
   el('themeGrid').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(CFG.THEME===b.dataset.id)));
 }

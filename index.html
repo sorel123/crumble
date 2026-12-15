@@ -326,7 +326,7 @@
   button.tile b{font-size:16px;font-weight:700}
   button.tile span{font-size:11.5px;font-weight:600;opacity:.75;line-height:1.25}
   button.tile.wide{grid-column:1/-1;flex-direction:row;gap:12px;min-height:62px;padding:7px 12px;border-color:rgba(255,255,255,.35);
-        background:linear-gradient(90deg,rgba(112,58,160,.9),rgba(214,84,138,.9) 60%,rgba(240,150,78,.9))}   /* (rebrand) Crumb's Bakery, up front on both home cards */
+        background:linear-gradient(90deg,rgba(112,58,160,.42),rgba(214,84,138,.32) 60%,rgba(240,150,78,.28))}   /* (top tier) Crumb's Bakery: below the modes, a tile among tiles; Play is the one hero */
   button.tile.wide .bkIcons{display:flex;opacity:1;flex:none} button.tile.wide .bkIcons canvas{width:40px;height:40px;margin:0 -4px}
   button.tile.wide .bkTxt{display:flex;flex-direction:column;align-items:flex-start;text-align:left;opacity:1;font-size:inherit;min-width:0}
   button.tile.wide .bkTxt span{opacity:.9}
@@ -706,14 +706,14 @@
   <div class="overlay home" id="startCard">
     <div class="heroSlot"></div>
     <p class="homeStats" id="startStats"></p>
-    <p class="sub" id="startHow">Clear rows and columns with Crumb, or open his Bakery to bake matching treats.</p>
+    <p class="sub" id="startHow">Clear rows and columns with Crumb.</p>
     <button class="cta" id="startBtn">Play</button>
     <div class="homeGrid">
-      <button class="tile wide" id="startBakery" type="button"><span class="bkIcons"><canvas></canvas><canvas></canvas><canvas></canvas></span><span class="bkTxt"><b>Crumb's Bakery</b><span id="startBakerySub"></span></span></button>
       <button class="tile" id="startAdv" type="button"><i>🗺️</i><b>Adventure</b><span id="startAdvSub"></span></button>
       <button class="tile" id="startDaily" type="button"><i>📅</i><b>Daily</b><span id="startDailySub"></span></button>
       <button class="tile" id="startChal" type="button"><i>🏅</i><b>Challenge</b><span id="startChalSub"></span></button>
       <button class="tile" id="startGoals" type="button"><i>🏆</i><b>Goals</b><span id="startGoalsSub"></span></button>
+      <button class="tile wide" id="startBakery" type="button"><span class="bkIcons"><canvas></canvas><canvas></canvas><canvas></canvas></span><span class="bkTxt"><b>Crumb's Bakery</b><span id="startBakerySub"></span></span></button>
     </div>
     <div class="homeRow"><button class="homeSet" id="startSettings" type="button">🎨 Settings</button><button class="homeSet" id="startLab" type="button">🧪 Lab</button><button class="homeSet" id="startCloset" type="button">🎩 Closet</button></div>
     <a class="storeLink" id="storeLink" target="_blank" rel="noopener" hidden>📱 Get Crumble for iPhone</a>
@@ -810,11 +810,11 @@
     <p class="homeStats" id="menuStats"></p>
     <button class="cta" id="menuEndless" type="button"><b>Endless</b><span id="menuBest"></span></button>
     <div class="homeGrid">
-      <button class="tile wide" id="menuBakery" type="button"><span class="bkIcons"><canvas></canvas><canvas></canvas><canvas></canvas></span><span class="bkTxt"><b>Crumb's Bakery</b><span id="menuBakerySub"></span></span></button>
       <button class="tile" id="menuAdv" type="button"><i>🗺️</i><b>Adventure</b><span id="menuAdvSub"></span></button>
       <button class="tile" id="menuDaily" type="button"><i>📅</i><b>Daily</b><span id="menuDailySub"></span></button>
       <button class="tile" id="menuChal" type="button"><i>🏅</i><b>Challenge</b><span id="menuChalSub"></span></button>
       <button class="tile" id="menuGoals" type="button"><i>🏆</i><b>Goals</b><span id="menuGoalsSub"></span></button>
+      <button class="tile wide" id="menuBakery" type="button"><span class="bkIcons"><canvas></canvas><canvas></canvas><canvas></canvas></span><span class="bkTxt"><b>Crumb's Bakery</b><span id="menuBakerySub"></span></span></button>
     </div>
     <div class="homeRow"><button class="homeSet" id="menuSettings" type="button">🎨 Settings</button><button class="homeSet" id="menuLab" type="button">🧪 Lab</button><button class="homeSet" id="menuCloset" type="button">🎩 Closet</button></div>
     <button class="ghost" id="menuClose" type="button">Back to the game</button>
@@ -939,13 +939,13 @@
     <p class="sub" id="overStop" hidden></p>
     <div class="rcBox" id="rcBox" hidden><div class="rcStamp" id="rcStamp" role="img"></div><div class="rcR" id="rcR"><p class="rcLine" id="rcLine"><span class="rcFace" id="rcFace" aria-hidden="true"></span><span class="rcTxt" id="rcTxt"></span></p></div></div>
     <canvas id="tlBoard" hidden role="img" aria-label="Your run as a timelapse. Tap to skip, tap again to replay."></canvas>
+    <button class="cta" id="againBtn">Play again</button>
     <div class="secondChance" id="reviveBox">
-      <button class="cta" id="reviveBtn">Second chance</button>
+      <button class="ghost" id="reviveBtn">Second chance</button>
       <p class="sub" id="reviveNote">Clears space so you can keep this run. Once per game.</p>
     </div>
     <div class="overRow"><button class="ghost" id="shareBtn" type="button" hidden>Share</button>
     <button class="ghost" id="gcOverBtn" type="button" hidden>🏆 Leaderboards</button></div>
-    <button class="ghost" id="againBtn">Play again</button>
     <button class="ghost" id="chalNewBtn" type="button" hidden>New challenge</button>
     <button class="ghost" id="overMenuBtn">Home</button>
   </div>
