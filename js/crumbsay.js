@@ -110,16 +110,16 @@ function sayInit(){
 const sayPick=k=>{ const a=SAY[k]; return a[Math.floor(mascotRnd()*a.length)%a.length]; };
 // show a line for ms. kind: 'say' (bubble) or 'sign'. force skips the gap between lines (the toy's own moments, the idle signs).
 // over: the line shows even while the crumb is charged (in place of the "PULL ME BACK!" bubble), in the charged bubble's colours
-const STREAK_OK={sputter:1,ava:1,avaSide:1,avaHint:1};
+const STREAK_OK={sputter:1,ava:1,avaSide:1,avaHint:1,combo:1};   // his bubble sits above the board, the headline below it
 function crumbSay(txt,ms,kind,force,over,key){
   if(!CFG.FX_CRUMB_TALK||!say.el) return false;
   const now=performance.now();
   if(!force&&now-say.last<CFG.TALK_GAP) return false;
   if(!force&&!over&&state==='play'){                       // (top tier) Crumb speaks less: never mid-streak, and one line per few trays
-    if(combo>=2&&!STREAK_OK[key]) return false;          // (a line about the streak itself may speak: its last life, the Avalanche it brought down)
+    if(!STREAK_OK[key]&&(slams.length||banners.length||bands.length||praises.length)) return false;   // never over a headline (a line about the streak itself may: its last life, the Avalanche)
     if(trayNo-(say.tray|0)<CFG.TALK_TRAYS&&say.tray!==undefined) return false;
   }
-  if(state==='play') say.tray=trayNo;
+  if(state==='play'&&!force) say.tray=trayNo;            // only his own lines spend the budget
   say.txt=txt; say.kind=kind||'say'; say.until=now+(ms||CFG.TALK_MS); say.last=now; say.over=!!over;
   return true;
 }

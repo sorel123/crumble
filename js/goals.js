@@ -19,7 +19,7 @@ const GOAL_FAMILIES=[
   {id:'chal',   rungs:[1,5,15],                   text:n=>n===1?'Win a challenge medal':'Win medals on '+n+' challenges', val:()=>chalRec.won}   // (E1)
 ];
 // (top tier) with the x2 bonus off, its goal is hidden unless the player already earned one (a reached rung stays reached)
-const goalFamilies=()=>GOAL_FAMILIES.filter(f=>f.id!=='bonus'||(CFG.SPECIALS&&CFG.SPECIALS.bonus)||(typeof stats!=='undefined'&&stats.bonuses>0));
+const goalFamilies=()=>GOAL_FAMILIES.filter(f=>f.id!=='bonus'||(CFG.SPECIALS&&CFG.SPECIALS.bonus));   // reached rungs stay reached (and on Game Center); no rung is shown that can't be reached
 const rungId=(f,n)=>f.id+':'+n;
 const addDays=(key,n)=>{ const d=new Date(+key.slice(0,4),+key.slice(5,7)-1,+key.slice(8,10)+n); return dailyKey(d); };
 

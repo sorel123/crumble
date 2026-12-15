@@ -115,7 +115,7 @@ function avalanche(lead,gi0,dir){
   shake=Math.max(shake,13*CFG.SHAKE); hitWait=0;
   if(!reduce) borderFlash={t:-lead,col:'255,179,107'};
   toyPlay(lead/60,t=>{ boom(t,.2); tone(t+.05,{f0:90,f1:48,pdur:.4,dur:.5,vol:.12}); });
-  haptic('sweep');
+  clearTimeout(ava.hap); ava.hap=setTimeout(()=>{ if(ava.live) haptic('avaGo'); },Math.max(350,Math.round((lead+CFG.AVA_RUMBLE)*1000/60)));   // (top tier) felt when the board lets go, not on top of the clear's own thump
   if(typeof toyOn==='function'&&toyOn()&&!reduce&&toy.mode==='rim'&&!masc.fainted){   // a sideways one throws him the way it falls
     toy.mode='air'; toy.vy=-900; toy.vx=(side?sgn:(toy.x<toyXMax()/2?1:-1))*160; toy.va=420; toy.speed=0; toy.bounces=0;
   }
@@ -133,7 +133,7 @@ function avaStep(dt){                                    // draw.js frame(): the
    dropped (sounds already scheduled play out), and the press goes on as an ordinary pickup. No felt lock. */
 function avaFinish(){
   if(!ava.live) return;
-  ava.t=ava.end; avaStep(0);
+  clearTimeout(ava.hap); ava.t=ava.end; avaStep(0);
   for(let i=shatters.length-1;i>=0;i--) if(shatters[i].t<0) shatters.splice(i,1);
   for(const a of [sweeps,lineFlashes,pops]) for(let i=a.length-1;i>=0;i--) if(a[i].t<0) a.splice(i,1);
   shake=Math.min(shake,2);

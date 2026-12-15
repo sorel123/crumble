@@ -326,7 +326,8 @@ function place(idx,r,c){
     if(loud && gone.length && colorsAfter.size>0 && CFG.COLOR_GONE_BONUS>0 && mode!=='lab'){   // (Lab) no points, so no COLOR GONE bonus
       colorBonus=Math.round(CFG.COLOR_GONE_BONUS*gone.length*(1+(combo-1)*0.25));
       gained+=colorBonus;
-      bands.push({t:-(oneV&&!reduce?vEnd:maxDelay+8),txt:gone.length>1?gone.length+' COLORS GONE!':'COLOR GONE!',sub:'+'+colorBonus,
+      bands.push({t:-(oneV?vEnd:maxDelay+8),   // (top tier) Reduce Motion keeps the one-voice order: less motion, never two words on top of each other
+                 txt:gone.length>1?gone.length+' COLORS GONE!':'COLOR GONE!',sub:'+'+colorBonus,
         hues:gone.map(gi=>GEMS[gi].h)});
       if(oneV) vEnd+=66;
       if(!reduce) for(let k=0;k<gone.length+1;k++) spawnFirework(bx+B*(0.2+0.6*Math.random()),by+B*(0.15+0.4*Math.random()),null,maxDelay+10+k*5);
@@ -399,7 +400,7 @@ function place(idx,r,c){
       Sfx.phew(total,beat,combo);                      // (6.5) the clear's own sound plus one stronger accent; it outranks the plain clear raised above
     }
     if(!swept&&!(s.star&&starGems>0)&&praiseFirst) praise(total,combo);   // a star has its own STAR BURST banner
-    if(oneV&&!reduce) bannerWait=Math.max(bannerWait,(swept&&!slammedNow)?0:vEnd);   // (A) PHEW, CLEAN SWEEP, a new look... wait their turn
+    if(oneV) bannerWait=Math.max(bannerWait,(swept&&!slammedNow)?0:vEnd);   // (top tier) with Reduce Motion too   // (A) PHEW, CLEAN SWEEP, a new look... wait their turn
     if(CFG.FX_HERO_STAMP&&!reduce&&!s.star&&(swept||escaped||total>=3||(loud&&total>=2)))   // (C) the piece that made the moment gets a crumb on each gem
       s.cells.forEach(([dr,dc],k)=>stamps.push({x:bx+(c+dc+.5)*cell,y:by+(r+dr+.5)*cell,t:-k*1.5}));
     mascotClear(total,combo,swept,escaped);          // (7.5f) the crumb reacts, sized like the clear
@@ -581,6 +582,7 @@ function startDrag(id,x,y,pt,q){
   return true;
 }
 function stepPending(){                               // called each frame: the deal finished and the player's finger is still down
+  if(pendingPress&&!dealing&&avaBusy()&&!drag&&CFG.AVA_PRESS_ENDS&&typeof avaFinish==='function') avaFinish();   // (top tier) a press that waited out a deal does not then wait out the fall
   if(!pendingPress||dealing||avaBusy()||drag) return;
   const p=pendingPress;
   if(!(state==='play'&&!paused&&!(stuck&&toyLast())&&!labBusy())){ endPending('pause'); return; }
