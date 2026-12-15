@@ -270,7 +270,7 @@ const CFG = {
 
   // the specials, one switch each (plan 4.5). Each comes back on once it has been rebuilt to be a real highlight:
   // All four specials are back (bonus trays 6.2, star 4.5b, golden hand 4.5c, transformations-as-achievements 4.5d). special(name) reads these.
-  SPECIALS: {bonus:false, star:true, golden:true, transform:true},   // (top tier) the x2 bonus meter is off: the weakest of the live systems, and a pill under the tray all game
+  SPECIALS: {bonus:true, star:true, golden:true, transform:true},
   SPECIAL_FROM_TRAY: 6,  // no special before this tray number (plan 3.1: the opening is calm); see specialOk()
   BIG_COMBO: 3,          // the loud celebration (COMBO slam, score orbs, COLOR GONE band, fireworks, punch zoom) starts at this combo; every clear below it is calm: a squash, point tags and one praise word
 

@@ -1356,9 +1356,9 @@ test('trays 1-5 never carry a special, even with every special on; from tray 6 t
   assert.equal(r.earlyTransform, false, 'an achievement cannot start a transformation in the opening either');
 });
 
-test('one switch per special: star, golden and transform on, the x2 bonus off (top tier); transformations are three-plus-one named achievements', async ({ page }) => {
+test('one switch per special: star, golden, transform and the x2 bonus on; transformations are three-plus-one named achievements', async ({ page }) => {
   await play(page);
-  assert.deepEqual(await page.evaluate(() => ({ ...CFG.SPECIALS, bonus: __topDefault.bonus })), { bonus: false, star: true, golden: true, transform: true }, '(top tier) the x2 bonus meter is off by default');
+  assert.deepEqual(await page.evaluate(() => ({ ...CFG.SPECIALS, bonus: __topDefault.bonus })), { bonus: true, star: true, golden: true, transform: true }, 'all four on by default');
   const r = await page.evaluate(() => {
     starForced = true;
     let stars = 0;
@@ -9235,9 +9235,9 @@ for (const size of ['se', 'max'])
 
 /* ═══════ Top tier (meeting 2026-12-15): the agreed changes ═══════ */
 const topOn = page => page.evaluate(() => { window.__introAll = false; Object.assign(CFG, { SLUNG_QUIET: __topDefault.SLUNG_QUIET, INTRO_BY_GAMES: __topDefault.INTRO_BY_GAMES, ONE_EVENT: __topDefault.ONE_EVENT, TALK_TRAYS: __topDefault.TALK_TRAYS, AVA_PRESS_ENDS: __topDefault.AVA_PRESS_ENDS }); CFG.SPECIALS.bonus = __topDefault.bonus; });
-test('top tier: the real defaults (x2 meter off, introductions by games, one event per drop, talk budget, a press ends the fall)', async ({ page }) => {
+test('top tier: the real defaults (introductions by games, one event per drop, talk budget, a press ends the fall)', async ({ page }) => {
   assert.deepEqual(await page.evaluate(() => ({ ...__topDefault, gain: CFG.DRAG_GAIN })),
-    { INTRO_BY_GAMES: true, ONE_EVENT: true, TALK_TRAYS: 3, bonus: false, AVA_PRESS_ENDS: true, SLUNG_QUIET: true, gain: 2 });
+    { INTRO_BY_GAMES: true, ONE_EVENT: true, TALK_TRAYS: 3, bonus: true, AVA_PRESS_ENDS: true, SLUNG_QUIET: true, gain: 2 });
 });
 test('top tier: headlines (COMBO n, banners, praise, COLOR GONE) sit in the band between the board and the tray, and step aside for a held piece', async ({ page }) => {
   await play(page); await dealt(page);
@@ -9303,13 +9303,13 @@ test('top tier: three hats for playing the Daily on 3, 7 and 14 different days (
     for (let i = 10; i < 21; i++) daily.d['2026-04-' + i] = { s: 1, l: 0, n: 1 }; return [a, b, own()]; });
   assert.deepEqual(r, [[false, false, false], [true, false, false], [true, true, true]]);
 });
-test('top tier: Play again is the big first button on the game-over card, with a Second chance under it; Bakery sits below the modes', async ({ page }) => {
+test('top tier: Play again is the big first button on the game-over card, with a Second chance under it; the Bakery stays first on the home card', async ({ page }) => {
   await play(page); await dealt(page);
   await page.evaluate(() => { best = 100; score = 400 * SCORE_SCALE; rescuesUsed = 0; gameOver(); });
   await page.waitForSelector('#overCard:not([hidden])');
   const r = await page.evaluate(() => ({ cta: el('againBtn').className, rev: el('reviveBtn').className, before: !!(el('againBtn').compareDocumentPosition(el('reviveBox')) & Node.DOCUMENT_POSITION_FOLLOWING),
     home: [...document.querySelectorAll('#startCard .homeGrid button')].map(b => b.id) }));
-  assert.deepEqual(r, { cta: 'cta', rev: 'ghost', before: true, home: ['startAdv', 'startDaily', 'startChal', 'startGoals', 'startBakery'] });
+  assert.deepEqual(r, { cta: 'cta', rev: 'ghost', before: true, home: ['startBakery', 'startAdv', 'startDaily', 'startChal', 'startGoals'] });
 });
 test('top tier: a press on the tray during an Avalanche ends the fall and its pending breaks, and picks the piece up at once', async ({ page }) => {
   await play(page); await dealt(page);
