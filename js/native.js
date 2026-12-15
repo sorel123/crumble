@@ -24,7 +24,7 @@ const HAPTIC={
   combo:     [4,a=>a[0]>=CFG.BIG_COMBO?hapThen(hapLines(a[1]),CFG.HAP_RUMBLE):hapLines(a[1])],   // Sfx.combo(combo, lines, beat): a big combo closes with a rumble
   deny:      [3,[[0,'WARNING']]],
   rescue:    [5,[[0,'SUCCESS']]],
-  praise:    [5,[[0,'SUCCESS']]],
+  praise:    [2.5,[[0,'SUCCESS']]],    // under a clear: a big clear's praise word never cuts the clear's pulses short; alone it is felt
   achieve:   [5,[[0,'SUCCESS']]],
   bonusReady:[5,[[0,'SUCCESS']]],
   star:      [6,[[0,'HEAVY']]],
