@@ -9072,7 +9072,14 @@ const shPlay = async (page, n) => {
     const v = await (await page.waitForFunction(() => !el('overCard').hidden ? { over: true }
       : state === 'play' && !dealing && !avaBusy() && !paused && !drag && tray.some(Boolean) && { m: window.__shChoose(), ava: window.__avaN }, null, { timeout: 10000 })).jsonValue();
     if (v.over) { out.overs++; await page.click('#againBtn'); await page.waitForFunction(() => state === 'play'); await dealt(page); continue; }
-    if (!v.m) { await page.waitForFunction(() => !el('overCard').hidden, null, { timeout: 10000 }); continue; }
+    if (!v.m) {                                                 // no piece fits
+      if (await page.evaluate(() => stuck && toyLast())) {      // ...and a charged crumb holds the run for its last chance: take it, as a player would
+        await flickCrumb(page, 10, 26);
+        await page.waitForFunction(() => !toy.fire && (!stuck || !el('overCard').hidden), null, { timeout: 15000 });
+        continue;
+      }
+      await page.waitForFunction(() => !el('overCard').hidden, null, { timeout: 10000 }); continue;
+    }
     const m = v.m;
     await dragPiece(page, m.i, m.r, m.c);
     const a = await page.evaluate(() => ({ p: window.__placed.splice(0), ava: window.__avaN, score }));
