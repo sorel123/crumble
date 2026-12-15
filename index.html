@@ -278,6 +278,13 @@
   #dareChip{right:calc(18px + var(--side,0px) / var(--u,1));max-width:calc(var(--colw,100vw) / var(--u,1) - 212px)}
   #crumbSay.dare{max-width:calc(var(--colw,100vw) / var(--u,1) - 72px)}
   #dbg{left:calc(18px + var(--side,0px) / var(--u,1))}
+  /* (iPad) every card on the stage (the front menu, start, pause, Settings, Goals, the closet, the Daily, Challenge, Adventure,
+     Lab and game-over cards, the privacy card) and the update toast are zoomed by U as a whole: inside, a card lays out exactly
+     as on a phone of the screen's size divided by U, then is drawn U times bigger, so its words, buttons and gaps keep a
+     phone's proportions. The overlay itself still covers the screen (inset:0 is not zoomed). Taps land where they are drawn;
+     JS that places things by hand inside a zoomed layer divides its offsets by U, and reads boxes through uiRect (render.js) */
+  #stage>.overlay,#updateToast{zoom:var(--u,1)}
+  .crumbleFx #heroCrumb{width:calc(50px * var(--u,1));height:calc(50px * var(--u,1))}   /* the crumb falls out of the zoomed menu into the plain stage */
   .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
            justify-content:center;gap:16px;padding:28px;text-align:center;
            background:var(--overlay);
@@ -308,7 +315,6 @@
   #heroCrumb .mb{width:100%;height:100%;transform-origin:50% 92%;will-change:transform}
   .crumbleFx{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
   .crumbleFx canvas{position:absolute;display:block}
-  .crumbleFx #heroCrumb{width:50px;height:50px}
   .homeStats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .homeStats[hidden]{display:none}
   .homeStats span{font-size:14px;font-weight:600;background:rgba(20,10,40,.45);border:1.5px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 12px}

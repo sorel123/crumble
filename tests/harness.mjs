@@ -200,3 +200,46 @@ export const watchFrames = page => page.evaluate(() => {
   stepDeal = function () { const busy = !!dealing && !dealing.wait; const t = performance.now(); os(); if (busy) __frames.steps.push(performance.now() - t); };
 });
 export const frameLog = page => page.evaluate(() => { const f = window.__frames, out = { work: f.work.splice(0), place: f.place.splice(0), steps: f.steps.splice(0) }; return out; });
+
+// (iPad) where the main screens' parts sit: the layout numbers and the boxes of the menu, the cards and the Bakery, each
+// rounded to a hundredth of a point. Animations and transitions are stopped first so a box is where it rests. Used to show
+// that an iPhone's layout is unchanged (tests/phone-rects.json was taken before the iPad scaling) and to compare an iPad's
+// cards with a phone's.
+export async function layoutRects(page) {
+  await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important}' });
+  const take = (ids) => page.evaluate(ids => {
+    document.getAnimations().forEach(a => a.cancel());
+    const o = {};
+    for (const id of ids) {
+      const n = id[0] === '.' ? document.querySelector(id) : document.getElementById(id);
+      if (!n || !n.getClientRects().length) { o[id] = null; continue; }
+      const r = n.getBoundingClientRect(), k = v => Math.round(v * 100) / 100;
+      o[id] = [k(r.left), k(r.top), k(r.width), k(r.height)];
+    }
+    return o;
+  }, ids);
+  const nums = o => page.evaluate(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(eval(v) * 100) / 100])), o);
+  const hideAll = () => page.evaluate(() => document.querySelectorAll('.overlay').forEach(o => { o.hidden = true; }));
+  const out = {};
+  await frames(page, 2);
+  out.layout = await nums({ B: 'B', bx: 'bx', by: 'by', cell: 'cell', trayY: 'trayY', trayH: 'trayH', hudH: 'hudH' });
+  out.home = await take(['startCard', '.hero', 'heroCrumb', '.lt', 'startHow', 'startBtn', 'startBakery', 'startAdv', 'startDaily', 'startChal', 'startGoals', 'startSettings', 'startLab', 'startCloset']);
+  await page.evaluate(() => openSettings()); await frames(page, 2);
+  out.settings = await take(['setPanel', 'setList', 'lookGrid', 'classicTog', 'dragTog', 'setDone', 'privBtn']);
+  await hideAll(); await page.evaluate(() => openLab()); await frames(page, 2);
+  out.lab = await take(['labCard', 'labList', 'labBack']);
+  await hideAll(); await page.evaluate(() => openGoals()); await frames(page, 2);
+  out.goals = await take(['goalsCard', 'streakNum', '.goals', 'goalsCloset', 'goalsBack']);
+  await hideAll(); await page.evaluate(() => { el('startCard').hidden = false; }); await page.click('#startBtn'); await page.waitForFunction(() => state === 'play'); await dealt(page);
+  out.game = await take(['.hud', 'scoreVal', 'pauseBtn', 'mute', 'bonusChip']);
+  await page.evaluate(() => { openPause(); el('pauseDare').hidden = true; }); await frames(page, 2);   // a dare line comes and goes with the clock
+  out.pause = await take(['pauseCard', 'pauseScore', 'pauseResume', 'pauseHome', 'pauseNew', 'setBtn']);
+  await hideAll(); await page.evaluate(() => { paused = false; best = 4321; score = 1200; gameOver(); }); await page.waitForFunction(() => !el('overCard').hidden); await frames(page, 2);
+  out.over = await take(['overCard', 'overTitle', 'overScore', 'rcBox', 'rcStamp', 'tlBoard', 'reviveBtn', 'shareBtn', 'againBtn', 'overMenuBtn']);
+  await hideAll(); await page.evaluate(() => bkOpen()); await frames(page, 3);
+  out.bakeryLayout = await nums({ jx: 'bkG.jx', jy: 'bkG.jy', jw: 'bkG.jw', jh: 'bkG.jh', S: 'bkG.S', slot: 'bkG.slot', stripX: 'bkG.stripX', stripY: 'bkG.stripY', stripH: 'bkG.stripH', cs: 'bkG.cs' });
+  out.bakery = await take(['.bkHud', 'bkScore', 'bkBest', 'bkPauseBtn', 'bkSndBtn', 'bkShake', 'bkCrumb']);
+  await page.evaluate(() => bkPause()); await frames(page, 2);
+  out.bakeryPause = await take(['bkPause', 'bkPauseScore', 'bkResume', 'bkRestart', 'bkPauseHome']);
+  return out;
+}

@@ -352,6 +352,19 @@ function buildCache(){
 // game in a centred portrait column, just larger, with the sky filling the sides. The board, tray and canvas words grow
 // through cell; the DOM (top bar, chips, cards) through CSS zoom: var(--u).
 function uiScale(w,h){ return Math.round(Math.max(1,Math.min(w/480,h/844,1.8))*1000)/1000; }
+// (iPad) the box on screen of an element inside a layer zoomed by U (the top bar, a card). Browsers disagree here: most give
+// getBoundingClientRect in screen points, older engines in the element's own zoomed units (the screen's divided by U).
+// zoomK, found once with a hidden probe, is 1 for the first kind and 2 for the second, which this then multiplies back by U.
+let zoomK=0;
+function uiRect(n){
+  if(!zoomK){
+    const a=document.createElement('div'), b=document.createElement('div');
+    a.style.cssText='position:fixed;left:0;top:0;zoom:2;visibility:hidden;pointer-events:none'; b.style.cssText='width:10px;height:1px';
+    a.append(b); document.body.append(a); zoomK=b.getBoundingClientRect().width<15?2:1; a.remove();
+  }
+  const r=n.getBoundingClientRect(), k=zoomK===2?U:1;
+  return {left:r.left*k,top:r.top*k,width:r.width*k,height:r.height*k,right:r.right*k,bottom:r.bottom*k};
+}
 function layout(){
   dpr=Math.min(devicePixelRatio||1,2);
   W=cvs.clientWidth; H=cvs.clientHeight;

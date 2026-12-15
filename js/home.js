@@ -41,7 +41,7 @@ const homeCard=()=>!el('startCard').hidden?el('startCard'):!el('menuCard').hidde
 // the tiles' faces: the player's skin's gem sprites, redrawn when the skin (or the screen) changes
 function homeTiles(){
   hero.gems=gemBig;
-  const px=Math.round(hero.tiles[0].offsetWidth*Math.min(devicePixelRatio||1,3))||132;
+  const px=Math.round(hero.tiles[0].offsetWidth*U*Math.min(devicePixelRatio||1,3))||132;   // (iPad) offsetWidth is in the card's own units: zoomed by U on screen
   for(let i=0;i<hero.tiles.length;i++){
     const cv=hero.tiles[i].querySelector('canvas'), src=gemBig[HOME_WORD[i][1]];
     cv.width=cv.height=px;
@@ -104,7 +104,7 @@ function homeTapTile(i){
     {transform:'translateY(3px) rotate(360deg) scale(1.1,.88)',offset:.85},{transform:'rotate(360deg)'}],{duration:620,easing:'ease-out'});
   if(i===HOME_WORD.length-1) homeCrumbAct('hop',900);  // the crumb rides the last tile
 }
-function homeCenter(n){ const r=n.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]; }
+function homeCenter(n){ const r=uiRect(n); return [r.left+r.width/2,r.top+r.height/2]; }
 function homeLook(x,y){                                // the pupils turn towards a touch (quantised, like the game's crumb)
   if(!hero.card) return;
   const [cx,cy]=homeCenter(hero.crumb), dx=x-cx, dy=y-cy, d=Math.hypot(dx,dy)||1;
@@ -157,10 +157,10 @@ function homeCrumble(){
   const st=el('stage'), sr=st.getBoundingClientRect(), fx=document.createElement('div'); fx.className='crumbleFx';
   const dp=Math.min(devicePixelRatio||1,2), anims=[];
   hero.tiles.forEach((t,i)=>{
-    const r=t.getBoundingClientRect(), w=r.width, src=t.querySelector('canvas'), b=t.querySelector('b'), cs=getComputedStyle(b);
+    const r=uiRect(t), w=r.width, src=t.querySelector('canvas'), b=t.querySelector('b'), cs=getComputedStyle(b);
     const face=document.createElement('canvas'); face.width=face.height=Math.round(w*dp);   // the tile as the player sees it: gem, then letter
     const x=face.getContext('2d'); x.scale(dp,dp); x.drawImage(src,0,0,w,w);
-    x.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily; x.textAlign='center'; x.textBaseline='middle';
+    x.font=cs.fontWeight+' '+parseFloat(cs.fontSize)*U+'px '+cs.fontFamily; x.textAlign='center'; x.textBaseline='middle';   // (iPad) the computed size is before the card's zoom
     const gold=t.classList.contains('gold');
     x.fillStyle=gold?'rgba(255,250,220,.7)':'rgba(40,14,60,.55)'; x.fillText(b.textContent,w/2,w/2+(gold?0:1)+1);
     x.fillStyle=cs.color; x.fillText(b.textContent,w/2,w/2);
@@ -170,18 +170,18 @@ function homeCrumble(){
       c.getContext('2d').drawImage(face,qx*h*dp,qy*h*dp,h*dp,h*dp,0,0,c.width,c.height);
       c.style.cssText='left:'+(r.left-sr.left+qx*h)+'px;top:'+(r.top-sr.top+qy*h)+'px;width:'+h+'px;height:'+h+'px';
       fx.append(c);
-      const dx=(qx?1:-1)*(14+mascotRnd()*46)+(i-3)*6, up=30+mascotRnd()*50, fall=sr.height-r.top+60+mascotRnd()*80, rot=(qx?1:-1)*(90+mascotRnd()*260);
+      const dx=((qx?1:-1)*(14+mascotRnd()*46)+(i-3)*6)*U, up=(30+mascotRnd()*50)*U, fall=sr.height-r.top+60+mascotRnd()*80, rot=(qx?1:-1)*(90+mascotRnd()*260);
       anims.push(c.animate([{transform:'none',opacity:1},
         {transform:'translate('+dx*.45+'px,'+(-up)+'px) rotate('+rot*.3+'deg)',opacity:1,offset:.25},
         {transform:'translate('+dx+'px,'+fall+'px) rotate('+rot+'deg)',opacity:.85}],
         {duration:820+mascotRnd()*260,delay:i*45+q*12,easing:'cubic-bezier(.35,0,.75,.6)',fill:'both'}));
     }
   });
-  const cr=hero.crumb.getBoundingClientRect();             // the crumb rides the fall
+  const cr=uiRect(hero.crumb);                            // the crumb rides the fall
   hero.crumb.style.cssText='position:absolute;left:'+(cr.left-sr.left)+'px;top:'+(cr.top-sr.top)+'px;right:auto';
   hero.crumb.className='hop'; fx.append(hero.crumb);
-  const fall=hero.crumb.animate([{transform:'none'},{transform:'translate(-10px,-46px) rotate(-90deg)',offset:.3},
-    {transform:'translate(-40px,'+(sr.height-cr.top+40)+'px) rotate(-540deg)'}],
+  const fall=hero.crumb.animate([{transform:'none'},{transform:'translate('+(-10*U)+'px,'+(-46*U)+'px) rotate(-90deg)',offset:.3},
+    {transform:'translate('+(-40*U)+'px,'+(sr.height-cr.top+40)+'px) rotate(-540deg)'}],
     {duration:1100,delay:200,easing:'cubic-bezier(.35,0,.75,.6)',fill:'both'});
   anims.push(fall);
   st.append(fx);

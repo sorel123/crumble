@@ -2,7 +2,7 @@
 //   npm test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, setInsets, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog } from './harness.mjs';
+import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, setInsets, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog, layoutRects } from './harness.mjs';
 import { expectedAssets } from '../tools/stamp-sw.mjs';
 import { TimingMiss, timingBound, realErrors, verdict } from './timing.mjs';
 // A launch with a saved run opens on the front menu (Continue / Back to the game); tests that reload go straight back to the game.
@@ -9412,6 +9412,117 @@ test('top tier: haptics: praise or a goal in the same moment never replaces the 
   }));
   assert.deepEqual(r, ['MEDIUM', 'HEAVY', 'HEAVY']);
 });
+// (iPad 3/6) the cards, measured on one page: each card opened on its own, then for every listed part its box on screen, the
+// scale U, the screen, and any button or line whose words run past its own box (clipped)
+const CARD_PARTS = {
+  startCard: ['startBtn', 'startBakery', 'startAdv', 'startDaily', 'startSettings', 'startLab', 'startCloset', '.lt'],
+  setPanel: ['setDone', 'lookGrid', 'setList'],
+  labCard: ['labList', 'labBack'],
+  goalsCard: ['.goals', 'goalsCloset', 'goalsBack'],
+  closetCard: ['closetList', 'closetBack'],
+  dailyCard: ['dailyPlay', '.cal', 'dailyBack'],
+  chalCard: ['chalToday', 'chalNew', 'chalBack'],
+  mapCard: ['mapList', 'mapBack'],
+  pauseCard: ['pauseResume', 'pauseHome', 'pauseNew', 'setBtn'],
+  overCard: ['reviveBtn', 'againBtn', 'overMenuBtn', 'rcBox'],
+};
+const CARD_CENTRED = ['startBtn', 'startBakery', 'setDone', 'lookGrid', 'labList', '.goals', 'closetList', '.cal', 'chalToday', 'mapList', 'pauseResume', 'againBtn', 'reviveBtn'];
+async function measureCards(page) {
+  await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important}' });
+  const take = id => page.evaluate(([id, parts]) => {
+    document.getAnimations().forEach(a => a.cancel());
+    const card = el(id), q = s => s[0] === '.' ? card.querySelector(s) : el(s), o = {};
+    for (const s of parts) { const r = q(s).getBoundingClientRect(); o[s] = { x: r.left, y: r.top, w: r.width, h: r.height }; }
+    const clipped = [...card.querySelectorAll('button,p,h2')].filter(n => {   // the words' own box against the element's
+      if (!n.getClientRects().length || !n.textContent.trim() || n.closest('details:not([open]) > :not(summary)')) return false;
+      const g = document.createRange(); g.selectNodeContents(n); const t = g.getBoundingClientRect(), r = n.getBoundingClientRect();
+      return t.left < r.left - 1 || t.right > r.right + 1;                // (an emoji may stand a point above its line: not counted)
+    }).map(n => n.id || n.className || n.textContent.slice(0, 20));
+    return { parts: o, clipped, U, W: innerWidth, H: innerHeight, zoom: +getComputedStyle(card).zoom };
+  }, [id, CARD_PARTS[id]]);
+  const hide = () => page.evaluate(() => document.querySelectorAll('.overlay').forEach(o => { o.hidden = true; }));
+  const out = {};
+  await frames(page, 2); out.startCard = await take('startCard');
+  for (const [id, open] of [['setPanel', 'openSettings()'], ['labCard', 'openLab()'], ['goalsCard', 'openGoals()'], ['closetCard', "openCloset('goals')"], ['dailyCard', 'openDaily()'], ['chalCard', 'openChal()'], ['mapCard', 'openMap()']]) {
+    await hide(); await page.evaluate(open); await frames(page, 2); out[id] = await take(id);
+  }
+  await hide(); await page.evaluate(() => { el('startCard').hidden = false; }); await play(page); await dealt(page);
+  await page.evaluate(() => { openPause(); el('pauseDare').hidden = true; }); await frames(page, 2); out.pauseCard = await take('pauseCard');
+  await hide(); await page.evaluate(() => { paused = false; best = 4321; score = 1200; gameOver(); }); await page.waitForFunction(() => !el('overCard').hidden);
+  await page.evaluate(() => { el('reviveBox').hidden = false; }); await frames(page, 2); out.overCard = await take('overCard');
+  return out;
+}
+
+test('iPad (3/6): every iPhone keeps its menu, cards and Bakery exactly where they were before the iPad scaling (tests/phone-rects.json, taken before it)', async ({ server }) => {
+  const want = JSON.parse(fs.readFileSync('tests/phone-rects.json', 'utf8'));
+  for (const k of ['se', 'phone', 'max']) {
+    const { browser, page } = await openGame(server.url, { viewport: SIZES[k] });
+    try { assert.deepEqual(await layoutRects(page), want[k], k + ': every box as before'); }
+    finally { await browser.close(); }
+  }
+});
+
+test('iPad (3/6): on an iPad mini and a 13-inch iPad the menu and every card are U times their size on a 440-wide iPhone, centred, on screen, no words clipped', async ({ server }) => {
+  const at = async k => { const { browser, page } = await openGame(server.url, { viewport: SIZES[k] }); try { return await measureCards(page); } finally { await browser.close(); } };
+  const phone = await at('max');
+  for (const k of ['mini', 'ipad13']) {
+    const pad = await at(k);
+    for (const id of Object.keys(CARD_PARTS)) {
+      const a = phone[id], b = pad[id], u = b.U;
+      assert.ok(u > 1.3, k + ' is drawn bigger: ' + u);
+      assert.equal(b.zoom, u, `${k} ${id}: the card is zoomed by U`);
+      assert.deepEqual(b.clipped, [], `${k} ${id}: no words run past their box`);
+      for (const s of CARD_PARTS[id]) {
+        const p = a.parts[s], q = b.parts[s];
+        if (!['setList', 'closetList', 'mapList', '.goals'].includes(s)) {   // a scrolling list takes the height that is left
+          assert.ok(Math.abs(q.w - p.w * u) <= Math.max(2, p.w * u * .02) && Math.abs(q.h - p.h * u) <= Math.max(2, p.h * u * .03), `${k} ${id} ${s}: U (${u}) times the phone's ${p.w}x${p.h}, got ${q.w}x${q.h}`);
+        } else assert.ok(Math.abs(q.w - p.w * u) <= 2, `${k} ${id} ${s}: U times the phone's width ${p.w}, got ${q.w}`);
+        assert.ok(q.x >= -0.5 && q.y >= -0.5 && q.x + q.w <= b.W + 0.5 && q.y + q.h <= b.H + 0.5, `${k} ${id} ${s} on screen: ${JSON.stringify(q)}`);
+        if (CARD_CENTRED.includes(s)) assert.ok(Math.abs(q.x + q.w / 2 - b.W / 2) <= 2, `${k} ${id} ${s} centred: ${q.x + q.w / 2} vs ${b.W / 2}`);
+      }
+    }
+  }
+});
+
+test('iPad (3/6): on a 13-inch iPad the menu and the cards answer real taps at their centre on screen, and the Settings list scrolls with its fade', async ({ page }) => {
+  const tap = async sel => { const r = await page.evaluate(s => { const b = document.querySelector(s).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, sel); await page.mouse.click(r.x, r.y); await frames(page, 2); };
+  const vis = id => page.evaluate(id => !el(id).hidden, id);
+  assert.ok(await page.evaluate(() => U > 1.5), 'drawn bigger');
+  await tap('#startSettings'); assert.equal(await vis('setPanel'), true, 'Settings opens');
+  await page.evaluate(() => { el('advLook').open = true; }); await frames(page, 2);
+  assert.equal(await page.evaluate(() => el('setList').classList.contains('more')), true, 'a long list fades at its foot');
+  await page.evaluate(() => { const l = el('setList'); l.scrollTop = l.scrollHeight; }); await page.waitForFunction(() => !el('setList').classList.contains('more'));
+  await page.evaluate(() => { el('advLook').open = false; });
+  await tap('#setDone'); assert.equal(await vis('setPanel'), false, 'Done closes it');
+  await tap('#startLab'); assert.equal(await vis('labCard'), true, 'the Lab opens');
+  await tap('#labBack'); assert.equal(await vis('menuCard'), true, 'Back goes home');
+  await tap('#menuGoals'); assert.equal(await vis('goalsCard'), true, 'Goals opens');
+  await tap('#goalsCloset'); assert.equal(await vis('closetCard'), true, 'the closet opens');
+  await tap('#closetBack'); await tap('#goalsBack');
+  await tap('#menuClose'); assert.equal(await vis('startCard'), true);
+  await tap('#startBtn'); await page.waitForFunction(() => state === 'play'); await dealt(page);
+  await tap('#pauseBtn'); assert.equal(await vis('pauseCard'), true, 'pause');
+  await tap('#pauseResume'); assert.deepEqual(await page.evaluate(() => ({ paused, card: el('pauseCard').hidden })), { paused: false, card: true }, 'Resume');
+  await page.evaluate(() => { score = 50; gameOver(); }); await page.waitForFunction(() => !el('overCard').hidden);
+  await tap('#againBtn'); await page.waitForFunction(() => state === 'play' && el('overCard').hidden);
+  await page.evaluate(() => { el('updateToast').hidden = false; });
+  const t = await page.evaluate(() => { const r = el('updateToast').getBoundingClientRect(); return { h: r.height, cx: r.left + r.width / 2, W: innerWidth, U }; });
+  assert.ok(Math.abs(t.h - 48 * t.U) < 1 && Math.abs(t.cx - t.W / 2) < 1, 'the update toast is U times as tall, centred: ' + JSON.stringify(t));
+}, { viewport: SIZES.ipad13 });
+
+test('iPad (3/6): on a 13-inch iPad the logo crumbles from where it is drawn, the crumb falls at its menu size, and its pupils turn to a tap', async ({ page }) => {
+  await page.waitForTimeout(1800);
+  await page.addStyleTag({ content: '.lt{animation:none!important}' });   // the tiles' wave, so they hold still to be measured
+  const before = await page.evaluate(() => { const r = hero.tiles[0].getBoundingClientRect(), c = hero.crumb.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, cw: c.width, cx: c.left, cy: c.top, px: hero.tiles[0].querySelector('canvas').width, ow: hero.tiles[0].offsetWidth * U }; });
+  assert.ok(before.px >= Math.round(before.ow * 2) - 1, 'the gem tiles are drawn at the screen\'s pixels (2x here), not blurred: ' + JSON.stringify(before));
+  await page.mouse.click(5, 5); await frames(page, 1);
+  assert.notEqual(await page.evaluate(() => hero.pp.getAttribute('transform')), 'translate(.3,.5)', 'the pupils turned');
+  await play(page);
+  const fx = await page.evaluate(() => { const s = document.querySelector('.crumbleFx canvas').style, c = hero.crumb.getBoundingClientRect(); return { x: parseFloat(s.left), y: parseFloat(s.top), w: parseFloat(s.width), cw: c.width, cx: c.left, cy: c.top }; });   // the shard is already moving: where it was put
+  assert.ok(Math.abs(fx.x - before.x) < 2 && Math.abs(fx.y - before.y) < 2 && Math.abs(fx.w - before.w / 2) < 1, 'the first shard starts on the first tile: ' + JSON.stringify({ before, fx }));
+  assert.ok(Math.abs(fx.cw - before.cw) < 1 && Math.abs(fx.cx - before.cx) < 2 && Math.abs(fx.cy - before.cy) < 2, 'the crumb starts where it sat, as big: ' + JSON.stringify({ before, fx }));
+}, { viewport: SIZES.ipad13 });
+
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run
 // locally but on CI (CI=true) is listed and counted as a timing miss. A functional assertion, a page error or an exception in

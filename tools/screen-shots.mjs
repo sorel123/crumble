@@ -24,7 +24,7 @@ for (const name of names) {
   await p.goto(srv.url);
   await p.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell);
   const shot = async screen => { await p.screenshot({ path: `${OUT}/${name}-${screen}.png` }); console.log(`${OUT}/${name}-${screen}.png`); };
-  await wait(p, 900); await shot('1-home');
+  await wait(p, 1600); await shot('1-home');   // the logo and the crumb have landed
   await play(p); await dealt(p); await wait(p, 1600); await shot('2-game');
   await p.click('#pauseBtn'); await wait(p); await shot('3-pause');
   await p.click('#setBtn'); await wait(p); await shot('4-settings');
