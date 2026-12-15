@@ -3142,7 +3142,7 @@ const chalStart = async (page, seed) => {
 };
 
 test('Challenge: the fourth mode tile opens its card; Today\'s challenge starts a 12-tray round with the next medal and the tray in the HUD', async ({ page }) => {
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#startCard .homeGrid .tile b')].map(b => b.textContent).join(',')), "Adventure,Daily,Challenge,Goals,Crumb's Bakery");
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#startCard .homeGrid .tile b')].map(b => b.textContent).join(',')), "Crumb's Bakery,Adventure,Daily,Challenge,Goals");
   assert.ok(await page.evaluate(() => el('startSettings').getBoundingClientRect().bottom <= innerHeight), 'Settings still fits under the tiles');
   await page.click('#startChal'); await page.waitForSelector('#chalCard:not([hidden])');
   assert.deepEqual(await page.evaluate(() => ({ cont: el('chalCont').hidden, today: el('chalToday').className })), { cont: true, today: 'cta' });
