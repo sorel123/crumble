@@ -42,7 +42,7 @@ const tlPlay={raf:0,t0:0,dur:0,f:null,done:true,flash:0};
 function tlColor(ch,a){ const g=GEMS[+ch]||GEMS[0]; return 'hsla('+g.h+','+g.s+'%,'+(g.gold?58:62)+'%,'+a+')'; }
 function tlDraw(pos){                                 // pos: 0..frames-1, fractional between two pictures
   const cv=el('tlBoard'), g=cv.getContext('2d'), f=tlPlay.f, dpr=Math.min(3,devicePixelRatio||1);
-  const px=Math.round(TL_CSS*dpr); if(cv.width!==px){ cv.width=cv.height=px; }
+  const px=Math.round(TL_CSS*U*dpr); if(cv.width!==px){ cv.width=cv.height=px; }   // (iPad) the card is zoomed by U
   const i=Math.min(f.length-1,Math.floor(pos)), k=pos-i, a=f[i], b=f[Math.min(f.length-1,i+1)];
   const pad=px*0.05, cs=(px-pad*2)/N, gap=cs*0.09, rad=cs*0.22;
   g.clearRect(0,0,px,px);

@@ -270,6 +270,21 @@
   #safe{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;
         padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 
+  /* (iPad) the top bar and the chips over the game are drawn U times bigger (--u, set by layout() in js/render.js; 1 on every iPhone)
+     and kept inside the centred column (--side: the sky either side of it). Under zoom an element's own lengths are scaled too,
+     so --side is divided by --u to come out at its real width */
+  :is(.hud,#actions,#dareChip,#noMoves,#starNote,#goldChip,#crumbSay,#dbg){zoom:var(--u,1)}
+  .hud{padding-left:calc(18px + var(--side,0px) / var(--u,1));padding-right:calc(18px + var(--side,0px) / var(--u,1))}
+  #dareChip{right:calc(18px + var(--side,0px) / var(--u,1));max-width:calc(var(--colw,100vw) / var(--u,1) - 212px)}
+  #crumbSay.dare{max-width:calc(var(--colw,100vw) / var(--u,1) - 72px)}
+  #dbg{left:calc(18px + var(--side,0px) / var(--u,1))}
+  /* (iPad) every card on the stage (the front menu, start, pause, Settings, Goals, the closet, the Daily, Challenge, Adventure,
+     Lab and game-over cards, the privacy card) and the update toast are zoomed by U as a whole: inside, a card lays out exactly
+     as on a phone of the screen's size divided by U, then is drawn U times bigger, so its words, buttons and gaps keep a
+     phone's proportions. The overlay itself still covers the screen (inset:0 is not zoomed). Taps land where they are drawn;
+     JS that places things by hand inside a zoomed layer divides its offsets by U, and reads boxes through uiRect (render.js) */
+  #stage>.overlay,#updateToast{zoom:var(--u,1)}
+  .crumbleFx #heroCrumb{width:calc(50px * var(--u,1));height:calc(50px * var(--u,1))}   /* the crumb falls out of the zoomed menu into the plain stage */
   .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
            justify-content:center;gap:16px;padding:28px;text-align:center;
            background:var(--overlay);
@@ -300,7 +315,6 @@
   #heroCrumb .mb{width:100%;height:100%;transform-origin:50% 92%;will-change:transform}
   .crumbleFx{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
   .crumbleFx canvas{position:absolute;display:block}
-  .crumbleFx #heroCrumb{width:50px;height:50px}
   .homeStats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .homeStats[hidden]{display:none}
   .homeStats span{font-size:14px;font-weight:600;background:rgba(20,10,40,.45);border:1.5px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 12px}
@@ -594,8 +608,9 @@
   /* (bakery) Crumb's Bakery: js/bakery.js. Its own view over everything; the canvas draws the sky, the jar, the treats and the cookbook strip */
   #bakery{position:fixed;inset:0;z-index:6;background:#1B1030;touch-action:none;overflow:hidden}
   #bakery[hidden]{display:none}
+  #bakery{zoom:var(--u,1)}   /* (iPad) the whole Bakery, its bar, Crumb, the Shake button and its cards, U times bigger: bkLayout lays it out in the zoomed units */
   #bkCv{position:absolute;inset:0;width:100%;height:100%}
-  .bkHud{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+  .bkHud{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top,0px)) var(--bkside,16px) 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
   .bkHud .right{gap:8px}
   .bkHud .best{text-align:right}
   #bkScore{font-size:34px}

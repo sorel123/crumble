@@ -149,8 +149,8 @@ function setLook(id){
   syncHomeSky();
   renderLooks(); renderThemes(); renderWorlds(); renderSkins(); renderMotifs(); saveSkinSave();
 }
-function lookPreview(cv,l){            // a little board in the look's own sky, panel and tiles
-  const S=Math.round(96*Math.min(2,dpr||1)); cv.width=cv.height=S; const x=cv.getContext('2d');
+function lookPreview(cv,l){            // a little board in the look's own sky, panel and tiles ((iPad) Settings is zoomed by U: U times the pixels)
+  const S=Math.round(96*U*Math.min(2,dpr||1)); cv.width=cv.height=S; const x=cv.getContext('2d');
   const t=THEMES.find(h=>h.id===l.theme)||THEMES[0], w=worldDef(l.world);
   const sky=t.light?{top:t.top,bottom:t.bot}:w;
   const g=x.createLinearGradient(0,0,0,S); g.addColorStop(0,sky.top); g.addColorStop(1,sky.bottom);

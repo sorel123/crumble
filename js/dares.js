@@ -203,7 +203,7 @@ function jarTick(hap){                                 // the cookie is in: the 
 function dareCookie(){                                 // a cookie hops from the crumb into the jar, a clink, a tap of haptics
   const land=()=>{ dare.hop=null; jarTick('achieve'); };
   if(reduce||!dare.el||dare.el.hidden||!masc.el||masc.el.hidden){ land(); return; }
-  const j=dare.jar.getBoundingClientRect(), s=masc.s*toy.sc;
+  const j=uiRect(dare.jar), s=masc.s*toy.sc;   // (iPad) the chip is zoomed
   dare.hop=cookieHop(masc.x+toy.x+masc.s/2,masc.y+toy.y+masc.s-s*.6,j.left+j.width/2,j.top+j.height/2,[.6,1.15,.7],land);
 }
 function dareQuiet(now){                               // nothing bigger is going on: a dare line may speak
