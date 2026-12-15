@@ -1,12 +1,12 @@
 // Screenshots of the main screens at the sizes in tests/harness.mjs SIZES, for checking a layout by eye.
-//   node tools/screen-shots.mjs                 every iPad size and the phone
+//   node tools/screen-shots.mjs                 the phone, every iPad size, sideways and split screen
 //   node tools/screen-shots.mjs ipad13 se        just those sizes
 // Writes tests/out/shots/<size>-<screen>.png (1x pixels, so the files stay small).
 import fs from 'node:fs';
 import { chromium } from 'playwright';
-import { serve, SIZES, IPADS, play, dealt } from '../tests/harness.mjs';
+import { serve, SIZES, IPADS, SIDEWAYS, play, dealt } from '../tests/harness.mjs';
 
-const names = process.argv.slice(2).length ? process.argv.slice(2) : ['phone', ...IPADS, 'ipad13Wide'];
+const names = process.argv.slice(2).length ? process.argv.slice(2) : ['phone', ...IPADS, ...SIDEWAYS];
 const OUT = 'tests/out/shots';
 fs.mkdirSync(OUT, { recursive: true });
 const srv = await serve();

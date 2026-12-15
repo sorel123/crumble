@@ -562,7 +562,7 @@ function bkLayout(){
     stripX:Math.round((W-(slot*11+3*10))/2)});
   bkCv.width=Math.round(W*dpr); bkCv.height=Math.round(H*dpr);
   const wall=Math.max(4,jw*.014);                            // (iPad) the bar's ends over the jar's glass, not out in the screen's corners
-  el('bakery').style.setProperty('--bkside',(u>1?Math.max(16,Math.round(bkG.jx-wall)):16)+'px');
+  el('bakery').style.setProperty('--bkside',(W>480?Math.max(16,Math.round(bkG.jx-wall)):16)+'px');   // W > 480: wider than any iPhone
   bkSprites(); bkPlate();
   const c=el('bkCrumb'); c.style.width=c.style.height=crumbS+'px';
   bkDom.key=''; bkDom.cKey='';

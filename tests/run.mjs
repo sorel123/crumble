@@ -2,7 +2,7 @@
 //   npm test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { serve, openGame, SIZES, IPADS, play, snap, setup, dragPiece, geometry, setInsets, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog, layoutRects } from './harness.mjs';
+import { serve, openGame, SIZES, IPADS, SIDEWAYS, play, snap, setup, dragPiece, geometry, setInsets, fingerFor, touchFor, fingers, frames, watchPlace, placed, dragView, dealt, watchFrames, frameLog, layoutRects } from './harness.mjs';
 import { expectedAssets } from '../tools/stamp-sw.mjs';
 import { TimingMiss, timingBound, realErrors, verdict } from './timing.mjs';
 // A launch with a saved run opens on the front menu (Continue / Back to the game); tests that reload go straight back to the game.
@@ -9438,7 +9438,8 @@ async function measureCards(page) {
       const g = document.createRange(); g.selectNodeContents(n); const t = g.getBoundingClientRect(), r = n.getBoundingClientRect();
       return t.left < r.left - 1 || t.right > r.right + 1;                // (an emoji may stand a point above its line: not counted)
     }).map(n => n.id || n.className || n.textContent.slice(0, 20));
-    return { parts: o, clipped, U, W: innerWidth, H: innerHeight, zoom: +getComputedStyle(card).zoom };
+    const fits = card.scrollHeight <= card.clientHeight + 1 || /auto|scroll/.test(getComputedStyle(card).overflowY);   // or it scrolls
+    return { parts: o, clipped, fits, U, W: innerWidth, H: innerHeight, zoom: +getComputedStyle(card).zoom };
   }, [id, CARD_PARTS[id]]);
   const hide = () => page.evaluate(() => document.querySelectorAll('.overlay').forEach(o => { o.hidden = true; }));
   const out = {};
@@ -9601,6 +9602,54 @@ test('iPad (4/6): the Lab puzzles on an iPad: the board in the centred column, t
     await page.evaluate(() => { document.querySelectorAll('.overlay').forEach(o => { o.hidden = true; }); });
   }
 }, { viewport: SIZES.phone });
+
+test('iPad (5/6): sideways and in split screen the board and the tray are on screen under the top bar, centred, the crumb clear of the line under the score, and a dragged piece lands', async ({ page }) => {
+  await play(page); await dealt(page);
+  for (const k of SIDEWAYS) {
+    await page.setViewportSize(SIZES[k]); await frames(page, 3);
+    const r = await page.evaluate(() => { const R = id => el(id).getBoundingClientRect(), p = R('pauseBtn'), m = R('mute'), s = R('scoreBox'), c = el('mascot').getBoundingClientRect();
+      return { W: innerWidth, H: innerHeight, U, B, bx, by, Hb, trayY, trayH, hudB: Math.max(p.bottom, s.bottom), mR: m.right, sL: s.left, masc: c.top, mascB: c.bottom }; });
+    assert.ok(r.bx >= 0 && r.bx + r.B <= r.W && Math.abs(r.bx + r.B / 2 - r.W / 2) < 1, k + ': the board is on screen, centred: ' + JSON.stringify(r));
+    assert.ok(r.trayY + r.trayH <= r.Hb + 0.5, k + ': the tray is on screen: ' + JSON.stringify(r));
+    assert.ok(r.hudB <= r.by - 9 && r.sL >= 0 && r.mR <= r.W, k + ': the top bar is on screen, over the board\'s frame: ' + JSON.stringify(r));
+    if (r.mascB) assert.ok(r.masc >= r.hudB - 30 * r.U && r.mascB <= r.by + 2, k + ': the crumb sits on the frame: ' + JSON.stringify(r));
+    await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] });
+    await watchPlace(page);
+    await dragPiece(page, 1, 6, 2); await page.waitForTimeout(250);
+    assert.deepEqual((await placed(page)).map(a => a.map(v => v + 0)), [[1, 6, 2]], k + ': the piece lands where it was dropped');
+    await setup(page, { rows: EMPTY, trayShapes: [3, 3, 3] }); await frames(page, 2);
+  }
+}, { viewport: SIZES.ipad13 });
+
+test('iPad (5/6): sideways and in split screen every card fits the screen (or scrolls), centred, no words clipped', async ({ server }) => {
+  for (const k of SIDEWAYS) {
+    const { browser, page } = await openGame(server.url, { viewport: SIZES[k] });
+    let m;
+    try { m = await measureCards(page); } finally { await browser.close(); }
+    for (const id of Object.keys(CARD_PARTS)) {
+      const b = m[id];
+      assert.ok(b.fits, `${k} ${id}: the card fits the screen or scrolls`);
+      assert.deepEqual(b.clipped, [], `${k} ${id}: no words run past their box`);
+      for (const s of CARD_PARTS[id]) {
+        const q = b.parts[s];
+        assert.ok(q.x >= -0.5 && q.x + q.w <= b.W + 0.5 && (id === 'overCard' || (q.y >= -0.5 && q.y + q.h <= b.H + 0.5)), `${k} ${id} ${s} on screen: ${JSON.stringify(q)}`);
+        if (CARD_CENTRED.includes(s)) assert.ok(Math.abs(q.x + q.w / 2 - b.W / 2) <= 2, `${k} ${id} ${s} centred`);
+      }
+    }
+  }
+});
+
+test('iPad (5/6): sideways and in split screen the Bakery\'s jar, strip, bar and Shake are on screen in a centred column', async ({ page }) => {
+  await bkOpenIt(page);
+  for (const k of SIDEWAYS) {
+    await page.setViewportSize(SIZES[k]); await frames(page, 3);
+    const v = await bkView(page);
+    assert.ok(v.jL >= 0 && v.jR <= v.W && Math.abs((v.jL + v.jR) / 2 - v.W / 2) < 1 && v.jBot < v.shake.top && v.shake.bottom <= v.H, k + ': the jar centred, on screen, over Shake: ' + JSON.stringify(v));
+    assert.ok(v.sL >= 0 && v.bR <= v.W && v.stripT >= v.hudB - 1 && v.stripL >= 0 && v.stripR <= v.W, k + ': the bar and the strip on screen');
+    if (v.W > 480) assert.ok(Math.abs(v.sL - Math.max(v.jL, 16 * v.u)) < 2 && Math.abs(v.bR - Math.min(v.jR, v.W - 16 * v.u)) < 2, k + ': the bar lines up with the jar (16 points in from the screen\'s edge at least): ' + JSON.stringify(v));
+    assert.ok(Math.abs(v.crumbX - v.aimX) < 2, k + ': Crumb over his treat');
+  }
+}, { viewport: SIZES.ipad13 });
 
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run

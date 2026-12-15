@@ -42,7 +42,10 @@ export const SIZES = {
   phone: { width: 390, height: 844 }, se: { width: 375, height: 667 }, pro: { width: 402, height: 874 }, max: { width: 440, height: 956 },
   mini: { width: 744, height: 1133 }, ipad11: { width: 820, height: 1180 }, ipad13: { width: 1032, height: 1376 },
   ipad13Wide: { width: 1376, height: 1032 }, ipad11Wide: { width: 1180, height: 820 },
+  // split screen: half of an upright 13-inch iPad, half of a sideways one, and the narrow side of a split (a phone's width, an iPad's height)
+  ipad13Split: { width: 507, height: 1376 }, ipadWideSplit: { width: 678, height: 1024 }, ipadSlim: { width: 320, height: 1032 },
 };
+export const SIDEWAYS = ['ipad13Wide', 'ipad11Wide', 'ipad13Split', 'ipadWideSplit', 'ipadSlim'];
 export const IPADS = ['mini', 'ipad11', 'ipad13'];
 
 // shipped: open the game exactly as shipped (still seeded): no guide skip and Avalanche, the cookie and the quiet opening left on
