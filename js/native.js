@@ -8,45 +8,73 @@ const Native={
   plugin(name){ const c=window.Capacitor; return this.on() && c.Plugins && c.Plugins[name] || null; }
 };
 
-/* ═══════ haptics: the game's sound events, felt. One buzz per moment, the strongest one wins ═══════ */
-// kind -> [priority, impact style | notification type, optional follow-up after ms]
+/* ═══════ haptics: the game's sound events, felt. One pattern per moment, the strongest one wins ═══════ */
+// kind -> [priority, pattern]. A pattern is a list of steps [ms from its start, style]: style is an impact (LIGHT, MEDIUM,
+// HEAVY), a notification (SUCCESS, WARNING) or a number, a continuous rumble that many ms long (Haptics.vibrate, which
+// on iOS plays a Core Haptics continuous event of that duration). A function pattern is given the event's arguments.
+// A line clear is one HEAVY per line (at most HAP_CLEAR_MAX), HAP_CLEAR_GAP apart, so it is felt apart from a placement's single MEDIUM.
+const hapLines=n=>Array.from({length:clamp(Math.round(n)||1,1,CFG.HAP_CLEAR_MAX)},(_,k)=>[k*CFG.HAP_CLEAR_GAP,'HEAVY']);
+const hapThen=(p,t)=>[...p,[p[p.length-1][0]+CFG.HAP_CLEAR_GAP,t]];   // one more step a gap after the pattern's last
 const HAPTIC={
-  pickup:    [1,'LIGHT'],
-  sputter:   [3,'LIGHT'],
-  cookie:    [3,'LIGHT'],      // (cookie) Crumb eats a cookie from the board      // (stakes) the streak's last life: a light tap instead of the drop's thump
-  place:     [2,'MEDIUM'],
-  clear:     [3,'MEDIUM'],
-  combo:     [4,'HEAVY'],
-  deny:      [3,'WARNING'],
-  rescue:    [5,'SUCCESS'],
-  praise:    [5,'SUCCESS'],
-  achieve:   [5,'SUCCESS'],
-  bonusReady:[5,'SUCCESS'],
-  star:      [6,'HEAVY'],
-  phew:      [6,'SUCCESS'],
-  bonusStart:[6,'HEAVY'],
-  fanfare:   [7,'SUCCESS',140],
-  sweep:     [7,'HEAVY',140],
-  goldenWin: [7,'SUCCESS',140]
+  pickup:    [1,[[0,'LIGHT']]],
+  sputter:   [3,[[0,'LIGHT']]],
+  cookie:    [3,[[0,'LIGHT']]],      // (cookie) Crumb eats a cookie from the board      // (stakes) the streak's last life: a light tap instead of the drop's thump
+  place:     [2,[[0,'MEDIUM']]],
+  clear:     [3,a=>hapLines(a[0])],                                       // Sfx.clear(lines, beat)
+  combo:     [4,a=>a[0]>=CFG.BIG_COMBO?hapThen(hapLines(a[1]),CFG.HAP_RUMBLE):hapLines(a[1])],   // Sfx.combo(combo, lines, beat): a big combo closes with a rumble
+  deny:      [3,[[0,'WARNING']]],
+  rescue:    [5,[[0,'SUCCESS']]],
+  praise:    [5,[[0,'SUCCESS']]],
+  achieve:   [5,[[0,'SUCCESS']]],
+  bonusReady:[5,[[0,'SUCCESS']]],
+  star:      [6,[[0,'HEAVY']]],
+  phew:      [6,[[0,'SUCCESS']]],
+  bonusStart:[6,[[0,'HEAVY']]],
+  fanfare:   [7,[[0,'SUCCESS'],[140,'SUCCESS']]],
+  sweep:     [7,()=>hapThen([[0,'HEAVY'],[140,'MEDIUM']],CFG.HAP_SWEEP_RUMBLE)],   // the biggest thing the board does ends in the longest rumble
+  goldenWin: [7,[[0,'SUCCESS'],[140,'SUCCESS']]]
 };
 const NOTIFY={SUCCESS:1,WARNING:1,ERROR:1};
-let hapQ=null, hapLast=0;
-function haptic(kind,arg){                              // called from the same places that call Sfx, via sfxEvent/Sfx.pickup/Sfx.place
+// hapQ: this tick's strongest moment; hapPlaced: a placement came in the same tick; hapRun: the pattern still playing {p, timer}
+let hapQ=null, hapPlaced=false, hapRun=null, hapLast=0;
+function haptic(kind,...a){                             // called from the same places that call Sfx, via sfxEvent/Sfx.pickup/Sfx.place, with the sound's arguments
   if(!CFG.HAPTICS || !Native.on()) return;
   const d=HAPTIC[kind]; if(!d) return;
-  if(kind==='praise' && !(arg>=3)) return;              // small praise is just a word on screen, like its sound
-  if(!hapQ){ hapQ=d; queueMicrotask(hapFlush); }        // everything in one tick (place + clear + combo) -> only the biggest
-  else if(d[0]>hapQ[0]) hapQ=d;
+  if(kind==='praise' && !(a[0]>=3)) return;             // small praise is just a word on screen, like its sound
+  const beat=kind==='clear'?a[1]:kind==='combo'?a[2]:0;   // a clear's pattern starts on its beat (the pop), as its sound does
+  const e={kind,p:d[0],steps:typeof d[1]==='function'?d[1](a):d[1],at:Math.max(0,(+beat||0)*1000)};
+  if(kind==='place') hapPlaced=true;
+  if(!hapQ){ hapQ=e; queueMicrotask(hapFlush); }        // everything in one tick -> only the biggest (but see hapFlush: a placement that clears keeps its thump)
+  else if(e.p>hapQ.p) hapQ=e;
 }
 function hapFlush(){
-  const d=hapQ; hapQ=null; if(!d) return;
-  const now=performance.now(); if(now-hapLast<35) return;   // never a machine-gun stutter
-  hapLast=now; hapFire(d[1]);
-  if(d[2]) setTimeout(()=>hapFire(d[1]==='SUCCESS'?'SUCCESS':'MEDIUM'),d[2]);
+  const e=hapQ, placed=hapPlaced; hapQ=null; hapPlaced=false; if(!e) return;
+  if(hapRun){ if(e.p<hapRun.p) return; hapStop(); }     // a pattern still playing: a weaker moment is dropped, a stronger one (or another like it) cuts the rest off
+  let steps=e.steps.map(([t,s])=>[t+e.at,s]);
+  if(placed&&(e.kind==='clear'||e.kind==='combo'))       // a piece that lands and clears: the thump at once, then the clear, far enough behind to be felt apart
+    steps=[...HAPTIC.place[1],...e.steps.map(([t,s])=>[t+Math.max(e.at,CFG.HAP_AFTER_PLACE),s])];
+  hapPlay(e.p,steps.sort((x,y)=>x[0]-y[0]));
 }
-function hapFire(t){
+// Each step is timed from the one before (not all from the start), so a busy frame that holds one back never bunches it into the next.
+function hapPlay(p,steps){
+  const run={p,timer:0}; hapRun=run;
+  const go=k=>{
+    if(hapRun!==run) return;
+    if(k===steps.length-1) hapRun=null;
+    hapStep(steps[k][1]);
+    if(hapRun===run) run.timer=setTimeout(go,steps[k+1][0]-steps[k][0],k+1);
+  };
+  if(steps[0][0]>0) run.timer=setTimeout(go,steps[0][0],0); else go(0);
+}
+function hapStop(){ if(hapRun){ clearTimeout(hapRun.timer); hapRun=null; } }
+function hapStep(s){
+  if(!CFG.HAPTICS || !Native.on()){ hapStop(); return; } // switched off mid-pattern: the rest is dropped
+  const now=performance.now(); if(now-hapLast<35) return;   // never a machine-gun stutter
+  hapLast=now; hapFire(s);
+}
+function hapFire(t){                                    // t: an impact style, a notification type, or a rumble's length in ms
   const h=Native.plugin('Haptics'); if(!h) return;
-  try{ (NOTIFY[t]?h.notification({type:t}):h.impact({style:t}))?.catch?.(()=>{}); }catch(e){}
+  try{ (typeof t==='number'?h.vibrate({duration:t}):NOTIFY[t]?h.notification({type:t}):h.impact({style:t}))?.catch?.(()=>{}); }catch(e){}
 }
 
 // (C1) The drag's slot tick: Haptics selection API (selectionStart .. selectionChanged .. selectionEnd), at most one per 40 ms.

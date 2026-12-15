@@ -600,7 +600,7 @@ function arbFlush(){
   for(const e of later) setTimeout(()=>sfxEvent(e.fn,e.a,true),Math.max(0,(arbLead.until-now)*1000)+40);
 }
 function sfxEvent(fn,a,late=false){
-  const d=EVT[fn]; ac(); haptic(fn,a[0]);
+  const d=EVT[fn]; ac(); haptic(fn,...a);
   arbQ.push({fn,a,late,p:typeof d.p==='function'?d.p(a):d.p,hold:d.hold,same:d.same});
   if(arbQ.length===1) queueMicrotask(arbFlush);
 }

@@ -5793,16 +5793,17 @@ test('haptics: silent no-op on the web, buzzes in the app (fake Capacitor), stro
     window.__hap = [];
     window.Capacitor = { isNativePlatform: () => true, Plugins: { Haptics: {
       impact: o => { __hap.push('impact:' + o.style); return Promise.resolve(); },
+      vibrate: o => { __hap.push('vibrate:' + o.duration); return Promise.resolve(); },
       notification: o => { __hap.push('notify:' + o.type); return Promise.resolve(); } } } };
   });
-  const flush = () => page.evaluate(() => new Promise(r => setTimeout(r, 60)).then(() => __hap.splice(0)));
+  const flush = (ms = 60) => page.evaluate(ms => new Promise(r => setTimeout(r, ms)).then(() => __hap.splice(0)), ms);
   await setup(page, { rows: EMPTY });
   await dragPiece(page, 1, 3, 3);                                   // slot 0 was used above
   const buzz = await flush();
   assert.ok(buzz.includes('impact:LIGHT') && buzz.includes('impact:MEDIUM'), 'pickup then place buzz: ' + buzz);
   await dealt(page);
   await page.evaluate(() => { Sfx.place(1); Sfx.clear(1, 0, 1); Sfx.combo(3, 1, 0); });
-  assert.deepEqual(await flush(), ['impact:HEAVY'], 'place + clear + combo in one moment: one buzz, the biggest');
+  assert.deepEqual(await flush(400), ['impact:MEDIUM', 'impact:HEAVY', 'vibrate:110'], 'place + clear + combo in one moment: the placement thump, then the biggest (a 1-line combo 3: one pulse and the closing rumble)');
   await page.evaluate(() => Sfx.deny());
   assert.deepEqual(await flush(), ['notify:WARNING']);
   await openSet(page);
@@ -5812,6 +5813,65 @@ test('haptics: silent no-op on the web, buzzes in the app (fake Capacitor), stro
   assert.ok(await page.evaluate(() => !CFG.HAPTICS && JSON.parse(localStorage.getItem('crumble.skins')).haptics === false), 'off, and saved');
   await page.evaluate(() => { Sfx.clear(1, 0, 1); Sfx.pickup(); });
   assert.deepEqual(await flush(), [], 'off: silent');
+  assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
+});
+
+// A line clear you can feel: the placement thump, then one HEAVY per line (at most 3) 75 ms apart, from the clear's beat.
+test('haptics: a clear is the placement thump then a HEAVY pulse per line (at most 3, 75 ms apart); a big combo ends in a rumble; off stops it, even mid-pattern', async ({ page, errors }) => {
+  await play(page); await dealt(page);
+  await page.evaluate(() => {
+    window.__hap = [];
+    const rec = k => { __hap.push([performance.now(), k]); return Promise.resolve(); };
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { Haptics: {
+      impact: o => rec(o.style), notification: o => rec('notify:' + o.type), vibrate: o => rec('rumble:' + o.duration),
+      selectionStart: () => Promise.resolve(), selectionChanged: () => Promise.resolve(), selectionEnd: () => Promise.resolve() } } };
+  });
+  assert.deepEqual(await page.evaluate(() => [CFG.HAP_CLEAR_GAP, CFG.HAP_CLEAR_MAX, CFG.HAP_AFTER_PLACE, CFG.HAP_RUMBLE, CFG.HAP_SWEEP_RUMBLE]), [75, 3, 90, 110, 220]);
+  const take = (ms = 500) => page.evaluate(ms => new Promise(r => setTimeout(r, ms)).then(() => { const a = __hap.splice(0); return a.map(([t, k]) => [Math.round(t - (a[0] ? a[0][0] : 0)), k]); }), ms);
+  const names = a => a.map(e => e[1]);
+  const gaps = a => a.slice(1).map((e, k) => e[0] - a[k][0]);
+  const g = await geometry(page);
+  const drop = async (rows, shape, i, r, c) => {         // a real drag with the mouse; the pickup's tap is taken off before the release
+    await page.evaluate(() => { combo = 0; comboMiss = 0; });
+    await setup(page, { rows, trayShapes: [shape, shape, shape] });
+    const s = await page.evaluate(i => ({ rows: tray[i].s.rows, cols: tray[i].s.cols }), i), from = g.trayCenters[i], to = fingerFor(g, s, r, c);
+    await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 4 });
+    await page.evaluate(() => new Promise(r => setTimeout(r, 60))); await take(0);
+    await page.mouse.up();
+    const a = await take(); await dealt(page); return a;
+  };
+  let a = await drop(EMPTY, 0, 0, 3, 3);
+  assert.deepEqual(names(a), ['MEDIUM'], 'a placement that clears nothing: one MEDIUM');
+  a = await drop(['01111111', ...EMPTY.slice(1, 7), '10000000'], 0, 1, 0, 0);   // a gem left over: not a sweep
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY'], 'a 1-line clear: the thump, then one HEAVY');
+  assert.ok(a[1][0] >= 88, `...felt apart: ${a[1][0]} ms after the thump`);
+  a = await drop(THREE_LINES, 4, 2, 0, 0);
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY'], 'a 3-line clear: the thump, then three HEAVY');
+  assert.ok(a[1][0] >= 88 && gaps(a).slice(1).every(d => d >= 70 && d <= 140), `...75 ms apart: ${JSON.stringify(a)}`);
+  await page.evaluate(() => { Sfx.place(1); Sfx.clear(5, 0); });
+  a = await take();
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'HEAVY'], 'five lines: still three pulses');
+  await page.evaluate(() => { Sfx.place(1); Sfx.combo(2, 2, 0); });
+  assert.deepEqual(names(await take()), ['MEDIUM', 'HEAVY', 'HEAVY'], 'a small combo: its lines\' pulses, no rumble');
+  await page.evaluate(() => { Sfx.place(1); Sfx.combo(CFG.BIG_COMBO, 2, 0); });
+  a = await take();
+  assert.deepEqual(names(a), ['MEDIUM', 'HEAVY', 'HEAVY', 'rumble:110'], 'a big combo: the pulses, then a 110 ms rumble');
+  assert.ok(a[3][0] - a[2][0] >= 70, 'the rumble after the last pulse');
+  await page.evaluate(() => { Sfx.clear(3, 0); setTimeout(() => Sfx.pickup(), 20); });
+  assert.deepEqual(names(await take()), ['HEAVY', 'HEAVY', 'HEAVY'], 'a weaker tap while a clear plays is dropped');
+  await page.evaluate(() => { Sfx.clear(3, 0); setTimeout(() => Sfx.sweep(), 40); });   // between the clear's first and second pulse
+  a = names(await take());
+  assert.ok(a.filter(k => k === 'HEAVY').length < 4 && a.slice(-3).join() === 'HEAVY,MEDIUM,rumble:220', 'a sweep cuts the clear\'s other pulses off and plays its own, ending in the long rumble: ' + a);
+  await page.evaluate(() => { CFG.HAPTICS = false; Sfx.place(1); Sfx.clear(2, 0); });
+  assert.deepEqual(await take(), [], 'Haptics off: nothing');
+  await page.evaluate(() => { CFG.HAPTICS = true; Sfx.place(1); Sfx.clear(3, 0); setTimeout(() => { CFG.HAPTICS = false; }, 120); });
+  assert.deepEqual(names(await take()), ['MEDIUM', 'HEAVY'], 'switched off mid-pattern: the rest never plays');
+  await page.evaluate(() => { CFG.HAPTICS = false; });
+  await openSet(page);
+  await page.click('#hapOn');
+  a = await take();
+  assert.deepEqual(names(a), ['HEAVY', 'HEAVY'], 'switched on in Settings: the taste is a 2-line clear');
+  await closeSet(page);
   assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
 });
 

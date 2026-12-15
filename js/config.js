@@ -403,6 +403,11 @@ const CFG = {
                               // counts a ranked event that recurs every 24 hours as a frequent contest (13+). Held back to 1.1; the Daily mode
                               // itself is unchanged. tools/gc-setup.mjs reads this too and skips the Daily board while it is false
   HAPTICS:        true,       // (5.1) the iPhone app buzzes on pickup, place, clears, combos (js/native.js); the web build has nothing to buzz
+  HAP_CLEAR_GAP:  75,         // ms between a line clear's HEAVY pulses (one per line), so a clear is felt apart from a placement's single thump; over the 35 ms anti-stutter guard
+  HAP_CLEAR_MAX:  3,          // ...at most this many pulses, however many lines go
+  HAP_AFTER_PLACE:90,         // ms at least from a placement's thump to its clear's first pulse (later if the clear's beat is later), so the two are felt as two
+  HAP_RUMBLE:     110,        // ms of continuous rumble that closes a big combo (BIG_COMBO+), a gap after its last pulse
+  HAP_SWEEP_RUMBLE:220,       // ms of rumble that ends a clean sweep
   MUSIC:          true,       // (6.8) calm background music (Settings -> Sound); its own switch, independent of Sound effects
   MUSIC_PICK:     'shuffle', // (7.4) 'shuffle' or a MUSIC_TRACKS id (js/music.js); Off is the switch above
   MUSIC_VOL:      .5,         // 0..1; the music is quiet at .5 on purpose
