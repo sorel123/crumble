@@ -557,12 +557,14 @@ function startDrag(id,x,y,pt,q){
     ox=clamp(rx,-CFG.DRAG_OX_MAX*cell,CFG.DRAG_OX_MAX*cell); oy=clamp(ry,-dragOyMax()*cell,-CFG.DRAG_OY_MIN*cell);
     clx=ox!==rx?1:0; cly=oy!==ry?1:0;
   }
+  const gn=rel?Math.max(1,+CFG.DRAG_GAIN||1):1;        // (drag speed) fixed for the whole drag
   drag={i,id,x,y,g:(CFG.FX_PICKUP_GROW&&!reduce)?0:1,s0:trayFit(s0)/cell,
         slot:null,snapK:0,sx:0,sy:0,lift:pt==='mouse'?CFG.MOUSE_LIFT:CFG.LIFT,tick:0,                 // snapK: 0 floating .. 1 seated; sx/sy: the seat being eased into
-        rel,ox,oy,downX,downY,armed:!rel||!(CFG.TAP_GUARD>0)||Math.hypot(x-downX,y-downY)>=CFG.TAP_GUARD*cell,   // armed: the finger has travelled TAP_GUARD from touchdown (it stays armed)
+        rel,ox,oy,gn,hy:downY+oy,px:0,py:0,downX,downY,armed:!rel||!(CFG.TAP_GUARD>0)||Math.hypot(x-downX,y-downY)>=CFG.TAP_GUARD*cell,   // armed: the finger has travelled TAP_GUARD from touchdown (it stays armed)
         // the rest is for the drag log only
         t0,q:q?q.why:'',qMs:q?Math.max(1,Math.round(now-t0)):0,tapOx:(downX-homeX)/cell,tapOy:(downY-homeY)/cell,clx,cly,
         path:(q?q.path:0),hist:[{t:now,x,y}],f1:-1,g1:-1,dSlot:null,dT:-1,mSlot:null,pSlot:null,slotT:now};
+  if(rel){ const p=dragClamp(downX+ox+gn*(x-downX),downY+oy+gn*(y-downY)); drag.px=p.x; drag.py=p.y; }   // the home, plus what a queued press has already travelled (times the gain)
   updateSlot(); drag.mSlot=drag.slot; hesPick(); guideTouch(); hapSelect('start');
   drag.tick=1;                                        // from here on, a new landing cell ticks
   Sfx.pickup(); if(tray[i]&&tray[i].s.star) Sfx.starPick();
@@ -578,7 +580,9 @@ function stepPending(){                               // called each frame: the 
 function onMove(e){
   if(pendingPress&&e.pointerId===pendingPress.id){ const p=pendingPress; p.path+=Math.hypot(e.clientX-p.x,e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; }
   if(!drag||paused||e.pointerId!==drag.id) return;
-  drag.path+=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  drag.path+=Math.hypot(dx,dy);
+  if(drag.rel){ const p=dragClamp(drag.px+drag.gn*dx,drag.py+drag.gn*dy); drag.px=p.x; drag.py=p.y; }   // (drag speed) the piece moves gain times the finger's step, then is kept in its box
   drag.x=e.clientX; drag.y=e.clientY;
   if(!drag.armed&&Math.hypot(drag.x-drag.downX,drag.y-drag.downY)>=CFG.TAP_GUARD*cell) drag.armed=true;
   drag.hist.push({t:performance.now(),x:drag.x,y:drag.y}); if(drag.hist.length>12) drag.hist.shift();
@@ -615,12 +619,23 @@ function sendBack(){
 // and the piece's bottom edge, so every piece sits the same height above the thumb. The lift eases in
 // with the pickup grow (drag.g) — that is the only motion between the finger and the floating piece.
 // A relative drag (CFG.DRAG_REL, touch and pen) instead keeps the offset fixed at pickup (startDrag):
-// the piece starts at its home above the slot and then moves exactly as far as the finger moves.
+// the piece starts at its home above the slot and then moves CFG.DRAG_GAIN times as far as the finger moves, like a
+// pointer with a sensitivity. The piece keeps its own position (drag.px, drag.py, its centre with the finger at drag.x,
+// drag.y): each move adds gain times the finger's step and clamps it (dragClamp), so after the piece stops at the edge of
+// its box a turn of the finger brings it back at once, with no dead zone. Gain 1 is the drag as it was: finger + offset, unclamped.
+// For any finger point (x,y) this answers where the piece would be if the finger went there from drag.x, drag.y (slotAt, the log's uSlot).
 function floatPosAt(x,y,s){
-  if(drag.rel) return {x:x+drag.ox, y:y+drag.oy};
+  if(drag.rel) return drag.gn===1?{x:x+drag.ox, y:y+drag.oy}:dragClamp(drag.px+drag.gn*(x-drag.x),drag.py+drag.gn*(y-drag.y));
   return {x, y:y-cell*drag.lift*easeOutCubic(drag.g)-s.rows*cell/2};
 }
 function floatPos(){ return floatPosAt(drag.x,drag.y,tray[drag.i].s); }
+// (drag speed) The box a relative drag keeps the piece's centre in, so a fast finger can't fling it out of reach: one cell past
+// the board on the left, right and top, and down to its home or the tray's middle, whichever is lower, so it can always be
+// pulled back down to the tray to cancel. Only a gain above 1 uses it.
+function dragClamp(x,y){
+  if(drag.gn===1) return {x,y};
+  return {x:clamp(x,bx-cell,bx+B+cell), y:clamp(y,by-cell,Math.max(drag.hy,trayY+trayH/2))};
+}
 // Where the piece is drawn: the float, or the seat, blended by snapK (the seat/unseat ease).
 function drawnPos(){
   const f=floatPos(), k=drag.snapK;
@@ -710,7 +725,7 @@ function dragLogDrop(e,s){
   }
   dragLogPush({type:'d',t:Date.now(),ses:dlog.ses,p:CFG.FEEL_PRESET,gs:CFG.GHOST_STYLE,m:mode,sh:SHAPES.indexOf(s),
     q:d.q,qMs:d.qMs,ms:Math.round(now-d.t0),f1Ms:d.f1<0?-1:Math.round(d.f1-d.t0),g1Ms:d.g1<0?-1:Math.round(d.g1-d.t0),
-    tapOx:r2(d.tapOx),tapOy:r2(d.tapOy),clx:d.clx,cly:d.cly,
+    tapOx:r2(d.tapOx),tapOy:r2(d.tapOy),clx:d.clx,cly:d.cly,gn:d.gn,
     path:r2(d.path/cell),dist:r2(Math.hypot(d.x-d.downX,d.y-d.downY)/cell),spd:r2(dragSpeed(now)),
     upOk:upOk?1:0,upDx:upOk?r2((e.clientX-d.x)/cell):null,upDy:upOk?r2((e.clientY-d.y)/cell):null,armed:d.armed?1:0,upArm:upArm?1:0,
     dSlot:rc2(d.dSlot),dAt:d.dT<0?-1:Math.round(now-d.dT),mSlot:rc2(d.mSlot),

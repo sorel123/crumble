@@ -93,7 +93,7 @@ export const setup = (page, { rows, trayShapes }) => page.evaluate(({ rows, tray
 export const geometry = page => page.evaluate(() => ({
   bx, by, cell, trayCenters: [0, 1, 2].map(i => { const R = slotRect(i); return { x: R.x + R.w / 2, y: R.y + R.h / 2 }; }),
   lift: CFG.LIFT,
-  B, Hb, homeYOff: CFG.HOME_Y_OFF, rel: CFG.DRAG_REL, oxMax: CFG.DRAG_OX_MAX, oyMin: CFG.DRAG_OY_MIN, oyMax: dragOyMax(),
+  B, Hb, homeYOff: CFG.HOME_Y_OFF, rel: CFG.DRAG_REL, oxMax: CFG.DRAG_OX_MAX, oyMin: CFG.DRAG_OY_MIN, oyMax: dragOyMax(), gain: CFG.DRAG_GAIN,
 }));
 // Emulate iOS safe-area insets via safeProbe and recompute layout().
 export const setInsets = (page, top, bottom) => page.evaluate(([t, b]) => {
@@ -108,14 +108,16 @@ export const fingerFor = (g, s, r, c) => ({
 });
 
 // The same for a touch that went down at `from` and picked up the piece in tray slot `slotIdx`. With the relative drag
-// (g.rel) the piece starts at its home above the slot and keeps that offset from the finger, clamped as the game clamps it;
-// without it a finger drags like fingerFor.
+// (g.rel) the piece starts at its home above the slot (the offset from the touchdown clamped as the game clamps it) and
+// then moves g.gain (CFG.DRAG_GAIN) times as far as the finger: the finger goes from + (piece target - piece start) / gain.
+// That holds for any path that keeps the piece inside its box (dragClamp in game.js); without the relative drag a finger drags like fingerFor.
 const clampTo = (v, a, b) => Math.min(b, Math.max(a, v));
 export const touchFor = (g, s, r, c, from, slotIdx) => {
   if (!g.rel) return fingerFor(g, s, r, c);
   const ox = clampTo(g.trayCenters[slotIdx].x - from.x, -g.oxMax * g.cell, g.oxMax * g.cell);
   const oy = clampTo(g.by + g.B + g.homeYOff * g.cell - from.y, -g.oyMax * g.cell, -g.oyMin * g.cell);
-  return { x: g.bx + (c + s.cols / 2) * g.cell - ox, y: g.by + (r + s.rows / 2) * g.cell - oy };
+  const k = g.gain || 1, tx = g.bx + (c + s.cols / 2) * g.cell, ty = g.by + (r + s.rows / 2) * g.cell;
+  return { x: from.x + (tx - from.x - ox) / k, y: from.y + (ty - from.y - oy) / k };
 };
 
 // Drag tray piece `i` so it lands with its top-left cell on board cell (r, c): real pointer events.

@@ -223,7 +223,8 @@ const CFG = {
   // ── the drag: the new drag (B) for everyone; Settings > "Classic drag" brings back the drag as it was (A). FEEL lists the only four values that differ ──
   FEEL_LAB:       false,  // the hidden test panel (five taps on the Settings note) and the local drag log. false in any store build; a test build may turn it on
   FEEL_PRESET:    'B',    // 'B' = the new drag (default), 'A' = the classic drag (setFeel() in game.js copies FEEL[preset] over the four keys; the four below are B's)
-  DRAG_REL:       true,   // touch and pen: the piece jumps to a fixed home above its tray slot, then moves exactly as far as the finger does. A mouse keeps MOUSE_LIFT
+  DRAG_REL:       true,   // touch and pen: the piece jumps to a fixed home above its tray slot, then moves DRAG_GAIN times as far as the finger does. A mouse keeps MOUSE_LIFT
+  DRAG_GAIN:      2.0,    // (drag speed) the relative drag only: the piece travels this many times the finger's move, like a pointer's sensitivity (1 = as far as the finger, the drag as it was). The player picks 1, 1.5, 2 or 2.5 in Settings > Drag speed (DRAG_GAINS in ui.js). Never the mouse or the classic drag
   TAP_GUARD:      0.25,   // cells the finger must travel (straight line from touchdown) before a relative drag can have a landing slot (guess; taps went back on the phone)
   HOME_Y_OFF:     0.07,   // the home's centre is this many cells below the board's bottom edge (measured from reference recordings)
   DRAG_OX_MAX:    1.35,   // most the home may sit sideways from the touchdown, in cells (guess; just over the slot's half width of 1.333, so only an empty-slot handoff is clamped)
