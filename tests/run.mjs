@@ -10415,10 +10415,15 @@ test('as shipped: 14 scripted drops with a flyer always in the sky: every drop l
   await shReturning(page);
   assert.equal(await page.evaluate(() => CFG.SKY_GIFT), true, 'on as shipped');
   await play(page); await dealt(page);
-  await page.evaluate(() => { CFG.SKY_GIFT_FIRST = CFG.SKY_GIFT_GAP = [0, 0]; sg.next = -1; window.__fl = 0; const l = sgLaunch; sgLaunch = function () { const r = l(); if (r) window.__fl++; return r; }; });
+  await page.evaluate(() => { CFG.SKY_GIFT_FIRST = CFG.SKY_GIFT_GAP = [0, 0]; sg.next = -1; window.__fl = 0; window.__under = 0;
+    const l = sgLaunch; sgLaunch = function () { const r = l(); if (r) window.__fl++; return r; };
+    const p = place; place = function () { if (sg.f) window.__under++; return p.apply(this, arguments); }; });
+  // the flyers' clock starts when Crumb has landed on the board (about a second into the run) and a launch waits for a quiet board,
+  // so the first one is up before the first drop: a quick machine would otherwise be through its drops before any had flown
+  await page.waitForFunction(() => window.__fl >= 1 && !!sg.f, null, { timeout: 8000 });
   const r = await shPlay(page, 14);
   assert.deepEqual([r.drops, r.off], [14, []]);
-  assert.ok(await page.evaluate(() => window.__fl) >= 1, 'some flew');
+  assert.ok(await page.evaluate(() => window.__under) >= 1, 'drops were made under a flyer');
   assert.deepEqual(shErrors(errors), [], 'no page error');
 }, SHIPPED);
 
