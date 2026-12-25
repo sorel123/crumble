@@ -343,6 +343,12 @@ const CFG = {
   DARE_NEXT_MS:      2200,   // (dares) ms after one is beaten before the next is issued (it still waits for a quiet board)
   DARE_TIERS:        [[.6,.35,.05],[.2,.55,.25],[.1,.35,.55]],   // (dares) odds of easy / medium / hard for the run's 1st, 2nd, 3rd dare
   DARE_FADE:         .35,    // (dares) a dare the player has beaten n times is picked 1/(1+DARE_FADE*n) as often
+  BAKE:              true,   // (pay) Endless, Daily, Challenge: cleared lines bake cookies into the jar, and the game-over card shows the oven (js/pay.js)
+  BAKE_FIRST:        10,     // (pay) lines for the first cookie ever: one game's worth, so the idea lands at once
+  BAKE_STEP:         10,     // (pay) lines more for each cookie after it
+  BAKE_MAX:          50,     // (pay) lines a cookie never costs more than, so a long-time player still bakes one in a run
+  GOAL_PAY:          true,   // (pay) a goal reached pays cookies: 1 for a family's first rung, 2 for the next... (js/goals.js)
+  GOAL_PAY_MAX:      5,      // (pay) cookies a rung pays at most
   COOKIE:            true,   // (cookie) Endless: now and then a cookie lands on a gem; clear it in time and Crumb eats it, one into the jar (js/cookie.js). Needs the mascot and the dares
   COOKIE_ODDS:       .3,     // (cookie) the roll at a new tray, once the gates below allow one
   COOKIE_GAP:        6,      // (cookie) trays after one leaves (eaten or stale) before the next can land

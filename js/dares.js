@@ -14,8 +14,8 @@
    dareCannon(), a throw of the crumb calls dareFlick(); the sky stage, the trays played and a new best are read in dareStep.
    Lines never land on a bigger moment: they queue (dare.q) until the board is quiet (no sweep show, banner, avalanche,
    charged crumb, last chance, deal, or another line still up), then speak through crumbSay.
-   Saved: `crumble.dares` = {v:1, cookies, won:{id:count}, days:{last:'YYYY-MM-DD', streak, best}, prev:id} (prev: the last dare,
-   so the next run does not repeat it). The open dare rides in the run save (`dr`). iCloud (cloud.js) backs the jar up.
+   Saved: `crumble.dares` = {v:1, cookies, won:{id:count}, days:{last:'YYYY-MM-DD', streak, best}, prev:id, bake:{n,made}} (prev: the
+   last dare, so the next run does not repeat it; bake: the oven that turns lines into cookies, pay.js). The open dare rides in the run save (`dr`). iCloud (cloud.js) backs the jar up.
    Switch: CFG.DARES (Settings > Look > Advanced "Crumb's dares", saved `dares`); with the mascot off there are none. */
 const DARE_STORE='crumble.dares';
 // kind: drop (lines in one drop), cross (a row and a column in one drop), combo, lines (this run), sweep, colour, ava,
@@ -45,8 +45,8 @@ const DARES=[
 const dareDef=id=>DARES.find(d=>d.id===id)||null;
 // the jar (persistent) and this run's dare: id, progress p, x (the tray it began on: noflick), s (0 open, 1 beaten, 2 failed),
 // n (dares issued this run), off (no dares this run: the guided first game). q: lines waiting for a quiet board
-const dare={st:{cookies:0,won:{},days:{last:'',streak:0,best:0},prev:''},
-  id:'',p:0,x:0,s:0,n:0,off:false,q:[],nextAt:0,el:null,jar:null,key:'',hop:null,jarShown:0};
+const dare={st:{cookies:0,won:{},days:{last:'',streak:0,best:0},prev:'',bake:{n:0,made:0}},
+  id:'',p:0,x:0,s:0,n:0,off:false,q:[],nextAt:0,el:null,jar:null,key:'',hop:null,more:false,jarShown:0};   // more: another cookie came while one was hopping
 let dareSeed=(Date.now()%2147483646)+1;                // its own dice: the game's Math.random (seeded in tests) stays untouched
 const dareRnd=()=>(dareSeed=(dareSeed*16807)%2147483647)/2147483647;
 const daresOn=()=>!!CFG.DARES&&!!CFG.FX_MASCOT&&mode==='endless'&&introAt(CFG.INTRO_DARES);   // (top tier) from the 3rd game
@@ -63,12 +63,13 @@ function loadDares(){
     const d=o.days;
     if(d&&/^\d{4}-\d\d-\d\d$/.test(d.last||'')&&isInt(d.streak,0,1e5)&&isInt(d.best,0,1e5)) dare.st.days={last:d.last,streak:d.streak,best:Math.max(d.best,d.streak)};
     if(typeof o.prev==='string'&&dareDef(o.prev)) dare.st.prev=o.prev;
+    dare.st.bake=bakeRead(o.bake)||dare.st.bake;         // (pay) older saves: an empty oven
   }catch(e){}
   dare.jarShown=dare.st.cookies;
 }
 function saveDares(){
   const s=dare.st;
-  try{ localStorage.setItem(DARE_STORE,JSON.stringify({v:1,cookies:s.cookies,won:s.won,days:s.days,prev:s.prev})); }catch(e){}
+  try{ localStorage.setItem(DARE_STORE,JSON.stringify({v:1,cookies:s.cookies,won:s.won,days:s.days,prev:s.prev,bake:s.bake})); }catch(e){}
   if(typeof cloudDirty==='function') cloudDirty();
 }
 const daresWon=()=>Object.values(dare.st.won).reduce((a,b)=>a+b,0);
@@ -120,7 +121,7 @@ function dareIssue(){
 function dareWin(){
   const d=dareDef(dare.id); if(!d||dare.s!==0) return;
   dare.s=1; dare.nextAt=performance.now()+CFG.DARE_NEXT_MS; rc.w++;   // (report) dares beaten this run
-  const s=dare.st; s.cookies++; s.won[d.id]=(s.won[d.id]|0)+1;
+  const s=dare.st; s.cookies++; payTally('dare'); s.won[d.id]=(s.won[d.id]|0)+1;
   const t=dailyKey(), dy=s.days;
   if(dy.last!==t){ dy.streak=dy.last===addDays(t,-1)?dy.streak+1:1; dy.last=t; dy.best=Math.max(dy.best,dy.streak); }
   saveDares();
@@ -128,8 +129,9 @@ function dareWin(){
   dareCookie();
 }
 // (Lab) a cookie into the jar from outside the dares (Clear it in three pays one for every 5th puzzle solved): the clink and
-// the haptic, a hop if the chip is up. It only ever adds: cookies merge across devices by max (cloud.js)
-function dareGift(){ dare.st.cookies++; saveDares(); dareCookie(); return dare.st.cookies; }
+// the haptic, a hop if the chip is up. It only ever adds: cookies merge across devices by max (cloud.js). src: where they came from, for
+// the run's tally (pay.js); n: how many (one hop and one clink however many)
+function dareGift(src='other',n=1){ dare.st.cookies+=n; payTally(src,n); saveDares(); dareCookie(); return dare.st.cookies; }
 function dareFail(){ if(dare.s!==0) return; dare.s=2; dare.q=[]; dareQueue(sayPick('dareFail'),2600); if(state==='play'&&!dealing) saveRun(); }
 
 /* ── the checkers, fed by the game ── */
@@ -194,14 +196,16 @@ function cookieHop(x0,y0,x1,y1,[s0,sm,s1],done){
   a.oncancel=()=>{ ck.remove(); done(); };
   return a;
 }
+const jarClink=()=>toyPlay(0,t=>{ tone(t,{f0:1568,pdur:.02,dur:.12,vol:.05,type:'triangle'}); tone(t+.06,{f0:2093,pdur:.02,dur:.18,vol:.04,type:'triangle'}); });   // also the payout's count (pay.js)
 function jarTick(hap){                                 // the cookie is in: the jar counts it, a clink, a tap of haptics
   dare.jarShown=dare.st.cookies; dare.key='';
-  toyPlay(0,t=>{ tone(t,{f0:1568,pdur:.02,dur:.12,vol:.05,type:'triangle'}); tone(t+.06,{f0:2093,pdur:.02,dur:.18,vol:.04,type:'triangle'}); });
+  jarClink();
   haptic(hap);
   if(dare.jar&&!reduce&&dare.el&&!dare.el.hidden) dare.jar.animate([{transform:'none'},{transform:'scale(1.35)'},{transform:'none'}],{duration:320,easing:'ease-out'});
 }
 function dareCookie(){                                 // a cookie hops from the crumb into the jar, a clink, a tap of haptics
-  const land=()=>{ dare.hop=null; jarTick('achieve'); };
+  if(dare.hop){ dare.more=true; return; }                // one is on its way: the next hops when it lands (a dare beaten by the drop that bakes a cookie)
+  const land=()=>{ dare.hop=null; jarTick('achieve'); if(dare.more){ dare.more=false; dareCookie(); } };
   if(reduce||!dare.el||dare.el.hidden||!masc.el||masc.el.hidden){ land(); return; }
   const j=uiRect(dare.jar), s=masc.s*toy.sc;   // (iPad) the chip is zoomed
   dare.hop=cookieHop(masc.x+toy.x+masc.s/2,masc.y+toy.y+masc.s-s*.6,j.left+j.width/2,j.top+j.height/2,[.6,1.15,.7],land);

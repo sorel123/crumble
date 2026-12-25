@@ -27,7 +27,7 @@ function cloudBlob(){
     goals:{streak:{...goals.streak}, days:goals.days, done:[...goals.done].sort()},
     unlocked:[...unlocked].sort(), disc:[...discoveredWorlds].sort(), adv:adv.lv, daily:daily.d,
     chal:{s:chalRec.s, won:chalRec.won, gold:chalRec.gold}, gd:guideSeen()?1:0,
-    dares:{cookies:dare.st.cookies, won:{...dare.st.won}, days:{...dare.st.days}},   // (dares) crumble.dares: the cookie jar
+    dares:{cookies:dare.st.cookies, won:{...dare.st.won}, days:{...dare.st.days}, bake:{...dare.st.bake}},   // (dares) crumble.dares: the cookie jar; (pay) the oven
     closet:{own:[...closet.own].sort(), spent:closet.spent, on:{...closet.on}, ot:closet.ot},   // (closet) crumble.closet: what the player bought, spent and wears
     lab:{three:{done:lab.three.done.slice(), at:lab.three.at}, rescue:{stars:lab.rescue.stars.slice(), best:lab.rescue.best.slice()},
       bakery:{best:lab.bakery.best, seen:lab.bakery.seen, crumbles:lab.bakery.crumbles, games:lab.bakery.games, bs:lab.bakery.bs, bb:lab.bakery.bb}}};   // (bakery) Crumb's Bakery: all by max   // (Lab) crumble.lab: puzzles solved, crumbs rescued
@@ -92,6 +92,7 @@ function cloudMerge(o){
   if(dr&&typeof dr==='object'){
     if(isInt(dr.cookies,0,1e6)) up(js,'cookies',dr.cookies);
     if(dr.won&&typeof dr.won==='object') for(const id in dr.won) if(/^[a-z0-9]{1,16}$/.test(id)&&isInt(dr.won[id],0,1e6)&&dr.won[id]>(js.won[id]|0)){ js.won[id]=dr.won[id]; ch=true; }
+    const bo=bakeRead(dr.bake); if(bo&&bakeAt(bo)>bakeAt(js.bake)){ js.bake=bo; ch=true; }   // (pay) the oven: the one that has had more lines, whole (its lines and its count belong together)
     const s=dr.days, me=js.days;
     if(s&&/^\d{4}-\d\d-\d\d$/.test(s.last||'')&&isInt(s.streak,0,1e5)&&isInt(s.best,0,1e5)){
       let cur=me.streak, last=me.last;
@@ -145,6 +146,7 @@ function cloudApply(){
   if(!el('menuCard').hidden) openMenu();
   if(!el('goalsCard').hidden) renderGoals();
   if(!el('closetCard').hidden) renderCloset();
+  payRefresh();
 }
 
 // read the cloud copy and fold it in; then, if this phone has anything the cloud lacks, write it back

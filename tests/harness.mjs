@@ -48,7 +48,7 @@ export const SIZES = {
 export const SIDEWAYS = ['ipad13Wide', 'ipad11Wide', 'ipad13Split', 'ipadWideSplit', 'ipadSlim'];
 export const IPADS = ['mini', 'ipad11', 'ipad13'];
 
-// shipped: open the game exactly as shipped (still seeded): no guide skip and Avalanche, the cookie and the quiet opening left on
+// shipped: open the game exactly as shipped (still seeded): no guide skip and Avalanche, the cookie, the oven and the quiet opening left on
 export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped = false } = {}) {
   const browser = await chromium.launch();
   const context = await browser.newContext({
@@ -68,6 +68,8 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped 
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__avaDefault = CFG.AVALANCHE; CFG.AVALANCHE = false; }));
   // the cookie on the board (js/cookie.js) is on by default too; the older tests were written without it (a cookie line in the crumb's bubble, a cookie drawn on a pinned board), so it is off here (real default in __cookieDefault) and the cookie tests turn it on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__cookieDefault = CFG.COOKIE; CFG.COOKIE = false; }));
+  // (pay) lines bake cookies and goals pay them by default; the older tests count cookies and measure the game-over card without either, so both are off here (real defaults in __payDefault) and the "pay:" tests turn them on
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__payDefault = { BAKE: CFG.BAKE, GOAL_PAY: CFG.GOAL_PAY }; CFG.BAKE = false; CFG.GOAL_PAY = false; }));
   // (quiet) the quiet opening holds Volcano, the cannonball charge and the bonus meter back until Day; many older tests earn them in the first trays, so it is off here (real default in __quietDefault) and the "quiet:" tests turn it on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__quietDefault = CFG.QUIET_START; CFG.QUIET_START = false; }));
   // (top tier) the introductions by finished games, one board event per drop, Crumb's tray budget for talk and the retired x2 meter came after most
@@ -237,7 +239,7 @@ export async function layoutRects(page) {
   out.game = await take(['.hud', 'scoreVal', 'pauseBtn', 'mute', 'bonusChip']);
   await page.evaluate(() => { openPause(); el('pauseDare').hidden = true; }); await frames(page, 2);   // a dare line comes and goes with the clock
   out.pause = await take(['pauseCard', 'pauseScore', 'pauseResume', 'pauseHome', 'pauseNew', 'setBtn']);
-  await hideAll(); await page.evaluate(() => { paused = false; best = 4321; score = 1200; gameOver(); }); await page.waitForFunction(() => !el('overCard').hidden); await frames(page, 2);
+  await hideAll(); await page.evaluate(() => { paused = false; best = 43210; score = 1200; gameOver(); }); await page.waitForFunction(() => !el('overCard').hidden); await frames(page, 2);
   out.over = await take(['overCard', 'overTitle', 'overScore', 'rcBox', 'rcStamp', 'tlBoard', 'reviveBtn', 'shareBtn', 'againBtn', 'overMenuBtn']);
   await hideAll(); await page.evaluate(() => bkOpen()); await frames(page, 3);
   out.bakeryLayout = await nums({ jx: 'bkG.jx', jy: 'bkG.jy', jw: 'bkG.jw', jh: 'bkG.jh', S: 'bkG.S', slot: 'bkG.slot', stripX: 'bkG.stripX', stripY: 'bkG.stripY', stripH: 'bkG.stripH', cs: 'bkG.cs' });

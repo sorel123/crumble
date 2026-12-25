@@ -236,7 +236,7 @@ function closetLine(txt){
   if(!reduce) b.animate([{transform:'scale(.6)',opacity:0},{transform:'none',opacity:1}],{duration:200,easing:'cubic-bezier(.3,1.5,.6,1)'});
   clearTimeout(closetLine.t); closetLine.t=setTimeout(()=>{ b.hidden=true; },2600);
 }
-function openCloset(from){                               // from: 'goals' (the Goals card's button) or 'home' (the menu's crumb)
+function openCloset(from){                               // from: 'goals' (the Goals card's button), 'home' (the menu's crumb) or 'over' (the payout on the game-over card, pay.js)
   pauseForMenu();
   closet.from=from; closet.armed=''; closet.tell=false;
   for(const d of CLOSET) if(d.feat?closetMet(d):closetCanBuy(d.id)) closet.seen.add(d.id);   // seen: the dot goes
@@ -247,6 +247,7 @@ function openCloset(from){                               // from: 'goals' (the G
 function closeCloset(){                                  // back to where the player came from: the card under it is still up
   el('closetCard').hidden=true; closet.armed='';
   if(!el('goalsCard').hidden) renderGoals();
+  payRefresh();                                         // (pay) the game-over card's row: what the player wants next may have changed
   const g=goalsSub(); el('menuGoalsSub').textContent=g; el('startGoalsSub').textContent=g;
   closetSyncDot();
   if(!overlayOpen()) paused=false;

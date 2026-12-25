@@ -84,7 +84,7 @@ function cookieDealt(){
 function cookieCheck(){ if(ck.g&&state==='play'&&!cookieCell()) cookieEat(); }
 function cookieEat(){
   const g=ck.g, left=ck.left; ck.g=null; ck.n++; ck.since=0;
-  dare.st.cookies++; saveDares();                       // into the jar now (the closet can spend it); the jar shows it when it lands
+  dare.st.cookies++; payTally('board'); saveDares();    // into the jar now (the closet can spend it); the jar shows it when it lands
   let sh=null;                                          // the gem's own break: the cookie rides it until it pops (a line, an Avalanche row)
   if(!toy.fire) for(const s of shatters) if(s.t<0&&(g.av?s.av===g.av:s.r===ck.r&&s.c===ck.c&&!(s.av&&s.av.length))) sh=s;
   ck.eat={sh,left,until:performance.now()+4000};

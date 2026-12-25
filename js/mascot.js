@@ -92,6 +92,7 @@ function mascotTight(){
 }
 function mascotStep(now){                             // draw.js frame(): writes only when something it shows changes
   const m=masc; if(!m.el) return;
+  payStep(now);                                     // (pay) the first cookie out of the oven gets one line
   closetStep(now);                                  // (closet) the Goals dot, and a feat item earned mid-run
   const on=CFG.FX_MASCOT&&state!=='idle'&&!hero.card&&!hero.falling;   // (8.3) the menu has its own crumb (and it is still tumbling off the logo)
   dareStep(now,on);                                 // (dares) the dare chip, the cookie and the dare's lines

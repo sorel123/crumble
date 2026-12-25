@@ -41,6 +41,7 @@ const SAY={
   dareNext:["double or nothing.","beginner's luck. again.","ok. a harder one."],
   dareFail:["knew it.","ha. knew it.","couldn't resist, huh?"],
   dareLost:["told you.","next time. maybe."],
+  baked:["we baked a cookie. keep the crumbs coming."],   // (pay) js/pay.js: the very first cookie out of the oven
   // (closet) js/closet.js: dressing up, and a feat item earned mid-run
   closetOn:["I look ridiculous.","...fine. I like it.","don't tell anyone.","this was your idea.","is this a look? it's a look."],
   closetOff:["finally.","free at last.","...I kind of miss it."],
