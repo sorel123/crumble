@@ -12,7 +12,7 @@
    first gets a line from Crumb, unforced, so it waits for a quiet board (payStep) and is dropped with the run.
    The tally (pay.t): cookies this run earned, by source: dare, board (cookie.js), bake, goal, and whatever dareGift(name) is told.
    Counted only while a run is in play (or closing: a medal goal reached by the round that just ended is that round's), so a
-   Lab or Bakery cookie never lands in it. pay.l: lines this run put in the oven. The bar starts where the oven would stand
+   Lab or Bakery cookie, or the daily present opened on the menu, never lands in it. pay.l: lines this run put in the oven. The bar starts where the oven would stand
    without them, so a run left and resumed after another one still shows its own share. Both ride in the run save as `py`.
    The payout (payShow, from gameOver): "+N this run" counting up with a clink a cookie (PAY_CLINKS at most), the oven's bar
    sliding from the run's start to now with a flash per cookie baked, and one thing to want next: the cheapest closet item still
@@ -58,7 +58,7 @@ function payStep(now){                                   // mascot.js mascotStep
 
 /* ── the run's tally ── */
 function payTally(src,n=1){
-  if(!(payRunOn()&&(state==='play'||pay.end)&&!bk.open)) return;
+  if(!(payRunOn()&&(state==='play'||pay.end)&&!bk.open&&!hero.card)) return;   // (not the menu over a paused run: the day's present opened there is not the run's doing)
   pay.t[src]=(pay.t[src]|0)+n;
 }
 const paySum=()=>Object.values(pay.t).reduce((a,b)=>a+b,0);
@@ -114,8 +114,8 @@ function payBar(){                                       // the fill's whole tri
   pay.anims.push(el('payFill').animate(key,{duration:PAY_BAR_MS,delay:PAY_WAIT_MS,fill:'backwards'}));
   for(const o of wraps.slice(-8)) pay.anims.push(el('payFlash').animate([{opacity:.95},{opacity:0}],{duration:320,delay:PAY_WAIT_MS+o*PAY_BAR_MS,easing:'ease-out'}));
 }
-// the next thing to want: the cheapest item still for sale, else the goal closest to done
-const payItem=()=>CLOSET.filter(d=>!d.feat&&!closet.own.has(d.id)).sort((a,b)=>a.price-b.price)[0]||null;
+// the next thing to want: the cheapest item still for sale (not a feat's, not a holiday's: cookies buy neither), else the goal closest to done
+const payItem=()=>CLOSET.filter(d=>d.price>0&&!closet.own.has(d.id)).sort((a,b)=>a.price-b.price)[0]||null;
 function payGoal(){
   let top=null;
   for(const f of goalFamilies()){ const n=goalRung(f); if(n&&(!top||f.val()/n>top.v/top.n)) top={f,n,v:f.val()}; }

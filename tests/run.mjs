@@ -9488,15 +9488,15 @@ test('pay: everything on the card fits, nothing overlaps, clips or scrolls, with
   }
 });
 
-test('pay: a goal reached pays 1 cookie for a family\'s first rung, 2 for the next, up to 5, and the banner says so; silent rungs pay nothing', async ({ page }) => {
+test('pay: a goal reached pays 1 cookie for each of a family\'s first two rungs, 2 for the next two, up to 3, and the banner says so; silent rungs pay nothing', async ({ page }) => {
   await payRun(page);
   await page.evaluate(() => { stats.games = 0; stats.bestCombo = 0; window.__b = []; const pb = pushBanner; pushBanner = (...a) => { window.__b.push(a.slice(0, 2)); return pb(...a); }; });
   const reach = n => page.evaluate(n => { const c = dare.st.cookies; stats.lines = n; checkGoals(); checkGoals(); return [dare.st.cookies - c, ...window.__b.splice(0).flat()]; }, n);
   assert.deepEqual(await reach(25), [1, 'GOAL REACHED', 'Clear 25 lines · +1 🍪']);
-  assert.deepEqual(await reach(100), [2, 'GOAL REACHED', 'Clear 100 lines · +2 🍪']);
-  assert.deepEqual(await reach(500), [7, 'GOAL REACHED', 'Clear 500 lines · +7 🍪'], 'two at once: 3 + 4');
-  assert.deepEqual(await reach(2500), [10, 'GOAL REACHED', 'Clear 2500 lines · +10 🍪'], 'the fifth and the sixth pay 5 each');
-  assert.deepEqual(await page.evaluate(() => pay.t), { goal: 20 }, 'they are the run\'s');
+  assert.deepEqual(await reach(100), [1, 'GOAL REACHED', 'Clear 100 lines · +1 🍪']);
+  assert.deepEqual(await reach(500), [4, 'GOAL REACHED', 'Clear 500 lines · +4 🍪'], 'two at once: 2 + 2');
+  assert.deepEqual(await reach(2500), [6, 'GOAL REACHED', 'Clear 2500 lines · +6 🍪'], 'the fifth and the sixth pay 3 each');
+  assert.deepEqual(await page.evaluate(() => pay.t), { goal: 12 }, 'they are the run\'s');
   const silent = await page.evaluate(() => { const c = dare.st.cookies; stats.games = 10; checkGoals(false); cloudMerge({ v: 1, goals: { done: ['combo:3', 'combo:4'] }, stats: { sweeps: 3 } }); cloudApply(); checkGoals(); return [dare.st.cookies - c, ['games:3', 'games:10', 'combo:3', 'sweeps:1', 'sweeps:3'].every(id => goals.done.has(id)), window.__b.length]; });
   assert.deepEqual(silent, [0, true, 0], 'marked silently or merged: nothing');
   await page.evaluate(() => { localStorage.removeItem('crumble.goals'); saveStats(); });
@@ -10276,7 +10276,7 @@ for (const size of ['phone', 'se', 'max', ...IPADS]) test(`sky gifts: at ${SIZES
       assert.ok(v.artTop >= hud - .5 && v.artBottom <= by0 + .5 && v.t >= hud - .5, JSON.stringify({ v, hud, by0 }));
     }
   }
-  assert.equal(await page.evaluate(() => { sgDrop(); const b = by; by = sgBand().top + 35.5; const r = sgLaunch(); by = b; return r || !!sg.f; }), false, '35.5 points of sky: none');
+  assert.equal(await page.evaluate(() => { sgDrop(); const b = by; by = sgBand().top + 29.5; const r = sgLaunch(); by = b; return r || !!sg.f; }), false, '29.5 points of sky: none');
 }, { viewport: SIZES[size] });
 test('sky gifts: a look for each part of the sky; one in eight is golden', async ({ page }) => {
   await sgReady(page);
@@ -10421,6 +10421,41 @@ test('as shipped: 14 scripted drops with a flyer always in the sky: every drop l
   assert.ok(await page.evaluate(() => window.__fl) >= 1, 'some flew');
   assert.deepEqual(shErrors(errors), [], 'no page error');
 }, SHIPPED);
+
+// ── the three together: the oven and the run's tally (pay), the day's present (gift) and the flyers (sky) share one jar ──
+test('together: a flyer caught in play is in the run\'s tally (three for a golden one) and on the game-over card; the day\'s present opened on the menu over that run fills the jar but is not the run\'s', async ({ page }) => {
+  await payOn(page); await giftOn(page, '2026-06-10');
+  await sgReady(page);
+  const F = await fingers(page), c0 = await page.evaluate(() => dare.st.cookies);
+  let v = await sgGo(page); await F.down(1, v.x, v.y); await F.up(1);
+  await page.waitForFunction(() => !document.querySelector('.skyGift'), null, { timeout: 3000 });
+  v = await sgGo(page, { gold: true }); await F.down(1, v.x, v.y); await F.up(1);
+  await page.waitForFunction(() => !dare.hop && !document.querySelector('.dareCookie'), null, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, pay.t, dare.more]), [c0 + 4, { sky: 4 }, false]);
+  await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  await page.waitForTimeout(1500); await page.click('#heroGift', { force: true }); await giftRest(page);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, pay.t, state]), [c0 + 5, { sky: 4 }, 'play'], 'one more in the jar, none in the run');
+  await page.click('#menuEndless'); await page.waitForFunction(() => state === 'play' && !paused && !hero.card);
+  assert.deepEqual(await page.evaluate(() => pay.t), { sky: 4 }, 'the run came back with its tally');
+  await page.evaluate(() => { rescuesUsed = 0; gameOver(); });
+  await page.waitForFunction(() => el('payGain').textContent === '🍪 +4 this run', null, { timeout: 5000 });   // (it counts up)
+});
+
+test('together: the card never wants a holiday item (cookies do not buy one): with everything for sale bought it is a goal; and a cookie from the crumb waits for the flyers\' cookies to land, every one counted once', async ({ page }) => {
+  await payOn(page); await giftOn(page, '2026-12-20');
+  await sgReady(page, true);
+  await page.evaluate(() => { closet.own = new Set(CLOSET.filter(d => d.price > 0).map(d => d.id)); stats.lines = 212; checkGoals(false); stats.games = 4; stats.bestCombo = 0; });
+  assert.deepEqual(await page.evaluate(() => [seasonItem(dailyKey()).id, closetOwns('santa'), payItem()]), ['santa', false, null], 'the Santa hat is to be had, and is not what the card wants');
+  await page.evaluate(() => { closet.own.delete('unicorn'); });
+  assert.equal(await page.evaluate(() => payItem().id), 'unicorn', 'the dearest for sale, before any holiday item');
+  // two cookies from a golden flyer are in the air; the oven bakes one; then a dare's
+  const F = await fingers(page), c0 = await page.evaluate(() => { CFG.SKY_GIFT_GOLD_PAYS = 2; window.__ticks = 0; const j = jarTick; jarTick = h => { window.__ticks++; return j(h); }; dare.st.bake = { n: 0, made: 9 }; return dare.st.cookies; });
+  const v = await sgGo(page, { gold: true }); await F.down(1, v.x, v.y); await F.up(1);
+  assert.deepEqual(await page.evaluate(() => { payDrop(50); dareGift('dare'); return [document.querySelectorAll('.dareCookie').length, dare.more, dare.st.cookies]; }), [2, true, c0 + 4], 'the crumb\'s waits its turn; all four are in the jar already');
+  await page.waitForFunction(() => !dare.hop && !dare.more && !document.querySelector('.dareCookie'), null, { timeout: 6000 });
+  assert.deepEqual(await page.evaluate(() => [window.__ticks, dare.jarShown, dare.st.cookies, pay.t]), [3, c0 + 4, c0 + 4, { sky: 2, bake: 1, dare: 1 }], 'two landings from the sky, one hop from the crumb for the rest');
+  assert.equal(await page.textContent('#dareChip .jar b'), String(c0 + 4));
+});
 
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run

@@ -6,7 +6,8 @@
    `stats`, the Adventure record and the play days, one rung showing at a time; a reached rung gets one quiet banner.
    Saved in `crumble.goals` = {v:1, streak:{cur, best, last:"2026-11-09"}, done:["lines:25", ...]}. The first load
    marks every rung the player has already passed as done without a banner, so nobody is greeted with a pile of old news.
-   (pay) A rung reached in the open pays cookies (CFG.GOAL_PAY): 1 for a family's first, 2 for the next, up to GOAL_PAY_MAX, and
+   (pay) A rung reached in the open pays cookies (CFG.GOAL_PAY): 1 each for a family's first two, 2 for the next two, up to
+   GOAL_PAY_MAX (the early rungs come quickly, so they pay little; the long ones pay), and
    the banner says so. Rungs marked silently (that first load, a merge from another device) pay nothing. */
 const GOALS_STORE='crumble.goals';
 const goals={streak:{cur:0,best:0,last:''},done:new Set(),fresh:true,days:0};
@@ -58,7 +59,7 @@ function checkGoals(announce=true){
   let top=null, any=false, won=0;
   for(const f of GOAL_FAMILIES) for(const [i,n] of f.rungs.entries()){
     if(goals.done.has(rungId(f,n))||f.val()<n) continue;
-    goals.done.add(rungId(f,n)); any=true; top=f.text(n); won+=Math.min(i+1,CFG.GOAL_PAY_MAX);
+    goals.done.add(rungId(f,n)); any=true; top=f.text(n); won+=Math.min(1+(i>>1),CFG.GOAL_PAY_MAX);
   }
   if(any){
     saveGoals(); gcSync();

@@ -7,7 +7,7 @@
    moves). The seconds are active play: the clock (sg.t) stands still while the game is paused or nothing has been touched
    for SKY_GIFT_IDLE seconds. A bigger moment (sgBig) has the screen to itself: the flyer looks again a second later.
    Where: the band of sky from the lowest thing in the HUD (the score, the chase bar, the dare chip) down to the board's cells.
-   Under SKY_GIFT_BAND points of sky there is none (a small phone with the chip up). It shrinks to the band, but its tap
+   Under SKY_GIFT_BAND points of sky there is none (only the very smallest phones, with the chip on two lines). It shrinks to the band, but its tap
    target never goes under 44 points; what is left over hangs down, never up over the HUD's buttons.
    What: by the sky stop (sgLook): a balloon with a cookie on its string, a shooting star at night, a rocket in space. One in
    SKY_GIFT_GOLD is golden and pays SKY_GIFT_GOLD_PAYS.

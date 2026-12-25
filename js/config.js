@@ -347,8 +347,8 @@ const CFG = {
   BAKE_FIRST:        10,     // (pay) lines for the first cookie ever: one game's worth, so the idea lands at once
   BAKE_STEP:         10,     // (pay) lines more for each cookie after it
   BAKE_MAX:          50,     // (pay) lines a cookie never costs more than, so a long-time player still bakes one in a run
-  GOAL_PAY:          true,   // (pay) a goal reached pays cookies: 1 for a family's first rung, 2 for the next... (js/goals.js)
-  GOAL_PAY_MAX:      5,      // (pay) cookies a rung pays at most
+  GOAL_PAY:          true,   // (pay) a goal reached pays cookies: 1 each for a family's first two rungs, 2 for the next two... (js/goals.js)
+  GOAL_PAY_MAX:      3,      // (pay) cookies a rung pays at most
   COOKIE:            true,   // (cookie) Endless: now and then a cookie lands on a gem; clear it in time and Crumb eats it, one into the jar (js/cookie.js). Needs the mascot and the dares
   COOKIE_ODDS:       .3,     // (cookie) the roll at a new tray, once the gates below allow one
   COOKIE_GAP:        6,      // (cookie) trays after one leaves (eaten or stale) before the next can land
@@ -396,7 +396,7 @@ const CFG = {
   SKY_GIFT_GAP:      [100,180], // ...and between later ones: rare enough to stay a surprise
   SKY_GIFT_IDLE:     10,     // ...the seconds only count while the last touch is this fresh, so none crosses an unattended phone
   SKY_GIFT_MS:       5500,   // ...one crossing: time to look up from the tray and still catch it
-  SKY_GIFT_BAND:     36,     // ...points of free sky it needs between the HUD and the board; smaller than this it would be a blob
+  SKY_GIFT_BAND:     30,     // ...points of free sky it needs between the HUD and the board; smaller than this it would be a blob (a home-button iPhone with the dare chip up leaves about 34)
   SKY_GIFT_GOLD:     8,      // ...one in this many is golden
   SKY_GIFT_GOLD_PAYS:3,      // ...and pays this many cookies
   AVALANCHE:         true,   // (Avalanche) Endless: a clear deep in a streak may bring the whole board down; rows that fill clear and it falls again (js/avalanche.js). On by default since 2026-11-14
