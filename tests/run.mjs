@@ -10264,7 +10264,7 @@ test('sky gifts: the first 30-60 s into play, later ones 100-180 s apart, one at
   assert.ok(Math.min(...r.gap) >= 99.9 && Math.max(...r.gap) <= 180.2, 'gap ' + r.gap);
   assert.deepEqual([r.still, r.two], [0, 0]); assert.ok(Math.abs(r.moved - 5) < .2 && r.held === r.moved && r.jump <= .26, JSON.stringify(r));
 });
-for (const size of ['phone', 'se', 'max', ...IPADS]) test(`sky gifts: at ${SIZES[size].width}x${SIZES[size].height} the flyer stays between the HUD (and the dare chip) and the board, its target is 44 points or more, and under 36 points of sky there is none`, async ({ page }) => {
+for (const size of ['phone', 'se', 'max', ...IPADS]) test(`sky gifts: at ${SIZES[size].width}x${SIZES[size].height} the flyer stays between the HUD (and the dare chip) and the board, its target is 44 points or more, and under 30 points of sky there is none`, async ({ page }) => {
   await sgReady(page, true);
   for (const chip of [true, false]) {
     if (!chip) { await page.evaluate(() => { dare.id = ''; dare.off = true; }); await page.waitForFunction(() => el('dareChip').hidden); }

@@ -84,7 +84,7 @@ function paySettle(){                                    // everything at its en
 function payShow(){                                      // gameOver(), last: the card is up
   pay.end=false; payStop();
   const n=paySum(), on=payRunOn()&&(!!CFG.BAKE||n>0);
-  el('payBox').hidden=!on; if(!on) return;
+  el('payBox').hidden=!on; el('overCard').classList.toggle('pays',on); if(!on) return;   // .pays: the card's layout with the payout in it (a class, so it holds on every iOS the app runs on)
   el('payGain').hidden=!n; el('payOven').hidden=!CFG.BAKE;
   paySettle();
   if(reduce){ if(n) jarClink(); return; }
