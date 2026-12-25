@@ -385,11 +385,20 @@ const CFG = {
   QUIET_START:       true,   // (quiet) Endless: until the second sky stop (Day) no Volcano or other transformation, no cannonball charge and no bonus meter (hidden); the combo, fire, sweeps, Avalanche, dares and the cookie are as ever (game.js quietNow)
   INTRO_BY_GAMES:    true,   // (top tier) Endless brings its systems in by finished games, not inside one run: game 1 is the board, combos, the sky and Crumb
   INTRO_DARES:       2,      // ...Crumb's dares and the cookie on the board from the 3rd game (2 finished)
+  INTRO_GIFTS:       1,      // ...sky gifts from the 2nd game (1 finished)
   INTRO_CANNON:      4,      // ...the cannonball charge from the 5th game (the crumb is a toy before that)
   INTRO_AVA_STOP:    3,      // ...Avalanche once a run has reached Golden hour (stats.farStop is stop + 1)
   SLUNG_QUIET:       true,   // (top tier) after the player's first slingshot, a charged Crumb glows without the "PULL ME BACK!" words (the last chance keeps them)
   TALK_TRAYS:        3,      // (top tier) Crumb's own lines (not the forced ones: game over, the toy's moments, idle signs) at most once per this many trays, and never mid-streak
   ONE_EVENT:         true,   // (top tier) at most one board event per clear: a new look (transform), an Avalanche or the crumb's cannon charge. Later ones wait (the charge comes on the next clear) or are not rolled (Avalanche); nothing earned is lost
+  SKY_GIFT:          true,   // (sky) Endless and Daily: now and then a flyer crosses the sky over the board; a tap pays a cookie (js/skygift.js)
+  SKY_GIFT_FIRST:    [30,60],   // ...seconds of active play before a run's first one: late enough that the run has settled
+  SKY_GIFT_GAP:      [100,180], // ...and between later ones: rare enough to stay a surprise
+  SKY_GIFT_IDLE:     10,     // ...the seconds only count while the last touch is this fresh, so none crosses an unattended phone
+  SKY_GIFT_MS:       5500,   // ...one crossing: time to look up from the tray and still catch it
+  SKY_GIFT_BAND:     36,     // ...points of free sky it needs between the HUD and the board; smaller than this it would be a blob
+  SKY_GIFT_GOLD:     8,      // ...one in this many is golden
+  SKY_GIFT_GOLD_PAYS:3,      // ...and pays this many cookies
   AVALANCHE:         true,   // (Avalanche) Endless: a clear deep in a streak may bring the whole board down; rows that fill clear and it falls again (js/avalanche.js). On by default since 2026-11-14
   AVA_COMBO:         4,      // (Avalanche) the streak it can start from
   AVA_CHANCE:        .3,     // (Avalanche) odds at AVA_COMBO ...

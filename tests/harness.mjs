@@ -48,7 +48,7 @@ export const SIZES = {
 export const SIDEWAYS = ['ipad13Wide', 'ipad11Wide', 'ipad13Split', 'ipadWideSplit', 'ipadSlim'];
 export const IPADS = ['mini', 'ipad11', 'ipad13'];
 
-// shipped: open the game exactly as shipped (still seeded): no guide skip and Avalanche, the cookie, the oven and the quiet opening left on
+// shipped: open the game exactly as shipped (still seeded): no guide skip and Avalanche, the cookie, the oven, the daily present, the sky gifts and the quiet opening left on
 export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped = false } = {}) {
   const browser = await chromium.launch();
   const context = await browser.newContext({
@@ -72,6 +72,8 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped 
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__payDefault = { BAKE: CFG.BAKE, GOAL_PAY: CFG.GOAL_PAY }; CFG.BAKE = false; CFG.GOAL_PAY = false; }));
   // (gift) Crumb's daily present (js/gift.js) sits on the logo and changes with the day's date; the older tests pin the home screen, the jar and the closet's tiles without it, so it is off here (real default in __giftDefault) and the "gift:" tests turn it on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__giftDefault = CFG.GIFT; CFG.GIFT = false; }));
+  // the flyers over the board (js/skygift.js) turn up by the clock and pay cookies, which would move the older tests' jar counts and Crumb's lines, so they are off here (real default in __skyDefault) and the "sky gifts:" tests turn them on
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__skyDefault = CFG.SKY_GIFT; CFG.SKY_GIFT = false; }));
   // (quiet) the quiet opening holds Volcano, the cannonball charge and the bonus meter back until Day; many older tests earn them in the first trays, so it is off here (real default in __quietDefault) and the "quiet:" tests turn it on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__quietDefault = CFG.QUIET_START; CFG.QUIET_START = false; }));
   // (top tier) the introductions by finished games, one board event per drop, Crumb's tray budget for talk and the retired x2 meter came after most

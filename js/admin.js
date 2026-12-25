@@ -49,6 +49,7 @@ const DEV_TOGGLES=[            // [CFG key, label]; 'A.b' is a key inside an obj
   ['GOAL_PAY','Goals pay cookies'],
   ['GIFT','Crumb\'s daily present on the logo, and its holiday items'],
   ['COOKIE','Cookie on the board: clear its gem, Crumb eats it (Endless)'],
+  ['SKY_GIFT','Sky gifts: a flyer to catch over the board (Endless, Daily)'],
   ['CANNON_SLING','Crumb cannonball: a slingshot (pull back, let go)'],
   ['CANNON_DEFLATE','Crumb cannonball: a dead streak deflates it'],
   ['FX_SPUTTER','Streak sputters: the fire dies down near the end'],
@@ -68,6 +69,7 @@ const DEV_ACTIONS=[['Fill bonus meter',()=>{ if(!bonus){ bonusMeter=CFG.BONUS_ME
   ['Bonus trays',()=>{ if(!bonus){ if(transform) endTransform(); bonusMeter=0; startBonus(); } }],
   ...Object.keys(ACHIEVE).map(id=>[TRANSFORMS[id].name,()=>{ transformCool=0; triggerTransform(id); }]),
   ['Next sky (7.5b)',()=>{ journeySweep(); if(jPend) jPend.t=1; }],
+  ['Sky gift now',()=>{ sg.next=0; }],               // it comes once the panel is closed and the board is quiet
   ['Copy play log',()=>recCopy()],
   ['Clear play log',()=>{ recClear(); }],
   ['Reset unlocks',()=>{ discoveredWorlds.clear(); newLook=false; saveSkinSave(); renderWorlds(); renderLooks(); syncLookDot(); }]];

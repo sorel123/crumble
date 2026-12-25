@@ -188,6 +188,19 @@
   #dareChip.rm{animation:none}
   .dareCookie{position:absolute;z-index:3;width:18px;height:18px;pointer-events:none}
   .dareCookie svg{width:100%;height:100%;display:block}
+  /* (sky) a flyer over the board: js/skygift.js. Only .hit takes touches; everything moves by transform and opacity */
+  .skyGift{position:absolute;left:0;width:0;height:0;z-index:2;pointer-events:none;will-change:transform}
+  .skyGift .bob{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
+  .skyGift .hit{position:absolute;top:0;display:flex;justify-content:center;pointer-events:auto;touch-action:none;cursor:pointer}
+  .skyGift.popped .hit{pointer-events:none}
+  .skyGift svg{display:block;width:100%;height:100%;overflow:visible}
+  .skyGift .fl,.skyGift .tw{transform-box:fill-box;transform-origin:100% 50%;animation:sgFlame .16s ease-in-out infinite alternate}
+  .skyGift .tw{transform-origin:50% 50%;animation:sgTwinkle .5s ease-in-out infinite alternate}
+  .skyGift .tw+.tw{animation-delay:-.35s}
+  .skyGift.rm .fl,.skyGift.rm .tw{animation:none}
+  .skyGift .spark{position:absolute;left:-3px;margin-top:-3px;width:6px;height:6px;border-radius:50%;box-shadow:0 0 0 1px rgba(59,36,20,.45)}
+  @keyframes sgFlame{from{transform:scaleX(.82)}to{transform:scaleX(1.08)}}
+  @keyframes sgTwinkle{from{transform:scale(.55)}to{transform:scale(1.1)}}
   @keyframes dareIn{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
   @keyframes sayIn{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
   @keyframes saySway{from{rotate:-3deg}to{rotate:3deg}}
@@ -1109,6 +1122,7 @@
 <script src="js/crumbsay.js"></script>
 <script src="js/dares.js"></script>
 <script src="js/cookie.js"></script>
+<script src="js/skygift.js"></script>
 <script src="js/lab.js"></script>
 <script src="js/rescue.js"></script>
 <script src="js/bakery.js"></script>

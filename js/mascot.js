@@ -97,6 +97,7 @@ function mascotStep(now){                             // draw.js frame(): writes
   const on=CFG.FX_MASCOT&&state!=='idle'&&!hero.card&&!hero.falling;   // (8.3) the menu has its own crumb (and it is still tumbling off the logo)
   dareStep(now,on);                                 // (dares) the dare chip, the cookie and the dare's lines
   cookieStep(now);                                  // (cookie) a cookie on the board: js/cookie.js
+  sgStep(now,on);                                   // (sky) a flyer to catch over the board: js/skygift.js
   if(!on){ sayStep(now,false,false); if(m.key!=='off'){ m.key='off'; m.el.hidden=true; mascotReset(); m.key='off'; } m.lastState=state; return; }
   if(state==='won'&&m.lastState!=='won') mascotAct('sweep');   // a level won: the big one
   m.lastState=state;
