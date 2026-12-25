@@ -2,7 +2,7 @@
 // Plain script, loaded in order by index.html; shares globals with the other js/ files.
 /* ═══════ iCloud key-value backup ═══════
    Progress, not runs: the best score, lifetime stats, goals and the streak, unlocked skins and discovered looks,
-   Adventure records and Daily results, (dares) the cookie jar `crumble.dares` (closet) `crumble.closet` and (Lab) the puzzles solved and crumbs rescued `crumble.lab`. One JSON value under one key in the player's own iCloud key-value store
+   Adventure records and Daily results, (dares) the cookie jar `crumble.dares` (closet) `crumble.closet`, (gift) the daily present `crumble.gift` and (Lab) the puzzles solved and crumbs rescued `crumble.lab`. One JSON value under one key in the player's own iCloud key-value store
    (NSUbiquitousKeyValueStore, through the in-app CloudStore plugin, ios/App/App/CloudStore.swift). It never reaches us.
    No UI: a new phone (or a reinstall) signed in to the same Apple account picks the player's progress up by itself.
 
@@ -27,8 +27,9 @@ function cloudBlob(){
     goals:{streak:{...goals.streak}, days:goals.days, done:[...goals.done].sort()},
     unlocked:[...unlocked].sort(), disc:[...discoveredWorlds].sort(), adv:adv.lv, daily:daily.d,
     chal:{s:chalRec.s, won:chalRec.won, gold:chalRec.gold}, gd:guideSeen()?1:0,
-    dares:{cookies:dare.st.cookies, won:{...dare.st.won}, days:{...dare.st.days}},   // (dares) crumble.dares: the cookie jar
+    dares:{cookies:dare.st.cookies, won:{...dare.st.won}, days:{...dare.st.days}, bake:{...dare.st.bake}},   // (dares) crumble.dares: the cookie jar; (pay) the oven
     closet:{own:[...closet.own].sort(), spent:closet.spent, on:{...closet.on}, ot:closet.ot},   // (closet) crumble.closet: what the player bought, spent and wears
+    gift:{...gift.st},                                 // (gift) crumble.gift: the last present opened, days in a row, how many ever
     lab:{three:{done:lab.three.done.slice(), at:lab.three.at}, rescue:{stars:lab.rescue.stars.slice(), best:lab.rescue.best.slice()},
       bakery:{best:lab.bakery.best, seen:lab.bakery.seen, crumbles:lab.bakery.crumbles, games:lab.bakery.games, bs:lab.bakery.bs, bb:lab.bakery.bb}}};   // (bakery) Crumb's Bakery: all by max   // (Lab) crumble.lab: puzzles solved, crumbs rescued
 }
@@ -92,6 +93,7 @@ function cloudMerge(o){
   if(dr&&typeof dr==='object'){
     if(isInt(dr.cookies,0,1e6)) up(js,'cookies',dr.cookies);
     if(dr.won&&typeof dr.won==='object') for(const id in dr.won) if(/^[a-z0-9]{1,16}$/.test(id)&&isInt(dr.won[id],0,1e6)&&dr.won[id]>(js.won[id]|0)){ js.won[id]=dr.won[id]; ch=true; }
+    const bo=bakeRead(dr.bake); if(bo&&bakeAt(bo)>bakeAt(js.bake)){ js.bake=bo; ch=true; }   // (pay) the oven: the one that has had more lines, whole (its lines and its count belong together)
     const s=dr.days, me=js.days;
     if(s&&/^\d{4}-\d\d-\d\d$/.test(s.last||'')&&isInt(s.streak,0,1e5)&&isInt(s.best,0,1e5)){
       let cur=me.streak, last=me.last;
@@ -112,6 +114,7 @@ function cloudMerge(o){
       me.on=on; me.ot=cl.ot; ch=true;
     }
   }
+  if(giftMerge(o.gift)) ch=true;                         // (gift) the later day wins, the run carries on, the count by max
   const lb=o.lab&&o.lab.three;                         // (Lab) puzzles solved by union, the last opened by max
   if(lb&&typeof lb==='object'){
     if(Array.isArray(lb.done)) for(const k of lb.done) if(isInt(k,1,L3_COUNT)&&!lab.three.done.includes(k)){ lab.three.done.push(k); ch=true; }
@@ -139,12 +142,13 @@ function cloudMerge(o){
 
 // after a merge changed something: store it here, and let the screens that show it catch up
 function cloudApply(){
-  saveStats(); saveGoals(); saveAdv(); saveSkinSave(); saveChal(); saveDares(); saveLab(); dare.jarShown=dare.st.cookies; saveCloset(); closetDressAll();
+  saveStats(); saveGoals(); saveAdv(); saveSkinSave(); saveChal(); saveDares(); saveLab(); dare.jarShown=dare.st.cookies; saveCloset(); closetDressAll(); saveGift();
   try{ localStorage.setItem(DAILY_STORE,JSON.stringify({v:1,d:daily.d})); }catch(e){}
   checkUnlocks(); checkGoals(false); gcSync(); syncHud();
   if(!el('menuCard').hidden) openMenu();
   if(!el('goalsCard').hidden) renderGoals();
   if(!el('closetCard').hidden) renderCloset();
+  payRefresh();
 }
 
 // read the cloud copy and fold it in; then, if this phone has anything the cloud lacks, write it back

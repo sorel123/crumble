@@ -311,14 +311,16 @@ function stormTile(size,g){
   x.strokeStyle=L(22); x.lineWidth=Math.max(1,size*0.03); x.stroke();
   return cv;
 }
+// unlock: the best score that opens it. (pay) Was 4,000 to 25,000, all passed in the first minute of a first game; now a ladder of a few
+// evenings. A skin already open stays open: the set is saved (ui.js `unlocked`), this is only asked for the ones that are not in it
 const SKINS=[
   {id:'jewel', name:'Jewels', render:jewelTile, unlock:0},
   {id:'blocks',name:'Blocks', render:blockTile, unlock:0},
   {id:'clay',  name:'Clay',   render:clayTile,  unlock:0},
-  {id:'candy', name:'Candy',  render:candyTile, unlock:400*SCORE_SCALE},
-  {id:'glass', name:'Glass',  render:glassTile, unlock:900*SCORE_SCALE},
-  {id:'neon',  name:'Neon',   render:neonTile,  unlock:1600*SCORE_SCALE},
-  {id:'pixel', name:'Pixel',  render:pixelTile, unlock:2500*SCORE_SCALE},
+  {id:'candy', name:'Candy',  render:candyTile, unlock:2500*SCORE_SCALE},
+  {id:'glass', name:'Glass',  render:glassTile, unlock:7500*SCORE_SCALE},
+  {id:'neon',  name:'Neon',   render:neonTile,  unlock:15000*SCORE_SCALE},
+  {id:'pixel', name:'Pixel',  render:pixelTile, unlock:30000*SCORE_SCALE},
   {id:'rainbow',  name:'Rainbow',    render:rainbowTile,   unlock:0, event:true},
   {id:'goldvault',name:'Gold Vault', render:goldVaultTile, unlock:0, event:true},
   {id:'volcano',  name:'Volcano',    render:volcanoTile,   unlock:0, event:true},

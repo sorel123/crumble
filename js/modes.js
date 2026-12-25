@@ -244,7 +244,7 @@ function openMenu(){
 function closeMenu(){                              // back to wherever the player came from: the game, or the card that was up (a won level, game over)
   el('menuCard').hidden=true;
   if(state==='idle') el('startCard').hidden=false;      // nothing to go back to yet: the start card again
-  if(state==='won') el('winCard').hidden=false; else if(state==='over'){ el('overCard').hidden=false; tlResume(); }
+  if(state==='won') el('winCard').hidden=false; else if(state==='over'){ el('overCard').hidden=false; tlResume(); payRefresh(); }
   if(!overlayOpen()) paused=false;
 }
 function playEndless(){
@@ -327,7 +327,7 @@ el('mapBack').onclick=e=>{ e.stopPropagation(); openMenu(); };
 el('winNext').onclick=e=>{ e.stopPropagation(); playLevel(Math.min(lvl.id+1,LEVELS.length)); };
 el('winMap').onclick=e=>{ e.stopPropagation(); openMap(); };
 el('winAgain').onclick=e=>{ e.stopPropagation(); el('winCard').hidden=true; start(); };
-el('overMenuBtn').onclick=e=>{ e.stopPropagation(); el('overCard').hidden=true; openMenu(); };   // (8.1) Home is the front menu, whatever the mode
+el('overMenuBtn').onclick=e=>{ e.stopPropagation(); payStop(); el('overCard').hidden=true; openMenu(); };   // (8.1) Home is the front menu, whatever the mode
 el('startAdv').onclick=e=>{ e.stopPropagation(); ac(); openMap(); };
 
 /* ── the Daily card: today's board and a results calendar ── */

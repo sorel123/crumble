@@ -1859,17 +1859,17 @@ test('corrupt or missing saved data just opens the start card, no errors', async
 
 test('best score and lifetime stats persist, and unlock skins before the first frame', async ({ page }) => {
   await play(page);
-  await page.evaluate(() => { score = 9500; });
+  await page.evaluate(() => { score = 95000; });
   await page.evaluate(() => gameOver());
   await page.waitForFunction(() => state === 'over');
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('crumble.stats')));
-  assert.equal(st.best, 9500); assert.equal(st.games, 1); assert.equal(st.totalScore, 9500);
+  assert.equal(st.best, 95000); assert.equal(st.games, 1); assert.equal(st.totalScore, 95000);
   assert.equal(await page.evaluate(() => localStorage.getItem('crumble.run')), null, 'a finished run is not kept');
   await page.evaluate(() => localStorage.removeItem('crumble.skins'));                    // pretend the unlock list was lost: best alone must restore it
   await reload(page);
   const r = await page.evaluate(() => ({ state, best, shown: el('bestVal').textContent, glass: unlocked.has('glass'), candy: unlocked.has('candy'), neon: unlocked.has('neon') }));
-  assert.equal(r.state, 'idle'); assert.equal(r.best, 9500); assert.equal(r.shown, '9500');
-  assert.ok(r.glass && r.candy && !r.neon, 'skins up to 9000 points are open');
+  assert.equal(r.state, 'idle'); assert.equal(r.best, 95000); assert.equal(r.shown, '95000');
+  assert.ok(r.glass && r.candy && !r.neon, 'skins up to 75000 points are open');
 });
 
 test('points boost (8.0): one clear pays SCORE_SCALE times the old points, and thresholds are scaled', async ({ page }) => {
@@ -1877,7 +1877,7 @@ test('points boost (8.0): one clear pays SCORE_SCALE times the old points, and t
   const r = await page.evaluate(() => ({ s: SCORE_SCALE, line: CFG.LINE_POINTS, sweep: CFG.SWEEP_BONUS, floor: CFG.RESCUE_FLOOR, at: CFG.JOURNEY_AT, candy: SKINS.find(k => k.id === 'candy').unlock,
     goal: LEVELS[2].goal, nScore: LEVELS.filter(l => l.goal.type === 'score').map(l => l.goal.n) }));
   assert.equal(r.s, 10); assert.equal(r.line, 100); assert.equal(r.sweep, 3000); assert.equal(r.floor, 3000);
-  assert.deepEqual(r.at, [0, 20000, 60000, 120000, 200000, 300000], '(sky bite) re-spaced for today\'s scoring'); assert.equal(r.candy, 4000);
+  assert.deepEqual(r.at, [0, 20000, 60000, 120000, 200000, 300000], '(sky bite) re-spaced for today\'s scoring'); assert.equal(r.candy, 25000);
   assert.deepEqual(r.goal, { type: 'score', n: 1500 }, 'Adventure level 3 asks for 150 old points');
   assert.ok(r.nScore.every(n => n >= 1500), 'every score goal is boosted');
   await dealt(page);
@@ -2747,7 +2747,7 @@ test('goals card: streak, next skin with progress, locked looks with their achie
   await page.evaluate(() => { stats.lines = 60; best = 300; playedToday(); checkGoals(false); });
   await page.click('#startGoals'); await page.waitForSelector('#goalsCard:not([hidden])');
   assert.equal(await page.textContent('#streakNum'), '1');
-  assert.match(await page.textContent('#goalUnlock'), /Next skin: Candy.*300 \/ 400/);
+  assert.match(await page.textContent('#goalUnlock'), /Next skin: Candy.*300 \/ 25000/);
   assert.match(await page.textContent('#goalUnlock'), /Rainbow look.*Clean sweep/);
   assert.match(await page.textContent('#goalList'), /Clear 100 lines.*60 \/ 100/);
   await page.click('#goalsBack'); await page.waitForSelector('#menuCard:not([hidden])');
@@ -5213,6 +5213,190 @@ test('closet: both home cards still fit at 390x844 and 375x667 with the Closet b
       assert.equal(r.text, '🎩 Closet · 🍪 12');
     }
   }
+});
+
+// ── Crumb's daily present, the holiday items and the dearer closet items (js/gift.js, js/closet.js) ──
+// The day is handed in: giftDayIs makes the game's own dailyKey() say it (with a date argument it still answers for that date, as addDays needs).
+const giftDayIs = (page, key) => page.evaluate(key => { window.__realKey = window.__realKey || dailyKey; dailyKey = d => d ? window.__realKey(d) : key; }, key);
+const giftOn = async (page, key, games = 5) => { await giftDayIs(page, key); await page.evaluate(n => { CFG.GIFT = true; stats.games = n; stats.ends = Math.max(0, n - 1); giftSync(0); }, games); };
+const giftRest = page => page.waitForFunction(() => !gift.busy && !gift.fly.length && !document.querySelector('.giftHat, .dareCookie'));
+const giftSaved = page => page.evaluate(() => JSON.parse(localStorage.getItem('crumble.gift') || 'null'));
+
+test('gift: on in the game as shipped, off for the older tests, which see no present and no holiday tiles', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => [window.__giftDefault, CFG.GIFT, CFG.GIFT_STEPS]), [true, false, [1, 3, 7]]);
+  await page.evaluate(() => { stats.games = 9; stats.ends = 9; giftSync(0); openCloset('home'); });
+  assert.deepEqual(await page.evaluate(() => [el('heroGift').hidden, document.querySelectorAll('.clTile[data-id="santa"]').length, document.querySelectorAll('.clTile[data-id="cat"]').length]), [true, 0, 1]);
+});
+
+test('gift: the day logic: the first day, days in a row, the same day twice, a gap starts again at 1; 1, 2 then 3 cookies', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    CFG.GIFT = true; stats.games = 5; stats.ends = 5;
+    const take = k => { const t = giftTake(k); return t && [t.day, t.n]; }, out = {};
+    out.days = ['2026-06-28', '2026-06-29', '2026-06-30', '2026-07-01', '2026-07-02', '2026-07-03', '2026-07-04', '2026-07-05'].map(take);
+    out.again = take('2026-07-05'); out.st = { ...gift.st };
+    out.gap = take('2026-07-07'); out.next = take('2026-07-08');
+    out.west = take('2026-07-07');                                    // a flight west: yesterday again, already opened
+    gift.st.last = '2031-01-01'; out.wrongClock = take('2026-07-09');  // the clock was years ahead once: today's present is there
+    gift.st = { last: '2026-12-31', run: 2, total: 2 }; out.newYear = take('2027-01-01');
+    out.cookies = [1, 2, 3, 6, 7, 400].map(giftCookies);
+    return out;
+  });
+  assert.deepEqual(r.days, [[1, 1], [2, 1], [3, 2], [4, 2], [5, 2], [6, 2], [7, 3], [8, 3]]);
+  assert.equal(r.again, null, 'one a day');
+  assert.deepEqual(r.st, { last: '2026-07-05', run: 8, total: 8 });
+  assert.deepEqual([r.gap, r.next, r.west, r.wrongClock], [[1, 1], [2, 1], null, [1, 1]]);
+  assert.deepEqual(r.newYear, [3, 2]);
+  assert.deepEqual(r.cookies, [1, 1, 2, 2, 3, 3]);
+});
+
+test('gift: the season windows, both ends in, the Santa window over the new year; no two overlap', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const at = (id, k) => seasonOpen(closetDef(id).season, k), out = { edges: {}, max: 0 };
+    for (const [id, days] of Object.entries({ santa: ['2026-12-14', '2026-12-15', '2026-12-31', '2027-01-01', '2027-01-02', '2026-06-15'], hearts: ['2027-02-06', '2027-02-07', '2027-02-14', '2027-02-15'],
+      bunny: ['2027-03-21', '2027-03-22', '2027-04-25', '2027-04-26'], pumpkin: ['2026-10-17', '2026-10-18', '2026-10-31', '2026-11-01'] })) out.edges[id] = days.map(k => at(id, k) ? 1 : 0).join('');
+    for (let k = '2028-01-01', i = 0; i < 366; i++, k = addDays(k, 1)) out.max = Math.max(out.max, CLOSET.filter(d => d.season && seasonOpen(d.season, k)).length);
+    return out;
+  });
+  assert.deepEqual(r, { edges: { santa: '011100', hearts: '0110', bunny: '0110', pumpkin: '0110' }, max: 1 });
+});
+
+test('gift: no present before the first game is finished; then on the C of both home cards, clear of the crumb, moving nothing', async ({ page }) => {
+  await giftOn(page, '2026-11-20', 0);
+  const seen = () => page.evaluate(() => { giftSync(0); return !el('heroGift').hidden; });
+  assert.equal(await seen(), false, 'a new player');
+  await page.evaluate(() => { stats.games = 1; });
+  assert.equal(await seen(), false, 'a first game begun, not finished');
+  const boxes = () => page.evaluate(() => ['startBtn', 'startBakery', 'startCloset', 'startSettings'].map(id => { const r = el(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }));
+  const was = await boxes();
+  await page.evaluate(() => { stats.ends = 1; });
+  assert.equal(await seen(), true, 'finished');
+  assert.deepEqual(await boxes(), was, 'nothing on the card moved');
+  assert.equal(await page.getAttribute('#heroGift', 'data-wrap'), 'plain');
+  for (const size of ['phone', 'se', 'max', ...IPADS]) {
+    await page.setViewportSize(SIZES[size]); await frames(page, 3);
+    for (const k of ['start', 'menu']) {
+      await page.evaluate(k => { if (k === 'menu') openMenu(); else { el('menuCard').hidden = true; el('startCard').hidden = false; } }, k);
+      await page.waitForFunction(k => hero.card === el(k + 'Card'), k);
+      const r = await page.evaluate(() => { document.getAnimations().forEach(a => a.cancel()); const g = uiRect(el('heroGift')), c = uiRect(hero.tiles[0]), m = uiRect(hero.crumb);
+        return { mid: g.left + g.width / 2 - c.left - c.width / 2, sit: g.bottom - c.top, w: c.width, top: g.top, gap: m.left - g.right, on: hero.card.contains(el('heroGift')) }; });
+      assert.ok(r.on && Math.abs(r.mid) < 4 && r.sit > 0 && r.sit < r.w * .25 && r.top >= 0 && r.gap > 20, `${size} ${k}: on top of the C ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+test('gift: tapped, the cookies land in the jar one by one at the Closet button, the line shows and goes without moving the card, the present is gone until tomorrow', async ({ page, errors }) => {
+  await page.evaluate(() => { dare.st.cookies = 10; gift.st = { last: '2026-11-19', run: 2, total: 4 }; best = 500; homeFill(el('startCard')); });
+  await giftOn(page, '2026-11-20'); await page.waitForTimeout(1500);
+  await page.evaluate(() => { window.__paid = []; const o = dareGift; dareGift = function (s) { __paid.push(s); return o.apply(this, arguments); }; });
+  const boxes = () => page.evaluate(() => ['startStats', 'startBtn', 'startCloset'].map(id => el(id).getBoundingClientRect().top));
+  const was = await boxes();
+  await page.click('#heroGift', { force: true });          // (it wiggles, so it is never "stable")
+  assert.deepEqual(await giftSaved(page), { v: 1, last: '2026-11-20', run: 3, total: 5 }, 'counted on the tap');
+  assert.deepEqual(await page.evaluate(() => [el('giftLine').textContent, el('giftLine').hidden, getComputedStyle(el('startStats')).visibility]), ['Day 3 · +2 cookies. Back tomorrow for more.', false, 'hidden']);
+  assert.deepEqual(await boxes(), was, 'the line takes the stats\' place and moves nothing');
+  await page.evaluate(() => { giftOpen(); giftOpen(); });   // more taps while it opens pay nothing
+  await giftRest(page);
+  assert.deepEqual(await page.evaluate(() => [__paid, dare.st.cookies, JSON.parse(localStorage.getItem('crumble.dares')).cookies, dare.hop, el('dareChip').hidden]), [['gift', 'gift'], 12, 12, null, true]);
+  assert.match(await page.textContent('#startGoalsSub'), /^12 cookies/); assert.equal(await page.textContent('#startCloset'), '🎩 Closet · 🍪 12');
+  assert.equal(await page.isVisible('#heroGift'), false, 'gone');
+  await page.waitForFunction(() => el('giftLine').hidden);
+  assert.equal(await page.evaluate(() => getComputedStyle(el('startStats')).visibility), 'visible', 'the stats are back');
+  await page.evaluate(() => { openMenu(); }); await page.waitForFunction(() => hero.card === el('menuCard'));
+  assert.equal(await page.isVisible('#heroGift'), false, 'nor on the other card');
+  await giftDayIs(page, '2026-11-21'); await page.waitForSelector('#heroGift:not([hidden])');   // midnight with the menu up
+  assert.deepEqual(realErrors(errors), []);
+});
+
+test('gift: Play pressed while the cookies are in the air pays every one at once and leaves nothing behind', async ({ page }) => {
+  await page.evaluate(() => { gift.st = { last: '2026-11-19', run: 8, total: 8 }; });
+  await giftOn(page, '2026-11-20'); await page.waitForTimeout(1500);
+  await page.evaluate(() => { giftOpen(); el('startBtn').click(); });
+  await page.waitForFunction(() => state === 'play' && !hero.card); await frames(page, 3);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, gift.fly.length, document.querySelectorAll('.dareCookie').length, el('giftLine').hidden, el('stage').classList.contains('giftSaid')]), [3, 0, 0, true, false]);
+  await page.waitForTimeout(1300);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, gift.busy]), [3, false], 'and none twice; the next present can be opened');
+});
+
+test('gift: opened on the menu over a run with a dare going: paid without a hop from the hidden board crumb, and the run is as it was', async ({ page }) => {
+  await giftOn(page, '2026-11-20');
+  await play(page); await dealt(page); await page.waitForFunction(() => !!dare.id && !el('dareChip').hidden);
+  const run = () => page.evaluate(() => [dare.id, dare.p, dare.s, dare.n, score, trayNo, state]);
+  const was = await run();
+  await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.waitForFunction(() => hero.card === el('menuCard') && el('dareChip').hidden);
+  await page.waitForTimeout(1500); await page.click('#heroGift', { force: true }); await giftRest(page);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, dare.hop, el('dareChip').hidden, el('mascot').hidden]), [1, null, true, true]);
+  assert.match(await page.textContent('#menuGoalsSub'), /^1 cookie/);
+  await page.click('#menuEndless'); await page.waitForFunction(() => state === 'play' && !paused && !el('dareChip').hidden);
+  assert.equal(await page.textContent('#dareChip .jar b'), '1', 'the chip\'s jar has it');
+  assert.deepEqual(await run(), was);
+});
+
+test('gift: with Reduce Motion the cookies are in the jar and the hat is on at once, nothing flies', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload();
+  await page.waitForFunction(() => typeof gift !== 'undefined' && hero.card === el('startCard'));
+  await page.evaluate(() => { gift.st = { last: '2026-12-19', run: 6, total: 6 }; }); await giftOn(page, '2026-12-20');
+  await page.click('#heroGift');
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, el('heroGift').hidden, document.querySelectorAll('.dareCookie, .giftHat').length, !!hero.crumb.querySelector('.cl-santa'), el('giftLine').textContent, el('heroSay').textContent]),
+    [3, true, 0, true, 'Day 7 · +3 cookies and a Santa hat!', 'ho ho ho. not a word.']);
+});
+
+test('gift: the Santa hat comes once, in Christmas wrapping, goes on at once over what he wore, and is his to wear all year', async ({ page }) => {
+  await page.evaluate(() => { closet.own = new Set(['party']); closetPut('party', true); });
+  await giftOn(page, '2026-12-25'); await page.waitForTimeout(1500);
+  assert.equal(await page.getAttribute('#heroGift', 'data-wrap'), 'santa');
+  await page.click('#heroGift', { force: true });
+  assert.deepEqual(await page.evaluate(() => { const o = JSON.parse(localStorage.getItem('crumble.closet')); return [o.own, o.on.head, o.spent]; }), [['party', 'santa'], 'santa', 0], 'owned and on, saved on the tap, for nothing');
+  await giftRest(page);
+  assert.deepEqual(await page.evaluate(() => [!!hero.crumb.querySelector('.cl-santa'), !!hero.crumb.querySelector('.cl-party'), !!masc.el.querySelector('.cl-santa'), el('heroSay').hidden, el('heroSay').textContent]), [true, false, true, false, 'ho ho ho. not a word.']);
+  const next = await page.evaluate(() => { const w = seasonItem('2026-12-26'), t = giftTake('2026-12-26'); return [w, t.item, t.day, closetOwns('santa')]; });
+  assert.deepEqual(next, [null, null, 2, true], 'the next day\'s present is a plain one');
+  await giftDayIs(page, '2027-07-01'); await page.reload(); await page.waitForFunction(() => typeof closet !== 'undefined' && !!closet.met);
+  assert.deepEqual(await page.evaluate(() => [closet.on.head, closetStatus(closetDef('santa'), '2027-07-01')]), ['santa', 'Wearing'], 'kept, in July too, even with the presents switched off');
+});
+
+test('gift: the closet: a holiday item is locked with its month out of season, in today\'s present in season, never for sale; bought ones first, cheap to dear', async ({ page }) => {
+  await page.evaluate(() => { dare.st.cookies = 999; }); await giftOn(page, '2026-12-20');
+  const words = () => page.evaluate(() => { openCloset('home'); return Object.fromEntries(['santa', 'bunny', 'pumpkin', 'hearts'].map(id => [id, document.querySelector(`.clTile[data-id="${id}"] span`).textContent])); });
+  assert.deepEqual(await words(), { santa: '🎁 In today\'s present', bunny: '🔒 Back in March', pumpkin: '🔒 Back in October', hearts: '🔒 Back in February' });
+  await page.click('.clTile[data-id="bunny"]'); assert.equal(await page.textContent('#closetSay'), 'back in march. I can wait.');
+  await page.click('.clTile[data-id="santa"]'); await page.click('.clTile[data-id="santa"]');
+  assert.deepEqual(await page.evaluate(() => [[...closet.own], closet.spent, closetCanBuy('santa'), closetBuy('santa'), closetNew().includes('santa')]), [[], 0, false, false, false], 'no number of taps or cookies buys it');
+  await giftDayIs(page, '2027-01-02'); assert.equal((await words()).santa, '🔒 Back in December');
+  await giftDayIs(page, '2026-12-20'); await page.evaluate(() => { gift.st = { last: '2026-12-20', run: 1, total: 1 }; }); assert.equal((await words()).santa, '🎁 In tomorrow\'s present');
+  const r = await page.evaluate(() => CLOSET_SLOTS.map(s => { const row = [...document.querySelectorAll('.clTile')].map(b => closetDef(b.dataset.id)).filter(d => d.slot === s); return { kinds: row.map(d => d.feat ? 'f' : d.season ? 'h' : 'b').join(''), prices: row.filter(d => d.price).map(d => d.price) }; }));
+  for (const g of r) { assert.match(g.kinds, /^b+h*f+$/); assert.deepEqual(g.prices, [...g.prices].sort((a, b) => a - b)); }
+  assert.deepEqual(await page.evaluate(() => CLOSET.filter(d => d.price > 15).map(d => [d.id, d.price])), [['cat', 18], ['flowers', 20], ['propeller', 24], ['phones', 28], ['unicorn', 34], ['stars', 16], ['tache', 22], ['medal', 26]]);
+  await page.click('.clTile[data-id="unicorn"]'); await page.click('.clTile[data-id="unicorn"]');
+  assert.deepEqual(await page.evaluate(() => [closet.on.head, closet.spent]), ['unicorn', 34]);
+});
+
+test('gift: saved and loaded; bad data is dropped', async ({ page, errors }) => {
+  const load = async v => { await page.evaluate(v => localStorage.setItem('crumble.gift', v), typeof v === 'string' ? v : JSON.stringify(v)); await page.reload(); await page.waitForFunction(() => typeof closet !== 'undefined' && !!closet.met); return page.evaluate(() => ({ ...gift.st })); };
+  const none = { last: '', run: 0, total: 0 };
+  assert.deepEqual(await load({ v: 1, last: '2026-11-20', run: 4, total: 9 }), { last: '2026-11-20', run: 4, total: 9 });
+  for (const bad of ['not json', '[]', 'null', { v: 2, last: '2026-11-20', run: 4, total: 9 }, { v: 1, last: '2026-13-40', run: 4, total: 9 }, { v: 1, last: 'soon', run: 4, total: 9 }, { v: 1, last: '2026-11-20', run: -1, total: 9 }, { v: 1, last: '2026-11-20', run: 1.5, total: 9 }, { v: 1, last: '2026-11-20', run: 1, total: '9' }])
+    assert.deepEqual(await load(bad), none, JSON.stringify(bad));
+  assert.deepEqual(realErrors(errors), []);
+});
+
+test('gift: iCloud merge: the later day wins and the run carries on, the count by max, a holiday item by union; bad data and a wrong clock change nothing', async ({ page }) => {
+  await giftDayIs(page, '2026-12-20');
+  const r = await page.evaluate(() => {
+    const m = (st, o) => { gift.st = { ...st }; const ch = cloudMerge({ v: 1, gift: o }); return [ch, gift.st.last, gift.st.run, gift.st.total]; }, me = { last: '2026-12-19', run: 4, total: 20 };
+    const out = { later: m(me, { last: '2026-12-20', run: 1, total: 3 }), older: m(me, { last: '2026-12-10', run: 9, total: 30 }), before: m(me, { last: '2026-12-18', run: 6, total: 6 }), same: m(me, { last: '2026-12-19', run: 5, total: 20 }),
+      gap: m({ last: '2026-12-01', run: 8, total: 8 }, { last: '2026-12-20', run: 2, total: 9 }), fresh: m({ last: '', run: 0, total: 0 }, { last: '2026-12-19', run: 3, total: 3 }),
+      clock: m(me, { last: '2031-01-01', run: 1, total: 20 }), junk: m(me, { last: 7, run: 'x', total: -1 }), none: m(me, undefined) };
+    gift.st = me; out.blob = cloudBlob().gift; out.idem = cloudMerge({ v: 1, gift: out.blob });
+    cloudMerge({ v: 1, closet: { own: ['santa'], spent: 0 } }); out.santa = closetOwns('santa');
+    return out;
+  });
+  assert.deepEqual(r, { later: [true, '2026-12-20', 5, 20], older: [true, '2026-12-19', 4, 30], before: [true, '2026-12-19', 7, 20], same: [true, '2026-12-19', 5, 20], gap: [true, '2026-12-20', 2, 9], fresh: [true, '2026-12-19', 3, 3],
+    clock: [false, '2026-12-19', 4, 20], junk: [false, '2026-12-19', 4, 20], none: [false, '2026-12-19', 4, 20], blob: { last: '2026-12-19', run: 4, total: 20 }, idem: false, santa: true });
+});
+
+test('gift: opening a present never rolls the game\'s dice', async ({ page }) => {
+  await giftOn(page, '2026-12-25'); await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => { const o = Math.random; let n = 0; Math.random = () => { n++; return o(); }; giftOpen(); giftFlush(); renderCloset(); Math.random = o; return n; }), 0);
 });
 
 // ── Avalanche (js/avalanche.js) ──
@@ -9082,8 +9266,265 @@ test('test runner: in a timing test only a missed time or frame bound is retried
   assert.equal(verdict(miss, { ci: true, last: true }), 'fail', 'a bound in an untagged test is never excused');
 });
 
+// ── every run pays (js/pay.js): the oven, the run's tally, the payout on the game-over card, goals that pay, the skin ladder ──
+const payOn = page => page.evaluate(() => Object.assign(CFG, __payDefault));
+const payRun = async page => { await payOn(page); await page.evaluate(() => { stats.games = stats.ends = 5; }); await play(page); await dealt(page); };
+const payView = page => page.evaluate(() => { const q = id => { const e = el(id); return e.getClientRects().length ? e.textContent.trim() : null; };
+  return { box: !!el('payBox').getClientRects().length, gain: q('payGain'), lines: q('payLines'), want: q('payWant'), goal: q('payGoal'), buy: el('payWant').classList.contains('buy'), fill: +el('payFill').style.transform.slice(7, -1) }; });
+// end the run now, with n lines in the oven after `made` cookies, of which this run put in `l`, and this tally
+const payOver = (page, { n = 0, made = 0, l = 0, t = {}, sc = 4000 } = {}) => page.evaluate(({ n, made, l, t, sc }) => {
+  el('overCard').hidden = true; tlStop(); state = 'play'; rescuesUsed = 0; score = sc; dare.st.bake = { n, made }; pay.l = l; pay.t = { ...t }; gameOver(); }, { n, made, l, t, sc });
+
+test('pay: shipped on (BAKE, GOAL_PAY; 10, 20, 30, 40, 50, 50 lines a cookie), and the oven carries the rest over', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => [__payDefault, CFG.BAKE, CFG.GOAL_PAY]), [{ BAKE: true, GOAL_PAY: true }, false, false], 'on in the game, off for the older tests');
+  await payRun(page);
+  assert.deepEqual(await page.evaluate(() => [0, 1, 2, 3, 4, 5, 90].map(bakeNeed)), [10, 20, 30, 40, 50, 50, 50]);
+  const r = await page.evaluate(() => { dare.st.cookies = 0; dare.st.bake = { n: 0, made: 0 }; const at = [];
+    for (let k = 1; k <= 205; k++) { const c = dare.st.cookies; payDrop(1); if (dare.st.cookies > c) at.push(k); }
+    const one = { ...dare.st.bake }; dare.st.bake = { n: 8, made: 0 }; payDrop(25); return { at, one, big: { ...dare.st.bake }, sum: paySum(), l: pay.l }; });
+  assert.deepEqual(r.at, [10, 30, 60, 100, 150, 200], 'a cookie at each step of the curve');
+  assert.deepEqual(r.one, { n: 5, made: 6 }, 'the remainder carries over');
+  assert.deepEqual(r.big, { n: 3, made: 2 }, 'one drop can bake two: 33 = 10 + 20 + 3');
+  assert.deepEqual([r.sum, r.l], [8, 230]);
+  assert.deepEqual(await page.evaluate(() => [0, 9, 10, 29, 30, 99, 100, 155, 437].map(t => bakeAt(bakeFrom(t)))), [0, 9, 10, 29, 30, 99, 100, 155, 437], 'the bar\'s arithmetic goes both ways');
+});
+
+test('pay: a real drop puts in exactly what it adds to stats.lines, the Avalanche\'s lines too; no dice are rolled; saved with the jar', async ({ page }) => {
+  await payRun(page);
+  await page.evaluate(() => { CFG.DARES = false; dare.st.bake = { n: 0, made: 9 }; });
+  const s0 = await page.evaluate(() => stats.lines);
+  await dareDrop1(page, { id: '', rows: ROW0, k: 0, r: 0, c: 0, extra: [[5, 5, 2]] });
+  assert.deepEqual(await page.evaluate(s0 => [stats.lines - s0, dare.st.bake.n, pay.l], s0), [1, 1, 1], 'one line');
+  await page.evaluate(() => { cancelDeal(); CFG.AVALANCHE = true; CFG.AVA_CHANCE = 1; CFG.AVA_MAX = 1; });
+  await dareDrop1(page, { id: '', rows: AVA_ROWS, k: 0, r: 0, c: 0, pre: 'combo = 4' });
+  const a = await page.evaluate(s0 => ({ lines: stats.lines - s0, n: dare.st.bake.n, l: pay.l, live: ava.live, saved: JSON.parse(localStorage.getItem('crumble.dares')).bake }), s0);
+  assert.ok(a.live && a.lines > 2, 'an Avalanche fell: ' + JSON.stringify(a));
+  assert.deepEqual([a.n, a.l, a.saved], [a.lines, a.lines, { n: a.lines, made: 9 }]);
+  const dice = await page.evaluate(() => { let n = 0; const mr = Math.random; Math.random = () => { n++; return mr(); };
+    dare.st.bake = { n: 0, made: 0 }; payDrop(12); dareGift('goal', 2); payDrop(30); payStep(performance.now()); payShow(); payStop(); Math.random = mr; return n; });
+  assert.equal(dice, 0, 'the dealer\'s dice are never touched');
+});
+
+test('pay: the guided first game, Adventure and the Lab put nothing in the oven; Daily and Challenge do', async ({ page }) => {
+  await freshPlayer(page); await payOn(page);
+  await play(page);
+  assert.ok(await page.evaluate(() => !!guide));
+  await dealt(page); await dragPiece(page, 1, 5, 2); await dealt(page);
+  assert.deepEqual(await page.evaluate(() => [stats.lines > 0, dare.st.bake, pay.off]), [true, { n: 0, made: 0 }, true], 'a lesson\'s line does not count');
+  await page.evaluate(() => { guide = null; payDrop(12); });
+  assert.deepEqual(await page.evaluate(() => [dare.st.bake.n, dare.st.bake.made, paySnap().o]), [0, 0, 1], 'nor the rest of that game');
+  await payOver(page, { n: 4, l: 4, t: { bake: 1 } });
+  assert.equal((await payView(page)).box, false, 'and its card has no payout');
+  await page.evaluate(() => { el('overCard').hidden = true; playLevel(1); }); await dealt(page);
+  await page.evaluate(() => { payDrop(5); payTally('goal', 1); });
+  assert.deepEqual(await page.evaluate(() => [mode, dare.st.bake.n, paySum()]), ['adventure', 4, 0]);
+  await page.evaluate(() => { score = 0; gameOver(); });
+  assert.equal((await payView(page)).box, false, 'a level\'s card has no payout');
+  await page.evaluate(() => { mode = 'lab'; payDrop(5); mode = 'adventure'; });
+  assert.equal(await page.evaluate(() => dare.st.bake.n), 4);
+  for (const go of ['playDaily()', "playChal('pay-test', true)"]) {
+    const n0 = await page.evaluate(() => bakeAt(dare.st.bake));
+    await page.evaluate(go); await page.waitForFunction(() => state === 'play'); await dealt(page);
+    await setup(page, { rows: ['11111110', '10000000', ...EMPTY.slice(2)], trayShapes: [0, 0, 0] });
+    await page.evaluate(() => place(0, 0, 7));
+    assert.equal(await page.evaluate(() => bakeAt(dare.st.bake)), n0 + 1, go);
+  }
+});
+
+test('pay: a baked cookie hops into the jar on the dare chip; with no chip it is silent; the first ever gets one line from Crumb, no banner', async ({ page }) => {
+  await payRun(page);
+  await page.waitForFunction(() => !!dare.id && !el('dareChip').hidden && !el('mascot').hidden);
+  await page.evaluate(() => { window.__clinks = 0; const j = jarTick; jarTick = h => { window.__clinks++; return j(h); }; window.__banners = 0; const pb = pushBanner; pushBanner = (...a) => { window.__banners++; return pb(...a); };
+    dare.st.cookies = 0; dare.jarShown = 0; dare.st.bake = { n: 0, made: 0 }; payDrop(10); });
+  assert.deepEqual(await page.evaluate(() => [!!dare.hop, fxBusy(), document.querySelectorAll('.dareCookie').length, dare.st.cookies]), [true, true, 1, 1], 'it hops, at full frame rate');
+  await page.evaluate(() => dareGift());                                      // another source pays while it is in the air
+  await page.waitForFunction(() => !dare.hop && window.__clinks === 2, null, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => dare.jarShown), 2, 'one after the other, both counted');
+  await page.evaluate(() => { dare.q = []; say.tray = undefined; say.last = -1e9; say.until = 0; });
+  await page.waitForFunction(() => !el('crumbSay').hidden && SAY.baked.includes(el('crumbSay').textContent), null, { timeout: 12000 });
+  assert.deepEqual(await page.evaluate(() => { payDrop(20); return [pay.tell, dare.st.cookies, window.__banners]; }), [false, 3, 0], 'the second has no line; none has a banner');
+  await page.evaluate(() => playDaily()); await page.waitForFunction(() => mode === 'daily' && state === 'play'); await dealt(page); await frames(page, 4);
+  await page.waitForFunction(() => !dare.hop && !dare.more);
+  assert.deepEqual(await page.evaluate(() => { const c = window.__clinks; payDrop(30); return [window.__clinks - c, !!dare.hop, dare.st.cookies, dare.jarShown]; }), [0, false, 4, 4], 'Daily: no chip, so no sound');
+});
+
+test('pay: the tally counts this run\'s cookies by source, only while it is in play, and rides in the run save with the lines it put in', async ({ page }) => {
+  await payRun(page);
+  await page.evaluate(() => { dare.id = 'drop2'; dare.s = 0; dareWin(); });
+  await page.evaluate(() => { CFG.COOKIE = true; ck.g = { gi: 0 }; ck.r = ck.c = 0; ck.left = 2; cookieCheck(); dare.st.bake = { n: 6, made: 0 }; payDrop(5); dareGift('sky'); dareGift('gift', 2); dareGift(); dareGift('goal', 3); });
+  const want = { dare: 1, board: 1, bake: 1, sky: 1, gift: 2, other: 1, goal: 3 };
+  assert.deepEqual(await page.evaluate(() => pay.t), want);
+  await page.evaluate(() => { bk.open = true; dareGift(); bk.open = false; });
+  assert.deepEqual(await page.evaluate(() => pay.t), want, 'a cookie from the Bakery, open over the paused run, is not the run\'s');
+  await page.evaluate(() => { dare.st.cookies = 10; saveDares(); saveRun(); });
+  await page.reload(); await toGame(page); await payOn(page);
+  assert.deepEqual(await page.evaluate(() => [pay.t, pay.l, dare.st.bake, dare.st.cookies]), [want, 5, { n: 1, made: 1 }, 10], 'a resumed run has it all');
+  await payOver(page, { n: 1, made: 1, l: 5, t: want }); await page.waitForTimeout(1500);
+  assert.equal((await payView(page)).gain, '🍪 +10 this run');
+  await page.evaluate(() => rescue());
+  assert.deepEqual(await page.evaluate(() => [state, paySum()]), ['play', 10], 'Second chance: the same run, the same tally');
+  await page.evaluate(() => start());
+  assert.deepEqual(await page.evaluate(() => [pay.t, pay.l]), [{}, 0], 'a new run starts empty');
+  // bad data, and saves from before
+  assert.deepEqual(await page.evaluate(() => { payLoad({ t: { dare: -1, 'x y': 3, goal: 2.5, bake: 2 }, l: 'x' }); const a = [{ ...pay.t }, pay.l]; payRunReset(); payLoad(undefined); return [a, pay.t]; }), [[{ bake: 2 }, 0], {}]);
+  assert.deepEqual(await page.evaluate(() => [null, {}, { n: -1, made: 0 }, { n: 1, made: 'x' }, { n: 70, made: 1 }].map(bakeRead)), [null, null, null, null, { n: 19, made: 1 }]);
+});
+
+test('pay: the Endless card: "+N this run" counts up with at most five clinks, the bar slides from where the run began and flashes at each cookie, all of it just above Play again', async ({ page }) => {
+  await payRun(page);
+  await page.evaluate(() => { window.__c = 0; const o = toyPlay; toyPlay = (d, f) => { if (String(f).includes('2093')) window.__c++; return o(d, f); }; dare.st.cookies = 0; closet.spent = 0; closet.own = new Set(['party', 'bow', 'round']); });
+  // 37 of 50 after 6 cookies; this run put in 100 lines: it began at 37 of 50 after 4, and baked two
+  await page.evaluate(() => { dare.st.cookies = 12; closet.spent = 9; });
+  await payOver(page, { n: 37, made: 6, l: 100, t: { dare: 1, bake: 2, board: 4 } });
+  const m = await page.evaluate(() => { const [bar, ...fl] = pay.anims, k = bar.effect.getKeyframes(), f = k.map(x => +x.transform.slice(7, -1)); return { from: f[0], to: f[f.length - 1], falls: f.filter((v, i) => i && v < f[i - 1]).length, full: f.filter(v => v === 1).length, dur: bar.effect.getTiming().duration, flashes: fl.length, gain: el('payGain').textContent }; });
+  assert.deepEqual(m, { from: .74, to: .74, falls: 2, full: 2, dur: 900, flashes: 2, gain: '🍪 +0 this run' });
+  await page.waitForTimeout(1800);
+  const v = await payView(page);
+  assert.deepEqual(v, { box: true, gain: '🍪 +7 this run', lines: '37 / 50 lines', want: 'Beanie · 2 more cookies', goal: null, buy: false, fill: .74 });
+  assert.equal(await page.evaluate(() => window.__c), 5, 'five clinks for seven cookies');
+  assert.ok(await page.evaluate(() => { const b = el('payBox').getBoundingClientRect(), a = el('againBtn').getBoundingClientRect(); return b.bottom <= a.top && a.top - b.bottom < 24 && !!document.querySelector('#payFig .cl-beanie'); }), 'just above Play again, a little Crumb in the beanie');
+  await payOver(page, { n: 3, l: 3 });
+  assert.deepEqual([(await payView(page)).gain, (await payView(page)).lines], [null, '3 / 10 lines'], 'nothing earned: no count, the bar still moves on');
+  // leaving early: nothing goes on playing behind the menu
+  await payOver(page, { n: 3, made: 1, l: 13, t: { bake: 1 } });
+  await page.click('#overMenuBtn');
+  assert.deepEqual(await page.evaluate(() => [pay.anims.length, pay.timers.length]), [0, 0]);
+  await page.click('#menuClose');
+  assert.equal((await payView(page)).gain, '🍪 +1 this run', 'back from the menu: the final count');
+});
+
+test('pay: the Daily card pays out too, for the lines of that run even when another run came in between; a Challenge\'s medal goal is on its own card', async ({ page }) => {
+  await payRun(page);
+  await page.evaluate(() => { dare.st.bake = { n: 0, made: 4 }; dare.st.cookies = 0; playDaily(); }); await page.waitForFunction(() => mode === 'daily' && state === 'play'); await dealt(page);
+  await page.evaluate(() => { payDrop(20); saveRun(); playEndless(); }); await page.waitForFunction(() => mode === 'endless' && state === 'play'); await dealt(page);
+  await page.evaluate(() => { payDrop(20); saveRun(); playDaily(); });
+  assert.deepEqual(await page.evaluate(() => [mode, pay.l, dare.st.bake]), ['daily', 20, { n: 40, made: 4 }]);
+  await page.evaluate(() => { payDrop(15); score = 5000; gameOver(); });
+  const from = await page.evaluate(() => pay.anims[0].effect.getKeyframes()[0].transform);
+  assert.equal(from, 'scaleX(0.4)', 'the bar shows this run\'s own 35 lines: 20 to 50, then 5');
+  await page.waitForTimeout(1500);
+  const v = await payView(page);
+  assert.deepEqual([v.gain, v.lines, v.want], ['🍪 +1 this run', '5 / 50 lines', 'Party hat · 1 more cookie']);
+  await page.evaluate(() => { goals.done.add('games:3'); goals.done.add('games:10'); playChal('pay-medal', true); }); await page.waitForFunction(() => mode === 'challenge' && state === 'play'); await dealt(page);
+  await page.evaluate(() => { score = 1e6; gameOver(); }); await page.waitForTimeout(1500);
+  assert.equal((await payView(page)).gain, '🍪 +1 this run', 'the first medal goal');
+  assert.deepEqual(await page.evaluate(() => pay.t), { goal: 1 });
+});
+
+test('pay: "get it!" opens the closet over the card, a hat is bought, and Back finds the same card wanting the next thing', async ({ page }) => {
+  await payRun(page);
+  await page.evaluate(() => { dare.st.cookies = 6; });
+  await payOver(page, { n: 7, made: 2, l: 7, t: { dare: 2 } });
+  await page.waitForTimeout(1500);
+  const look = () => page.evaluate(() => ({ state, mode, paused, over: !el('overCard').hidden, closet: !el('closetCard').hidden, top: el('overCard').scrollTop, again: el('againBtn').getBoundingClientRect().top, score: el('overScore').textContent, gain: el('payGain').textContent, lines: el('payLines').textContent, revive: el('reviveBox').hidden, tl: el('tlBoard').hidden }));
+  const a = await look();
+  let v = await payView(page);
+  assert.deepEqual([v.want, v.buy], ['Party hat · get it!', true]);
+  await page.evaluate(() => el('payWant').getAnimations().forEach(x => x.pause()));
+  await page.click('#payWant', { force: true });
+  assert.equal(await page.isVisible('#closetCard'), true);
+  assert.equal(await page.evaluate(() => { const r = el('closetBack').getBoundingClientRect(); return el('closetCard').contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), true, 'it is on top');
+  await page.click('.clTile[data-id=party]'); await page.click('.clTile[data-id=party]');
+  assert.ok(await page.evaluate(() => closet.own.has('party')));
+  await page.click('#closetBack');
+  assert.deepEqual(await look(), a, 'the card is as it was');
+  v = await payView(page); assert.deepEqual([v.want, v.buy], ['Bow tie · get it!', true], '4 left: the next cheapest');
+  await page.click('#againBtn'); await page.waitForFunction(() => state === 'play' && el('overCard').hidden);
+});
+
+test('pay: with the closet bought out the row is the goal closest to done, in plain text; no cookies and no oven: no box', async ({ page }) => {
+  await payRun(page);
+  await page.evaluate(() => { closet.own = new Set(CLOSET.filter(d => !d.feat).map(d => d.id)); stats.lines = 212; checkGoals(false); stats.games = 4; stats.bestCombo = 0; });
+  await payOver(page, { n: 2, l: 2 });
+  let v = await payView(page);
+  assert.deepEqual([v.want, v.goal], [null, 'Clear 250 lines · 212 / 250']);
+  await page.evaluate(() => { CFG.BAKE = false; });
+  await payOver(page, { n: 2 });
+  assert.equal((await payView(page)).box, false, 'BAKE off, nothing earned');
+  await payOver(page, { n: 2, t: { dare: 1 } }); await page.waitForTimeout(700);
+  v = await payView(page); assert.deepEqual([v.box, v.gain, v.lines], [true, '🍪 +1 this run', null], 'BAKE off, a dare won: the cookies without the oven');
+  await page.evaluate(() => { el('overCard').hidden = true; state = 'play'; const s = { ...dare.st.bake }; payDrop(9); window.__same = s.n === dare.st.bake.n; });
+  assert.ok(await page.evaluate(() => window.__same), 'and nothing bakes');
+});
+
+test('pay: Reduce Motion shows the final state at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await toGame(page);
+  await payRun(page);
+  await page.evaluate(() => { dare.st.cookies = 9; });
+  await payOver(page, { n: 37, made: 6, l: 100, t: { bake: 2 } });
+  assert.deepEqual(await page.evaluate(() => [reduce, pay.anims.length, pay.timers.length, getComputedStyle(el('payWant')).animationName]), [true, 0, 0, 'none']);
+  const v = await payView(page); assert.deepEqual([v.gain, v.lines, v.fill], ['🍪 +2 this run', '37 / 50 lines', .74]);
+});
+
+test('pay: everything on the card fits, nothing overlaps, clips or scrolls, with Second chance, the replay and a new skin named: Endless, Daily and Challenge on every phone and iPad', async ({ server }) => {
+  for (const k of ['se', 'phone', 'max', ...IPADS, 'ipad13Wide', 'ipad11Wide']) {
+    const { browser, page } = await openGame(server.url, { viewport: SIZES[k] });
+    try {
+      await payRun(page);
+      for (const m of ['endless', 'daily', 'challenge']) for (const item of ['beanie', 'round', 'space']) {
+        await page.evaluate(m => { m === 'daily' ? playDaily() : m === 'challenge' ? playChal('pay-fit', true) : playEndless(); }, m);
+        await page.waitForFunction(m => mode === m && state === 'play', m); await dealt(page);
+        const r = await page.evaluate(({ m, item }) => {
+          tl.f = [0, 1, 2, 3, 4].map(i => '0'.repeat(i * 3) + '.'.repeat(64 - i * 3));
+          closet.own = new Set(CLOSET.filter(d => !d.feat && d.price < closetDef(item).price).map(d => d.id)); dare.st.cookies = 3; closet.spent = 0;
+          dare.st.bake = { n: 37, made: 6 }; pay.t = { bake: 12 }; pay.l = 100; score = 91234; chaseBest = best = 100000; stats.farStop = 8; rescuesUsed = 0; gameOver();
+          if (m === 'endless') { el('overMsg').hidden = false; el('overMsg').textContent = 'New skin unlocked: Candy!'; }
+          paySettle();
+          const c = el('overCard'), box = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+          const shown = [...c.querySelectorAll(':scope > :not(.overMid), .overMid > *')].filter(e => e.getClientRects().length);
+          const parts = [...el('payBox').children].filter(e => e.getClientRects().length);
+          return { ids: shown.map(e => e.id || e.className), boxes: shown.map(box), parts: parts.map(box), box: box(el('payBox')), sh: c.scrollHeight, ch: c.clientHeight, W: innerWidth, H: innerHeight,
+            clipped: [...el('payBox').querySelectorAll('p,span,i,button')].filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.id), tap: el('payWant').offsetHeight, revive: !el('reviveBox').hidden, tlShown: !el('tlBoard').hidden }; }, { m, item });
+        const tag = `${k} ${m} ${item} ` + JSON.stringify(r);
+        assert.ok(r.tlShown && (m === 'challenge' || r.revive) && r.ids.includes('payBox'), 'the whole card: ' + tag);
+        assert.ok(r.sh <= r.ch, 'no scrolling: ' + tag);
+        assert.ok(r.boxes.concat(r.parts).every(b => b[0] >= 0 && b[1] >= 0 && b[2] <= r.W && b[3] <= r.H), 'on screen: ' + tag);
+        const hit = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
+        for (const set of [r.boxes, r.parts]) for (let i = 0; i < set.length; i++) for (let j = 0; j < i; j++) assert.ok(!hit(set[i], set[j]), `${i} over ${j}: ` + tag);
+        assert.ok(r.parts.every(b => b[0] >= r.box[0] - 1 && b[2] <= r.box[2] + 1 && b[3] <= r.box[3] + 1), 'inside its box: ' + tag);
+        assert.deepEqual(r.clipped, [], tag); assert.ok(r.tap >= 44, 'the row is a full tap target');
+      }
+    } finally { await browser.close(); }
+  }
+});
+
+test('pay: a goal reached pays 1 cookie for each of a family\'s first two rungs, 2 for the next two, up to 3, and the banner says so; silent rungs pay nothing', async ({ page }) => {
+  await payRun(page);
+  await page.evaluate(() => { stats.games = 0; stats.bestCombo = 0; window.__b = []; const pb = pushBanner; pushBanner = (...a) => { window.__b.push(a.slice(0, 2)); return pb(...a); }; });
+  const reach = n => page.evaluate(n => { const c = dare.st.cookies; stats.lines = n; checkGoals(); checkGoals(); return [dare.st.cookies - c, ...window.__b.splice(0).flat()]; }, n);
+  assert.deepEqual(await reach(25), [1, 'GOAL REACHED', 'Clear 25 lines · +1 🍪']);
+  assert.deepEqual(await reach(100), [1, 'GOAL REACHED', 'Clear 100 lines · +1 🍪']);
+  assert.deepEqual(await reach(500), [4, 'GOAL REACHED', 'Clear 500 lines · +4 🍪'], 'two at once: 2 + 2');
+  assert.deepEqual(await reach(2500), [6, 'GOAL REACHED', 'Clear 2500 lines · +6 🍪'], 'the fifth and the sixth pay 3 each');
+  assert.deepEqual(await page.evaluate(() => pay.t), { goal: 12 }, 'they are the run\'s');
+  const silent = await page.evaluate(() => { const c = dare.st.cookies; stats.games = 10; checkGoals(false); cloudMerge({ v: 1, goals: { done: ['combo:3', 'combo:4'] }, stats: { sweeps: 3 } }); cloudApply(); checkGoals(); return [dare.st.cookies - c, ['games:3', 'games:10', 'combo:3', 'sweeps:1', 'sweeps:3'].every(id => goals.done.has(id)), window.__b.length]; });
+  assert.deepEqual(silent, [0, true, 0], 'marked silently or merged: nothing');
+  await page.evaluate(() => { localStorage.removeItem('crumble.goals'); saveStats(); });
+  const c0 = await page.evaluate(() => dare.st.cookies);
+  await page.reload(); await toGame(page);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, goals.done.has('lines:2500')]), [c0, true], 'a first load: done, unpaid');
+});
+
+test('pay: iCloud: the oven that has had more lines wins whole, and a merge never takes any away', async ({ page }) => {
+  const r = await page.evaluate(() => { const go = bake => { const ch = cloudMerge({ v: 1, dares: { cookies: 0, won: {}, bake } }); return [ch, { ...dare.st.bake }]; };
+    dare.st.bake = { n: 15, made: 2 };
+    return { blob: cloudBlob().dares.bake, less: go({ n: 19, made: 1 }), more: go({ n: 2, made: 3 }), same: go({ n: 9, made: 3 }), bad: go({ n: 'x', made: 9 }), none: go(undefined) }; });
+  assert.deepEqual(r, { blob: { n: 15, made: 2 }, less: [false, { n: 15, made: 2 }], more: [true, { n: 2, made: 3 }], same: [true, { n: 9, made: 3 }], bad: [false, { n: 9, made: 3 }], none: [false, { n: 9, made: 3 }] });
+});
+
+test('pay: the skin ladder is 25,000 / 75,000 / 150,000 / 300,000, and skins a player already has stay', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => PICKABLE_SKINS.filter(s => s.unlock > 0).map(s => [s.id, s.unlock])), [['candy', 25000], ['glass', 75000], ['neon', 150000], ['pixel', 300000]]);
+  const load = async (best, skins) => {
+    await page.evaluate(([best, skins]) => { localStorage.setItem('crumble.stats', JSON.stringify({ v: 1, best, games: 9, lines: 90 })); const o = JSON.parse(localStorage.getItem('crumble.skins') || '{}'); localStorage.setItem('crumble.skins', JSON.stringify({ ...o, lookV: 2, unlocked: skins, style: skins.includes('pixel') ? 'pixel' : 'jewel' })); }, [best, skins]);
+    await page.reload(); await toGame(page);
+    return page.evaluate(() => [['candy', 'glass', 'neon', 'pixel'].filter(isUnlocked), CFG.STYLE]);
+  };
+  assert.deepEqual(await load(30000, ['jewel', 'blocks', 'clay', 'candy', 'glass', 'neon', 'pixel']), [['candy', 'glass', 'neon', 'pixel'], 'pixel'], 'all four kept, and the one in use');
+  assert.deepEqual(await load(30000, ['jewel', 'blocks', 'clay']), [['candy'], 'jewel'], 'a new player at 30,000 has the first');
+});
+
 // ── as shipped: the game's real defaults ──
-// Every other test opens with Avalanche, the cookie and the quiet opening off and as a returning player (tests/harness.mjs).
+// Every other test opens with Avalanche, the cookie, the sky gifts and the quiet opening off and as a returning player (tests/harness.mjs).
 // These open the game exactly as shipped (opts.shipped, still seeded) and play it with real drags; no time bounds.
 // A real drag costs about 0.4 s on a busy machine, so the drop counts keep the eight under about a minute and a half.
 const SHIPPED = { shipped: true };
@@ -9145,7 +9586,7 @@ const shPlaced = async page => (await placed(page)).map(p => p.map(v => v + 0));
 const shSig = page => page.evaluate(() => JSON.stringify({ grid: grid.map(r => r.map(g => (g ? g.gi : -1))), tray: tray.map(t => (t ? [SHAPES.indexOf(t.s), t.gi] : null)), score }));
 
 test('as shipped: a new player gets the guided first game, plays it through with real drags into free play, no page error', async ({ page, errors }) => {
-  assert.deepEqual(await page.evaluate(() => [CFG.AVALANCHE, CFG.COOKIE, CFG.QUIET_START, localStorage.getItem('crumble.guide')]), [true, true, true, null], 'the real defaults, a new player');
+  assert.deepEqual(await page.evaluate(() => [CFG.AVALANCHE, CFG.COOKIE, CFG.BAKE && CFG.GOAL_PAY, CFG.QUIET_START, localStorage.getItem('crumble.guide')]), [true, true, true, true, null], 'the real defaults, a new player');
   await play(page);
   assert.deepEqual(await page.evaluate(() => [guide && guide.n, lastTier]), [1, 'GUIDE']);
   await dragPiece(page, 1, 5, 2); await dealt(page);
@@ -9757,6 +10198,269 @@ test('iPad (5/6): sideways and in split screen the Bakery\'s jar, strip, bar and
     assert.ok(Math.abs(v.crumbX - v.aimX) < 2, k + ': Crumb over his treat');
   }
 }, { viewport: SIZES.ipad13 });
+
+// ── (sky) flyers over the board (js/skygift.js) ──
+// on, with a run under way and nothing due by itself; sgGo sends one now (gold: one in 1), and holds it still over the middle when asked
+const sgChipStill = page => page.waitForFunction(() => !el('dareChip').getAnimations().some(a => a.playState === 'running'));   // the chip grows in: measure it at rest
+const sgReady = async (page, chip = false) => {
+  await play(page); await dealt(page);
+  await page.waitForFunction(() => !hero.falling && !el('mascot').hidden, null, { timeout: 6000 });
+  await page.evaluate(chip => { CFG.SKY_GIFT = true; CFG.SKY_GIFT_GOLD = 1e9; sg.t = 0; sg.next = 1e9; sg.st.seen = true; if (!chip) { dare.off = true; dare.id = ''; } dare.q = []; }, chip);
+  await page.waitForFunction(chip => el('dareChip').hidden === !chip && !banners.length, chip);
+  await sgChipStill(page);
+};
+const sgGo = (page, { gold = false, hold = true } = {}) => page.evaluate(({ gold, hold }) => {
+  sgDrop(); CFG.SKY_GIFT_GOLD = gold ? 1 : 1e9;
+  if (!sgLaunch()) return null;
+  const f = sg.f; f.fly.currentTime = CFG.SKY_GIFT_MS * .5; if (hold) { f.fly.pause(); if (f.bob) f.bob.pause(); }
+  const r = f.el.querySelector('.hit').getBoundingClientRect(), a = f.el.querySelector('.art').getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, l: r.left, t: r.top, artTop: a.top, artBottom: a.bottom, band: sgBand(), gold: f.gold, look: f.look };
+}, { gold, hold });
+test('sky gifts: on by default, off for the older tests; Endless from the 2nd game and Daily only, and never over a bigger moment (it tries again a second later)', async ({ page }) => {
+  await play(page); await dealt(page);
+  assert.deepEqual(await page.evaluate(() => [window.__skyDefault, CFG.SKY_GIFT]), [true, false]);
+  await page.waitForFunction(() => !hero.falling && !el('mascot').hidden, null, { timeout: 6000 });
+  const r = await page.evaluate(() => {
+    CFG.DARES = true; banners = [];
+    const due = (shown = true) => { sgDrop(); sg.t = 5; sg.next = 5; lastInput = performance.now(); sgStep(performance.now(), shown); const up = !!sg.f, wait = sg.next - sg.t; sgDrop(); return up ? 'up' : wait === 1 ? 'again in 1 s' : 'none'; };
+    const o = { off: due() };
+    CFG.SKY_GIFT = true; o.on = due(); o.menu = due(false);
+    CFG.INTRO_BY_GAMES = true; window.__introAll = false; stats.ends = 0; o.game1 = due(); stats.ends = 1; o.game2 = due(); window.__introAll = true;
+    const t = tray; tray = [null, null, null]; o.noTray = due(); tray = t;
+    dealing = { wait: 1 }; o.dealing = due(); dealing = null;
+    stuck = true; o.stuck = due(); toy.hot = true; o.lastChance = due(); toy.hot = false; stuck = false;
+    ava.live = true; o.avalanche = due(); ava.live = false;
+    sweepShow = { t: 0 }; o.sweep = due(); sweepShow = null;
+    banners.push({ t: 0, txt: 'x' }); o.banner = due(); banners = [];
+    guide = { n: 1, ln: 0, sw: false, dn: 0 }; o.guided = due(); guide = null; ck.off = true; o.guidedRest = due(); ck.off = false;
+    paused = true; o.paused = due(); paused = false;
+    CFG.FX_MASCOT = false; o.noCrumb = due(); CFG.FX_MASCOT = true; CFG.DARES = false; o.noCookies = due(); CFG.DARES = true;
+    const m = mode; for (const k of ['daily', 'adventure', 'challenge', 'lab']) { mode = k; o[k] = due(); } mode = m;
+    o.again = due(); return o;
+  });
+  const W = 'again in 1 s';
+  assert.deepEqual(r, { off: 'none', on: 'up', menu: 'none', game1: 'none', game2: 'up', noTray: W, dealing: W, stuck: W, lastChance: W, avalanche: W, sweep: W, banner: W,
+    guided: 'none', guidedRest: 'none', paused: 'none', noCrumb: 'none', noCookies: 'none', daily: 'up', adventure: 'none', challenge: 'none', lab: 'none', again: 'up' });
+});
+test('sky gifts: the first 30-60 s into play, later ones 100-180 s apart, one at a time; the clock stands still while paused or untouched for 10 s', async ({ page }) => {
+  await play(page); await dealt(page);
+  await page.waitForFunction(() => !hero.falling && !el('mascot').hidden, null, { timeout: 6000 });
+  const r = await page.evaluate(() => {
+    CFG.SKY_GIFT = true; CFG.DARES = true; banners = [];
+    const first = [], gap = []; let T = performance.now(), idle = false, two = 0;
+    const li = lastInput, run = s => { for (let k = 0; k < s * 10; k++) { T += 100; lastInput = idle ? T - 11000 : T; const f = sg.f; sgStep(T, true); if (sg.f && f && sg.f !== f) two++; if (sg.f && !f) return true; } return false; };
+    for (let n = 0; n < 25; n++) {
+      sgRunReset(); sg.last = T; run(60.2) && first.push(sg.t);
+      const a = sg.t; sgDrop(); run(180.2) && gap.push(sg.t - a);
+    }
+    sgRunReset(); sg.last = T; idle = true; run(300); const still = sg.t;
+    idle = false; run(5); const moved = sg.t; paused = true; run(60); const held = sg.t; paused = false;
+    T += 60000; sgStep(T, true); const jump = sg.t - held;     // the app was away: that minute was not play
+    sgRunReset(); lastInput = li; sg.last = performance.now();
+    return { first, gap, still, moved, held, jump, two };
+  });
+  assert.equal(r.first.length, 25); assert.equal(r.gap.length, 25);
+  assert.ok(Math.min(...r.first) >= 30 && Math.max(...r.first) <= 60.2, 'first ' + r.first); assert.ok(Math.max(...r.first) - Math.min(...r.first) > 8, 'not always the same');
+  assert.ok(Math.min(...r.gap) >= 99.9 && Math.max(...r.gap) <= 180.2, 'gap ' + r.gap);
+  assert.deepEqual([r.still, r.two], [0, 0]); assert.ok(Math.abs(r.moved - 5) < .2 && r.held === r.moved && r.jump <= .26, JSON.stringify(r));
+});
+for (const size of ['phone', 'se', 'max', ...IPADS]) test(`sky gifts: at ${SIZES[size].width}x${SIZES[size].height} the flyer stays between the HUD (and the dare chip) and the board, its target is 44 points or more, and under 30 points of sky there is none`, async ({ page }) => {
+  await sgReady(page, true);
+  for (const chip of [true, false]) {
+    if (!chip) { await page.evaluate(() => { dare.id = ''; dare.off = true; }); await page.waitForFunction(() => el('dareChip').hidden); }
+    for (let k = 0; k < 6; k++) {
+      const v = await sgGo(page);
+      const hud = await page.evaluate(() => Math.max(...['scoreBox', 'pauseBtn', 'dareChip'].filter(i => !el(i).hidden).map(i => uiRect(el(i)).bottom)));
+      assert.ok(v, 'there is room'); assert.ok(v.w >= 44 && v.h >= 44, 'target ' + v.w + 'x' + v.h);
+      const by0 = (await geometry(page)).by;
+      assert.ok(v.artTop >= hud - .5 && v.artBottom <= by0 + .5 && v.t >= hud - .5, JSON.stringify({ v, hud, by0 }));
+    }
+  }
+  assert.equal(await page.evaluate(() => { sgDrop(); const b = by; by = sgBand().top + 29.5; const r = sgLaunch(); by = b; return r || !!sg.f; }), false, '29.5 points of sky: none');
+}, { viewport: SIZES[size] });
+test('sky gifts: a look for each part of the sky; one in eight is golden', async ({ page }) => {
+  await sgReady(page);
+  const r = await page.evaluate(() => {
+    const looks = [0, 1, 2, 3, 4, 5].map(k => { score = CFG.JOURNEY_AT[k]; return sgLook(); }); jJumps = 9; looks.push(sgLook()); jJumps = 0; score = shownScore = 0;
+    CFG.SKY_GIFT_GOLD = 8; let g = 0; for (let k = 0; k < 1600; k++) { sgLaunch(); if (sg.f.gold) g++; sgDrop(); }
+    return { looks, g, left: document.querySelectorAll('.skyGift').length };
+  });
+  assert.deepEqual(r.looks, ['balloon', 'balloon', 'balloon', 'star', 'star', 'rocket', 'rocket']);
+  assert.ok(r.g > 130 && r.g < 280, r.g + ' of 1600 golden'); assert.equal(r.left, 0);
+});
+test('sky gifts: a tap pays exactly one cookie (three for gold), into the jar on the chip or into Crumb when no chip is up; the board, tray and drag never hear of it', async ({ page, errors }) => {
+  await sgReady(page);
+  await watchPlace(page);
+  await page.evaluate(() => { window.__downs = 0; addEventListener('pointerdown', () => { window.__downs++; }); });
+  const F = await fingers(page), before = await page.evaluate(() => ({ t: JSON.stringify(tray), g: JSON.stringify(grid), s: score, c: dare.st.cookies }));
+  const tap = async v => { await F.down(1, v.x, v.y); await F.down(2, v.x + 6, v.y + 6); const r = await page.evaluate(() => ({ drag: !!drag, pend: !!pendingPress, c: dare.st.cookies, up: !!sg.f, hop: document.querySelectorAll('.dareCookie').length })); await F.up(2); await F.up(1); return r; };
+  let v = await sgGo(page, { hold: false });                    // a moving one, no chip: into Crumb
+  assert.equal(v.gold, false);
+  await F.down(1, v.x, v.y); await F.up(1);
+  assert.deepEqual(await page.evaluate(() => ({ drag: !!drag, c: dare.st.cookies, up: !!sg.f, downs: window.__downs })), { drag: false, c: before.c + 1, up: false, downs: 0 }, 'caught in flight, and the press stopped there');
+  await page.waitForFunction(() => !dare.hop && masc.act === 'chomp' && !document.querySelector('.dareCookie'), null, { timeout: 4000 });
+  await page.waitForFunction(() => !document.querySelector('.skyGift'), null, { timeout: 3000 });
+  v = await sgGo(page, { gold: true }); assert.equal(v.gold, true);
+  const g = await tap(v);
+  assert.deepEqual([g.drag, g.pend, g.c, g.up, g.hop], [false, false, before.c + 4, false, 3], 'three for gold, once, though two fingers came down');
+  await page.waitForFunction(() => !dare.hop && !document.querySelector('.dareCookie'), null, { timeout: 4000 });
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('crumble.dares')).cookies), before.c + 4, 'in the saved jar');
+  await page.evaluate(() => { dare.off = false; }); await page.waitForFunction(() => !el('dareChip').hidden); await sgChipStill(page);
+  v = await sgGo(page); await F.down(1, v.x, v.y); await F.up(1);
+  const to = await page.evaluate(() => { const k = document.querySelector('.dareCookie').getAnimations()[0].effect.getKeyframes().pop().transform.match(/-?[\d.]+px/g).map(parseFloat), c = document.querySelector('.dareCookie'), j = uiRect(dare.jar); return [c.offsetLeft + 9 + k[0] - j.left - j.width / 2, c.offsetTop + 9 + k[1] - j.top - j.height / 2]; });
+  assert.ok(Math.hypot(...to) < 3, 'the hop ends at the jar: ' + to);
+  await page.waitForFunction(n => document.querySelector('#dareChip .jar b').textContent === String(n), before.c + 5, { timeout: 4000 });
+  assert.deepEqual(await page.evaluate(() => ({ t: JSON.stringify(tray), g: JSON.stringify(grid), s: score, c: dare.st.cookies })), { ...before, c: before.c + 5 });
+  assert.deepEqual(await placed(page), []);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('crumble.sky')).caught), 3);
+  // beside the target the sky is not blocked
+  v = await sgGo(page);
+  assert.deepEqual(await page.evaluate(v => [[v.x, v.y], [v.x - v.w / 2 - 4, v.y], [v.x + v.w / 2 + 4, v.y], [v.x, v.t - 3], [v.x, v.t + v.h + 3]].map(([x, y]) => !!document.elementFromPoint(x, y).closest('.skyGift')), v), [true, false, false, false, false]);
+  assert.deepEqual(errors.filter(e => !/net::ERR_FAILED/.test(e)), []);
+});
+test('sky gifts: a second finger catches one while the first drags a piece, and the piece still lands where it was aimed', async ({ page }) => {
+  await sgReady(page);
+  await watchPlace(page);
+  await setup(page, { rows: EMPTY, trayShapes: [0, 0, 0] });
+  const F = await fingers(page), g = await geometry(page), s = await page.evaluate(() => ({ rows: tray[0].s.rows, cols: tray[0].s.cols })), from = g.trayCenters[0], to = touchFor(g, s, 4, 4, from, 0);
+  await F.down(1, from.x, from.y); await F.move(1, (from.x + to.x) / 2, (from.y + to.y) / 2, 4);
+  const v = await sgGo(page), c0 = await page.evaluate(() => dare.st.cookies);
+  await F.down(2, v.x, v.y);
+  assert.deepEqual(await page.evaluate(() => ({ c: dare.st.cookies, drag: drag && drag.i, up: !!sg.f })), { c: c0 + 1, drag: 0, up: false });
+  await F.up(2);
+  assert.equal(await page.evaluate(() => drag && drag.i), 0, 'its lift does not end the drag');
+  await F.move(1, to.x, to.y, 4); await F.up(1);
+  assert.deepEqual((await placed(page)).map(p => p.map(n => n + 0)), [[0, 4, 4]]);
+  assert.equal(await page.evaluate(() => dare.st.cookies), c0 + 1);
+});
+test('sky gifts: pausing, the run ending, a new run, the app hidden or a switch takes the flyer away unpaid, and that is not a miss', async ({ page }) => {
+  await sgReady(page);
+  await page.evaluate(() => { sg.st.miss = 0; sg.st.caught = 0; });
+  const gone = async (what, act, back) => {
+    assert.ok(await sgGo(page), what); await act();
+    await page.waitForFunction(() => !sg.f && !document.querySelector('.skyGift'), null, { timeout: 2000 }).catch(() => assert.fail(what + ': still there'));
+    if (back) await back();
+  };
+  await gone('pause', () => page.click('#pauseBtn'), () => page.click('#pauseResume'));
+  await gone('switched off', () => page.evaluate(() => { CFG.SKY_GIFT = false; }), () => page.evaluate(() => { CFG.SKY_GIFT = true; }));
+  await gone('hidden', () => page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; }));
+  // a press in the moment between the pause and the frame that takes it away
+  await sgGo(page);
+  assert.equal(await page.evaluate(() => { const c = dare.st.cookies, h = document.querySelector('.skyGift .hit'); paused = true; h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); paused = false; return dare.st.cookies - c; }), 0, 'paused: it pays nothing');
+  await gone('a new run', () => page.evaluate(() => start()), () => dealt(page));
+  await gone('game over', () => page.evaluate(() => { CFG.DARES = true; gameOver(); }));
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, sg.st.miss, sg.st.caught]), [0, 0, 0]);
+});
+test('sky gifts: Crumb says "something\'s up there" for the first one ever and "you can tap those." after three straight misses, once each, and keeps quiet over a banner; the flags are saved and validated', async ({ page }) => {
+  await sgReady(page);
+  const line = t => page.waitForFunction(t => !el('crumbSay').hidden && el('crumbSay').textContent === t, t, { timeout: 5000 });
+  const miss = () => page.evaluate(() => { sg.f.fly.finish(); }).then(() => page.waitForFunction(() => !sg.f));
+  await page.evaluate(() => { sg.st = { seen: false, told: false, miss: 0, caught: 0 }; say.until = 0; say.last = -1e9; banners.push({ t: -1e9, txt: 'x', k: 1 }); });
+  await sgGo(page); await frames(page, 6);
+  assert.equal(await page.evaluate(() => sg.st.seen), false, 'not over a banner');
+  await page.evaluate(() => { banners = []; say.until = 0; say.last = -1e9; }); await line("something's up there. tap it.");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('crumble.sky')).seen), true);
+  for (let k = 0; k < 3; k++) {
+    await page.evaluate(() => { say.until = 0; say.last = -1e9; }); await sgGo(page); await frames(page, 3);
+    assert.notEqual(await page.evaluate(() => say.until > performance.now() ? say.txt : ''), "something's up there. tap it.", 'said once'); await miss();
+  }
+  await line('you can tap those.');
+  assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem('crumble.sky')), dare.st.cookies]), [{ v: 1, seen: true, told: true, miss: 3, caught: 0 }, 0]);
+  await page.evaluate(() => { say.until = 0; say.last = -1e9; }); await sgGo(page); await miss(); await frames(page, 5);
+  assert.notEqual(await page.evaluate(() => say.until > performance.now() ? say.txt : ''), 'you can tap those.', 'said once');
+  // a player who has caught one is never told
+  await page.evaluate(() => { sg.st = { seen: true, told: false, miss: 2, caught: 1 }; }); await sgGo(page); await miss();
+  assert.deepEqual(await page.evaluate(() => [sg.st.miss, sg.hintTo]), [2, 0]);
+  const load = raw => page.evaluate(raw => { sg.st = { seen: false, told: false, miss: 0, caught: 0 }; localStorage.setItem('crumble.sky', raw); loadSky(); return sg.st; }, raw);
+  assert.deepEqual(await load('{"v":1,"seen":true,"told":false,"miss":2,"caught":12,"x":1}'), { seen: true, told: false, miss: 2, caught: 12 });
+  const none = { seen: false, told: false, miss: 0, caught: 0 };
+  for (const bad of ['{"v":1,"seen":"yes","told":1,"miss":7,"caught":-2}', '{"v":2,"seen":true}', 'null', '{oops']) assert.deepEqual(await load(bad), none, bad);
+  await page.evaluate(() => { sg.st = { seen: true, told: true, miss: 3, caught: 5 }; saveSky(); });
+  await page.reload(); await page.waitForFunction(() => typeof sg !== 'undefined' && !!cell);
+  assert.deepEqual(await page.evaluate(() => sg.st), { seen: true, told: true, miss: 3, caught: 5 }, 'back after a reload');
+});
+test('sky gifts: Reduce Motion: it crosses without the bob and is still caught, with a plain fade and no hop', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && !!cell);
+  await sgReady(page);
+  assert.equal(await page.evaluate(() => reduce), true);
+  const v = await sgGo(page), F = await fingers(page);
+  assert.deepEqual(await page.evaluate(() => { const f = sg.f; f.fly.play(); return [!!f.bob, f.fly.playState, f.el.querySelector('.bob').getAnimations().length]; }), [false, 'running', 0]);
+  await page.evaluate(() => { sg.f.fly.pause(); sg.f.fly.currentTime = CFG.SKY_GIFT_MS / 2; });
+  const c0 = await page.evaluate(() => dare.st.cookies);
+  await F.down(1, v.x, v.y); await F.up(1);
+  const r = await page.evaluate(() => { const a = document.querySelector('.skyGift .art'); return { c: dare.st.cookies, sparks: document.querySelectorAll('.spark').length, hop: document.querySelectorAll('.dareCookie').length, moves: a ? a.getAnimations().some(n => n.effect.getKeyframes().some(k => k.transform && k.transform !== 'none')) : false }; });
+  assert.deepEqual(r, { c: c0 + 1, sparks: 0, hop: 0, moves: false });
+  await page.waitForFunction(() => !document.querySelector('.skyGift'), null, { timeout: 2000 });
+});
+test('sky gifts: flying, caught, golden or missed, they never touch the dealer\'s dice: the same seed deals the same trays with them on or off; and they cost the canvas nothing', async ({ page }) => {
+  await sgReady(page);
+  const snap0 = await page.evaluate(() => snapshot());
+  const deals = on => page.evaluate(({ on, snap0 }) => {
+    let a = 77, n = 0; Math.random = () => { n++; a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    ac(); restore(snap0); CFG.SKY_GIFT = on; CFG.SKY_GIFT_GOLD = 2; const out = []; let caught = 0, T = performance.now();
+    for (let k = 0; k < 14; k++) {
+      sg.next = 0; sg.last = T; T += 100; lastInput = T; banners = []; sgStep(T, true);
+      if (sg.f) { if (k % 3) { caught++; sg.f.el.querySelector('.hit').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); } else sgMissed(sg.f); }
+      tray = [null, null, null]; genTray(); out.push(tray.map(t => t && SHAPES.indexOf(t.s) + ':' + t.gi).join(' '));
+    }
+    return { out, caught, n, next: Math.random() };
+  }, { on, snap0 });
+  const a = await deals(true), b = await deals(false);
+  assert.ok(a.caught >= 8 && b.caught === 0, a.caught + ' caught'); assert.deepEqual(a.out, b.out, 'the same trays'); assert.deepEqual([a.n, a.next], [b.n, b.next], 'the stream is where it was');
+  await page.evaluate(() => { CFG.SKY_GIFT = true; }); await page.waitForFunction(() => !fxBusy(), null, { timeout: 8000 });
+  assert.ok(await sgGo(page, { hold: false }));
+  assert.equal(await page.evaluate(() => fxBusy()), false, 'a flyer alone does not hold the canvas at full rate');
+});
+test('as shipped: 14 scripted drops with a flyer always in the sky: every drop lands where aimed, no page error', async ({ page, errors }) => {
+  await shReturning(page);
+  assert.equal(await page.evaluate(() => CFG.SKY_GIFT), true, 'on as shipped');
+  await play(page); await dealt(page);
+  await page.evaluate(() => { CFG.SKY_GIFT_FIRST = CFG.SKY_GIFT_GAP = [0, 0]; sg.next = -1; window.__fl = 0; window.__under = 0;
+    const l = sgLaunch; sgLaunch = function () { const r = l(); if (r) window.__fl++; return r; };
+    const p = place; place = function () { if (sg.f) window.__under++; return p.apply(this, arguments); }; });
+  // the flyers' clock starts when Crumb has landed on the board (about a second into the run) and a launch waits for a quiet board,
+  // so the first one is up before the first drop: a quick machine would otherwise be through its drops before any had flown
+  await page.waitForFunction(() => window.__fl >= 1 && !!sg.f, null, { timeout: 8000 });
+  const r = await shPlay(page, 14);
+  assert.deepEqual([r.drops, r.off], [14, []]);
+  assert.ok(await page.evaluate(() => window.__under) >= 1, 'drops were made under a flyer');
+  assert.deepEqual(shErrors(errors), [], 'no page error');
+}, SHIPPED);
+
+// ── the three together: the oven and the run's tally (pay), the day's present (gift) and the flyers (sky) share one jar ──
+test('together: a flyer caught in play is in the run\'s tally (three for a golden one) and on the game-over card; the day\'s present opened on the menu over that run fills the jar but is not the run\'s', async ({ page }) => {
+  await payOn(page); await giftOn(page, '2026-06-10');
+  await sgReady(page);
+  const F = await fingers(page), c0 = await page.evaluate(() => dare.st.cookies);
+  let v = await sgGo(page); await F.down(1, v.x, v.y); await F.up(1);
+  await page.waitForFunction(() => !document.querySelector('.skyGift'), null, { timeout: 3000 });
+  v = await sgGo(page, { gold: true }); await F.down(1, v.x, v.y); await F.up(1);
+  await page.waitForFunction(() => !dare.hop && !document.querySelector('.dareCookie'), null, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, pay.t, dare.more]), [c0 + 4, { sky: 4 }, false]);
+  await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  await page.waitForTimeout(1500); await page.click('#heroGift', { force: true }); await giftRest(page);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, pay.t, state]), [c0 + 5, { sky: 4 }, 'play'], 'one more in the jar, none in the run');
+  await page.click('#menuEndless'); await page.waitForFunction(() => state === 'play' && !paused && !hero.card);
+  assert.deepEqual(await page.evaluate(() => pay.t), { sky: 4 }, 'the run came back with its tally');
+  await page.evaluate(() => { rescuesUsed = 0; gameOver(); });
+  await page.waitForFunction(() => el('payGain').textContent === '🍪 +4 this run', null, { timeout: 5000 });   // (it counts up)
+});
+
+test('together: the card never wants a holiday item (cookies do not buy one): with everything for sale bought it is a goal; and a cookie from the crumb waits for the flyers\' cookies to land, every one counted once', async ({ page }) => {
+  await payOn(page); await giftOn(page, '2026-12-20');
+  await sgReady(page, true);
+  await page.evaluate(() => { closet.own = new Set(CLOSET.filter(d => d.price > 0).map(d => d.id)); stats.lines = 212; checkGoals(false); stats.games = 4; stats.bestCombo = 0; });
+  assert.deepEqual(await page.evaluate(() => [seasonItem(dailyKey()).id, closetOwns('santa'), payItem()]), ['santa', false, null], 'the Santa hat is to be had, and is not what the card wants');
+  await page.evaluate(() => { closet.own.delete('unicorn'); });
+  assert.equal(await page.evaluate(() => payItem().id), 'unicorn', 'the dearest for sale, before any holiday item');
+  // two cookies from a golden flyer are in the air; the oven bakes one; then a dare's
+  const F = await fingers(page), c0 = await page.evaluate(() => { CFG.SKY_GIFT_GOLD_PAYS = 2; window.__ticks = 0; const j = jarTick; jarTick = h => { window.__ticks++; return j(h); }; dare.st.bake = { n: 0, made: 9 }; return dare.st.cookies; });
+  const v = await sgGo(page, { gold: true }); await F.down(1, v.x, v.y); await F.up(1);
+  assert.deepEqual(await page.evaluate(() => { payDrop(50); dareGift('dare'); return [document.querySelectorAll('.dareCookie').length, dare.more, dare.st.cookies]; }), [2, true, c0 + 4], 'the crumb\'s waits its turn; all four are in the jar already');
+  await page.waitForFunction(() => !dare.hop && !dare.more && !document.querySelector('.dareCookie'), null, { timeout: 6000 });
+  assert.deepEqual(await page.evaluate(() => [window.__ticks, dare.jarShown, dare.st.cookies, pay.t]), [3, c0 + 4, c0 + 4, { sky: 2, bake: 1, dare: 1 }], 'two landings from the sky, one hop from the crumb for the rest');
+  assert.equal(await page.textContent('#dareChip .jar b'), String(c0 + 4));
+});
 
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run

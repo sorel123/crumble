@@ -137,8 +137,8 @@
   :is(#mascot,#heroCrumb,.crumbFig) .cl{transform-box:fill-box;transition:transform .16s ease-out;pointer-events:none}
   :is(#mascot,#heroCrumb,.crumbFig) .cl-head{transform-origin:50% 100%}
   :is(#mascot,#heroCrumb,.crumbFig).faint .cl-head:not(.cl-space){transform:translate(-2px,-1px) rotate(-18deg)}      /* knocked askew */
-  :is(#mascot,#heroCrumb,.crumbFig) .cl-shades{transform-origin:50% 50%}
-  :is(#mascot,#heroCrumb,.crumbFig):is(.faint,.sweep,.grab,.dizzy) .cl-shades{transform:translateY(-6.6px) rotate(-4deg) scaleY(.8)}   /* pushed up: the big faces (X, stars, spirals, wide eyes) show */
+  :is(#mascot,#heroCrumb,.crumbFig) :is(.cl-shades,.cl-stars,.cl-hearts){transform-origin:50% 50%}
+  :is(#mascot,#heroCrumb,.crumbFig):is(.faint,.sweep,.grab,.dizzy) :is(.cl-shades,.cl-stars,.cl-hearts){transform:translateY(-6.6px) rotate(-4deg) scaleY(.8)}   /* pushed up: the big faces (X, stars, spirals, wide eyes) show */
   #mascot.glance .m0,#mascot.worry .m0{display:none} #mascot.glance .m4,#mascot.worry .m5{display:inline}   /* (stakes) the streak's last life */
   #mascot.glance .bL,#mascot.worry .bL{transform:translateY(-.6px) rotate(-17deg)} #mascot.glance .bR,#mascot.worry .bR{transform:translateY(-.6px) rotate(17deg)}
   #mascot.worry .sw{opacity:1}
@@ -188,6 +188,19 @@
   #dareChip.rm{animation:none}
   .dareCookie{position:absolute;z-index:3;width:18px;height:18px;pointer-events:none}
   .dareCookie svg{width:100%;height:100%;display:block}
+  /* (sky) a flyer over the board: js/skygift.js. Only .hit takes touches; everything moves by transform and opacity */
+  .skyGift{position:absolute;left:0;width:0;height:0;z-index:2;pointer-events:none;will-change:transform}
+  .skyGift .bob{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
+  .skyGift .hit{position:absolute;top:0;display:flex;justify-content:center;pointer-events:auto;touch-action:none;cursor:pointer}
+  .skyGift.popped .hit{pointer-events:none}
+  .skyGift svg{display:block;width:100%;height:100%;overflow:visible}
+  .skyGift .fl,.skyGift .tw{transform-box:fill-box;transform-origin:100% 50%;animation:sgFlame .16s ease-in-out infinite alternate}
+  .skyGift .tw{transform-origin:50% 50%;animation:sgTwinkle .5s ease-in-out infinite alternate}
+  .skyGift .tw+.tw{animation-delay:-.35s}
+  .skyGift.rm .fl,.skyGift.rm .tw{animation:none}
+  .skyGift .spark{position:absolute;left:-3px;margin-top:-3px;width:6px;height:6px;border-radius:50%;box-shadow:0 0 0 1px rgba(59,36,20,.45)}
+  @keyframes sgFlame{from{transform:scaleX(.82)}to{transform:scaleX(1.08)}}
+  @keyframes sgTwinkle{from{transform:scale(.55)}to{transform:scale(1.1)}}
   @keyframes dareIn{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
   @keyframes sayIn{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
   @keyframes saySway{from{rotate:-3deg}to{rotate:3deg}}
@@ -314,6 +327,22 @@
   @keyframes ltGlint{0%{background-position:100% 0}14%,100%{background-position:0 0}}
   #heroCrumb{position:absolute;width:50px;height:50px;left:calc(50% + var(--t)*2 - 50px);top:-14px;cursor:pointer;touch-action:manipulation;transform-origin:50% 92%}
   #heroCrumb .mb{width:100%;height:100%;transform-origin:50% 92%;will-change:transform}
+  /* (gift) Crumb's daily present on the C (js/gift.js), the line where the stats stand while it shows, his word about a holiday hat */
+  #heroGift{position:absolute;width:46px;height:46px;left:calc(50% - var(--t)*1.5 - 32px);top:-10px;padding:0;border:0;background:none;cursor:pointer;touch-action:manipulation;
+        rotate:-3deg;-webkit-tap-highlight-color:transparent;animation:ltWave 4.2s ease-in-out 1.6s infinite}
+  #heroGift[hidden],#giftLine[hidden],#heroSay[hidden]{display:none}
+  #heroGift::before{content:'';position:absolute;inset:-8px -8px 0}   /* a thumb's worth of room, never over the letter */
+  #heroGift .gd{display:block;width:100%;height:100%;transform-origin:50% 95%;will-change:transform}
+  #heroGift svg{display:block;width:100%;height:100%;overflow:visible;transform-origin:50% 95%;animation:giftWiggle 3.7s ease-in-out 2.4s infinite}
+  #heroGift .gl{transform-box:fill-box;transform-origin:50% 100%}
+  #heroGift.open{pointer-events:none} #heroGift.open svg{animation:none}
+  @keyframes giftWiggle{0%,18%,100%{transform:none}3%{transform:rotate(-9deg)}6%{transform:rotate(8deg) translateY(-2px)}9%{transform:rotate(-7deg)}12%{transform:rotate(5deg)}15%{transform:rotate(-2deg)}}
+  #giftLine{position:absolute;left:50%;top:calc(100% + 17px);transform:translateX(-50%);margin:0;white-space:nowrap;z-index:1;pointer-events:none;
+        font-size:14px;font-weight:600;color:#FFE9A8;background:rgba(20,10,40,.62);border:1.5px solid rgba(255,212,92,.55);border-radius:999px;padding:5px 13px}
+  #stage.giftSaid .home :is(.homeStats,.sub){visibility:hidden}
+  #heroSay{position:absolute;right:calc(50% - var(--t)*2 + 54px);top:-8px;margin:0;white-space:nowrap;pointer-events:none;z-index:1;padding:4px 10px 5px;border-radius:11px 11px 3px 11px;
+        font:600 13px/1.25 var(--font);color:#3A2010;background:#FFF6E3;border:1.5px solid #6E4220;box-shadow:0 2px 0 rgba(0,0,0,.25);transform-origin:100% 100%}
+  .giftHat{position:absolute;z-index:3;pointer-events:none} .giftHat svg{display:block;width:100%;height:100%;overflow:visible}
   .crumbleFx{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
   .crumbleFx canvas{position:absolute;display:block}
   .homeStats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
@@ -373,7 +402,7 @@
   #chalCard button.cta,#chalCard button.ghost{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:min(260px,100%)}
   #chalCard button span{font-size:12.5px;font-weight:600;opacity:.75}
   #chalCard button[hidden]{display:none}
-  @media (prefers-reduced-motion: reduce){ .lt,.lf::after,.home button.cta::after{animation:none} }
+  @media (prefers-reduced-motion: reduce){ .lt,#heroGift,#heroGift svg,.lf::after,.home button.cta::after{animation:none} }
   #tlBoard{width:148px;height:148px;cursor:pointer;touch-action:manipulation;flex:none}   /* (7.5g) the run's timelapse on the game-over card */
   #tlBoard[hidden]{display:none}
   #overStop{font-size:14px;font-weight:600;opacity:.9;margin-top:-8px;max-width:32ch;color:var(--gold)}   /* (sky bite) the stop the run reached, one line */
@@ -398,6 +427,32 @@
   .rcBox #overStop{margin-top:0;font-size:13px;max-width:none}
   #overMsg[hidden]{display:none}
   @media (max-height:720px){ .rcBox{margin-top:-7px} .rcStamp{width:46px;height:46px;font-size:23px;border-radius:10px} .rcFace{width:28px;height:28px} .rcLine{font-size:14px;line-height:1.15} .rcR{gap:2px} .rcBox #overStop{font-size:12px;line-height:1.3} #overBest{font-size:14px;margin-top:-6px} }   /* (report) a small phone: a smaller stamp keeps every button on screen */
+  /* (pay) the payout, just above Play again: js/pay.js. overMid holds the replay and the payout side by side, so the payout adds no
+     height (the card was already full on every iPhone). Everything that makes room for it applies only while it is shown: without it the card is as it was */
+  .overMid{display:contents}
+  #overCard.pays .overMid{display:flex;align-items:center;justify-content:center;gap:14px;width:min(336px,100%);flex:none}
+  #overCard.pays .overMid #tlBoard{width:112px;height:112px}
+  #tlBoard:not([hidden])+#payBox{flex:1;min-width:0;text-align:left}
+  @media (max-height:720px){ #overCard.pays{gap:8px;padding-top:14px;padding-bottom:14px} #overCard.pays .overMid #tlBoard{width:96px;height:96px} #payBox{gap:5px}
+    #overCard.pays .secondChance{gap:4px} #overCard.pays .secondChance .sub{max-width:none;font-size:12px;line-height:1.3} }   /* a small phone: Second chance's note on one line */
+  #payBox{display:flex;flex-direction:column;gap:7px;width:min(290px,100%);flex:none}
+  :is(#payBox,#payGain,#payOven,#payWant,#payGoal)[hidden]{display:none}
+  #payGain{font-size:18px;font-weight:700;line-height:1.1;color:var(--gold);font-variant-numeric:tabular-nums}
+  #payOven p{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600;line-height:1.2;margin-bottom:4px}
+  #payLines{font-style:normal;opacity:.8;font-variant-numeric:tabular-nums}
+  #payOven .bar{position:relative;height:9px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+  #payOven .bar b{position:absolute;inset:0;border-radius:99px}
+  #payFill{background:var(--gold);transform:scaleX(0);transform-origin:0 50%}
+  #payFlash{background:#fff;opacity:0}
+  #payWant{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:3px 14px 3px 10px;border-radius:14px;cursor:pointer;
+        font-family:var(--font);font-size:13.5px;font-weight:600;line-height:1.2;text-align:left;text-wrap:balance;color:var(--fg);background:var(--chip);border:2px solid var(--chip-line)}
+  #payWant:active{transform:scale(.97)}
+  #payWant.buy{border-color:var(--gold);color:var(--gold);animation:payPulse 1.1s ease-in-out infinite alternate}
+  #payWant.buy.rm{animation:none}
+  @keyframes payPulse{to{transform:scale(1.035)}}
+  #payFig{flex:none;width:32px;height:32px;margin-top:4px}
+  #payFig .crumbFig{width:100%;height:100%}
+  #payGoal{font-size:13.5px;font-weight:600;line-height:1.25;opacity:.9}
   #overCard{overflow-y:auto;justify-content:safe center}   /* and if a card still runs long it scrolls instead of clipping its top */
   .title{font-size:clamp(46px,15vw,78px);font-weight:700;line-height:.92;letter-spacing:-.03em;
          text-shadow:0 0 40px rgba(255,212,92,.3)}
@@ -960,7 +1015,15 @@
     <p class="sub" id="overMsg"></p>
     <p class="sub" id="overStop" hidden></p>
     <div class="rcBox" id="rcBox" hidden><div class="rcStamp" id="rcStamp" role="img"></div><div class="rcR" id="rcR"><p class="rcLine" id="rcLine"><span class="rcFace" id="rcFace" aria-hidden="true"></span><span class="rcTxt" id="rcTxt"></span></p></div></div>
-    <canvas id="tlBoard" hidden role="img" aria-label="Your run as a timelapse. Tap to skip, tap again to replay."></canvas>
+    <div class="overMid">
+      <canvas id="tlBoard" hidden role="img" aria-label="Your run as a timelapse. Tap to skip, tap again to replay."></canvas>
+      <div id="payBox" hidden>
+        <p id="payGain"></p>
+        <div id="payOven"><p><span>Next cookie</span><i id="payLines"></i></p><div class="bar"><b id="payFill"></b><b id="payFlash"></b></div></div>
+        <button id="payWant" type="button"><span id="payFig" aria-hidden="true"></span><span id="payTxt"></span></button>
+        <p id="payGoal"></p>
+      </div>
+    </div>
     <button class="cta" id="againBtn">Play again</button>
     <div class="secondChance" id="reviveBox">
       <button class="ghost" id="reviveBtn">Second chance</button>
@@ -1059,12 +1122,15 @@
 <script src="js/crumbsay.js"></script>
 <script src="js/dares.js"></script>
 <script src="js/cookie.js"></script>
+<script src="js/skygift.js"></script>
 <script src="js/lab.js"></script>
 <script src="js/rescue.js"></script>
 <script src="js/bakery.js"></script>
 <script src="js/home.js"></script>
 <script src="js/goals.js"></script>
 <script src="js/closet.js"></script>
+<script src="js/pay.js"></script>
+<script src="js/gift.js"></script>
 <script src="js/share.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/admin.js"></script>

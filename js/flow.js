@@ -5,7 +5,7 @@ let endsCounted=false;                               // (top tier) this run is a
 async function gameOver(){
   if(state!=='play') return;
   if(paused){ setTimeout(gameOver,300); return; }
-  state='over'; recOver(); clearRun(); stuck=false; syncActions(); guideMark();   // (1.1 D) once any game has ended, the guide never shows
+  state='over'; pay.end=true; recOver(); clearRun(); stuck=false; syncActions(); guideMark();   // (1.1 D) once any game has ended, the guide never shows
   const prevBest=best;
   stats.totalScore+=score;
   if(mode==='endless'&&!guide&&!endsCounted){ stats.ends++; endsCounted=true; }   // once per run, a Second chance included         // (top tier) a finished Endless game: the introductions count these (introAt)
@@ -34,6 +34,7 @@ async function gameOver(){
   shareSetup();                                      // (4.4) Share shows for Endless and Daily runs only
   el('overCard').hidden=false;
   tlShow();                                          // (7.5g) the run replays on the card; the buttons above are already live
+  payShow();                                         // (pay) what the run earned, and what is next to want (pay.js)
 }
 /* (over) Endless: under the score, how the run measured up to the player's best before it (chaseBest: the live `best` is
    rewritten mid-run). A new best retitles the card; within CFG.OVER_CLOSE of the best reads "So close!"; a first game says nothing. */
@@ -131,7 +132,7 @@ async function rescue(){
   Sfx.rescue();
   combo=0; comboMiss=0; goldenNext=false; cancelDeal(); genRescue();
   if(paced()){ paceSet('recovery'); pace.n=CFG.RECOVERY_TRIES; } else tension=0.5;   // (6.1) the rescue tray is the player's last recovery try: clear out and relief follows, miss and it is the edge again
-  el('overCard').hidden=true; tlStop(); state='play';
+  el('overCard').hidden=true; tlStop(); payStop(); state='play';
   syncActions(); saveRun();
 }
 // everything in flight that a new run, or a restored one, starts without (effects, banners, drag, the bonus)
@@ -143,7 +144,7 @@ function clearRunFx(){
   praises=[];bursts=[];lineFlashes=[];stamps=[];bannerWait=0;sweepShow=null;
   chunks=[];rubble=[];orbs=[];rings=[];dust=[]; scoreHold=0; bestBeaten=false; hitWait=0;
   bonus=null; bonusTag=null; clearTimeout(bonusTagT); quietHid=false; quietIn=0; say.qSync=true; rcReset();   // (quiet) a new or restored run: the meter's slide-in and Crumb's line start from where it is
-  tags=[]; slams=[]; bands=[]; borderFlash=null; avaReset(); toyRunReset(); dareRunReset(); cookieRunReset();
+  tags=[]; slams=[]; bands=[]; borderFlash=null; avaReset(); toyRunReset(); dareRunReset(); cookieRunReset(); payRunReset(); sgRunReset();
   confetti=[]; goldenCele=null; goldRain=[]; goldenArrive=999; comboGlowV=0; goldTintV=0; sweepFxT=0; punchT=0;
   fireReset(); chaseKey=''; guide=null;                         // (7.5e) a new or restored run's marker appears without the pop
 }

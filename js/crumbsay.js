@@ -41,6 +41,7 @@ const SAY={
   dareNext:["double or nothing.","beginner's luck. again.","ok. a harder one."],
   dareFail:["knew it.","ha. knew it.","couldn't resist, huh?"],
   dareLost:["told you.","next time. maybe."],
+  baked:["we baked a cookie. keep the crumbs coming."],   // (pay) js/pay.js: the very first cookie out of the oven
   // (closet) js/closet.js: dressing up, and a feat item earned mid-run
   closetOn:["I look ridiculous.","...fine. I like it.","don't tell anyone.","this was your idea.","is this a look? it's a look."],
   closetOff:["finally.","free at last.","...I kind of miss it."],
@@ -63,6 +64,9 @@ const SAY={
   cookieLand:["cookie! get it before it goes stale.","ooh. a cookie. clear it for me.","that cookie's mine. go get it.","cookie on the board. don't let it go stale."],
   cookieYum:["mine. thank you.","okay that was worth it.","mmf. crunchy.","best part of my day.","nom. don't tell anyone.","into the jar. well. into me."],
   cookieGone:["that was my cookie.","it's fine. i wasn't hungry.","stale. great.","bye, cookie."],
+  // (sky) js/skygift.js: something to catch in the sky
+  skyUp:["something's up there. tap it."],
+  skyTap:["you can tap those."],
   night:["it gets harder from here.","lights out. good luck.","night shift. no more freebies."],   // (sky bite) arriving at a harder stop
   aurora:["pretty, huh? don't look.","it's not getting easier."],
   space:["nobody gets past space.","space. it bites.","this is where runs go to die."],
