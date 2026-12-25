@@ -4,13 +4,16 @@
    neck. Most items have a cookie price (cheap first, so the player's first cookies buy something); some cannot be bought and come
    from a feat the game already records (a 7-day dare streak, the Space dare, 10 board sweeps...). Nothing is ever for sale
    for money.
+   (gift) Four holiday items cannot be bought either: each has a `season` (a window of month/day, both ends in it, which may
+   wrap the new year) and comes in the first daily present opened inside it (js/gift.js). Once owned it is worn all year.
+   Out of season its tile says the month it is back; with CFG.GIFT off the ones not owned are not shown.
    Drawing: each item is one or two small SVG groups put into the crumb's own SVG (closetDress): `back` goes in first (under
    the body: a cape), `front` goes in just before the brow-wipe arm (over the face). So an item inherits every transform the
    crumb has: its moods, blink and breath, the toy's spin, the cannonball's swell, the faint. One function dresses every
    crumb on screen (the board mascot, the menu's crumb, the closet's big crumb and the tiles' little ones).
    Spending: cookies in `crumble.dares` merge across devices by max, so they are never lowered. The closet keeps its own
    `spent`, and the player can spend `cookies - spent`.
-   Saved: `crumble.closet` = {v:1, own:[ids bought], on:{head,face,neck}, spent, ot: when the outfit last changed (ms; for
+   Saved: `crumble.closet` = {v:1, own:[ids bought, and holiday items given], on:{head,face,neck}, spent, ot: when the outfit last changed (ms; for
    the iCloud merge), seen:[ids the player has seen on offer: the dot]}. Feat items are never stored as owned: they are worn while
    the feat holds, which (stats only grow) is for good. Validated on load; unknown ids are dropped.
    The dot: on the Goals tiles and the closet button while something is newly within reach (an item the player can now afford, or
@@ -19,6 +22,11 @@ const CLOSET_STORE='crumble.closet';
 const CLOSET_SLOTS=['head','face','neck'];
 const CL_OL='stroke="#3B2414" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"';   // the items' outline: a touch darker than the crumb's
 const CL_HALO=d=>`<path d="${d}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="3.4" stroke-linejoin="round"/>`;   // a light rim under a dark item, so it reads on a night sky
+// (gift) a five-petal flower for the flower crown, and a five-point star (r out, q in) for the star glasses and the medal
+const CL_FLOWER=(x,y,c)=>{ let p=''; for(let i=0;i<5;i++){ const a=(i*72-90)*Math.PI/180; p+=`<circle cx="${(x+Math.cos(a)*2.3).toFixed(2)}" cy="${(y+Math.sin(a)*2.3).toFixed(2)}" r="1.75"/>`; }
+  return `<g fill="${c}" stroke="#3B2414" stroke-width="1.9">${p}</g><g fill="${c}">${p}</g><circle cx="${x}" cy="${y}" r="1.5" fill="#FFD34D" stroke="#B9770E" stroke-width=".5"/>`; };
+const CL_STAR=(x,y,r,q)=>{ let d=''; for(let i=0;i<10;i++){ const a=(i*36-90)*Math.PI/180, k=i%2?q:r; d+=(i?'L':'M')+(x+Math.cos(a)*k).toFixed(2)+' '+(y+Math.sin(a)*k).toFixed(2); } return d+'z'; };
+const CL_HEART=(x,y,k)=>`M${x} ${y+5.2*k}C${x-3*k} ${y+2.6*k} ${x-6*k} ${y+.4*k} ${x-6*k} ${y-2.2*k}C${x-6*k} ${y-5.6*k} ${x-1.4*k} ${y-6*k} ${x} ${y-2.8*k}C${x+1.4*k} ${y-6*k} ${x+6*k} ${y-5.6*k} ${x+6*k} ${y-2.2*k}C${x+6*k} ${y+.4*k} ${x+3*k} ${y+2.6*k} ${x} ${y+5.2*k}z`;
 const CLOSET=[
   // ── head ──
   {id:'party', slot:'head', name:'Party hat', price:2, front:
@@ -75,6 +83,43 @@ const CLOSET=[
     `<circle cx="24" cy="23" r="21.4" fill="rgba(170,225,255,.09)" stroke="#E9F7FF" stroke-width="2.4"/>`+
     `<circle cx="24" cy="23" r="21.4" fill="none" stroke="#3E6E92" stroke-width="1"/>`+
     `<path d="M9.4 14.6C11.6 9 16.4 5 22.4 4.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/><circle cx="8.6" cy="18.6" r="1" fill="#fff" opacity=".85"/>`},
+  // (gift) dearer ones, for a jar that keeps filling
+  {id:'cat', slot:'head', name:'Cat ears', price:18, front:
+    CL_HALO('M12 13.2 10.8-2.6 21.4 7.4zM37 12.6 37.8-2.6 27.4 7z')+
+    `<path d="M11.4 14C15 8.4 19.4 6 24.4 6s9.6 2.2 13.2 7.2" fill="none" stroke="#3B2414" stroke-width="3.6" stroke-linecap="round"/><path d="M11.4 14C15 8.4 19.4 6 24.4 6s9.6 2.2 13.2 7.2" fill="none" stroke="#4A4560" stroke-width="1.7" stroke-linecap="round"/>`+
+    `<path d="M12 13.2 10.8-2.6 21.4 7.4zM37 12.6 37.8-2.6 27.4 7z" fill="#4A4560" ${CL_OL}/><path d="M13.7 9.6 13 2.2l5 4.6zM35.4 9 35.7 2l-4.9 4.6z" fill="#FF9DB8"/>`},
+  {id:'flowers', slot:'head', name:'Flower crown', price:20, front:
+    `<path d="M10.8 13.6C14.6 7.4 19.2 5.2 24.4 5.2s9.8 2 13.6 7.8" fill="none" stroke="#3B2414" stroke-width="3.6" stroke-linecap="round"/><path d="M10.8 13.6C14.6 7.4 19.2 5.2 24.4 5.2s9.8 2 13.6 7.8" fill="none" stroke="#4FAE5A" stroke-width="1.8" stroke-linecap="round"/>`+
+    CL_FLOWER(11.8,11.4,'#FFFFFF')+CL_FLOWER(37.2,11,'#FFFFFF')+CL_FLOWER(17.4,6.2,'#B79BFF')+CL_FLOWER(31.4,5.8,'#7FD0FF')+CL_FLOWER(24.4,3.8,'#FF7FB0')},
+  {id:'propeller', slot:'head', name:'Propeller cap', price:24, front:
+    `<path d="M12.4 11.6C12.4 3.6 17.4-.6 24.4-.6s12 4.2 12 12.2z" fill="#FFD34D"/><path d="M12.4 11.6C12.4 3.6 17.4-.6 24.4-.6 20.4 2.6 19 7 19 11.6z" fill="#E8484A"/><path d="M36.4 11.6C36.4 3.6 31.4-.6 24.4-.6c4 3.2 5.4 7.6 5.4 12.2z" fill="#4C7DFF"/>`+
+    `<path d="M24.4-.6C20.4 2.6 19 7 19 11.6M24.4-.6c4 3.2 5.4 7.6 5.4 12.2" fill="none" stroke="#3B2414" stroke-width=".9"/><path d="M12.4 11.6C12.4 3.6 17.4-.6 24.4-.6s12 4.2 12 12.2z" fill="none" ${CL_OL}/>`+
+    `<path d="M9.4 12.6c.6-2.6 6.8-3.6 15-3.6s14.4 1 15 3.6c.4 1.8-1.6 1.9-3.4 1.5-7.6-1.4-15.6-1.4-23.2 0-1.8.4-3.8.3-3.4-1.5z" fill="#3F9E5F" ${CL_OL}/>`+
+    `<path d="M24.4-.8v-4.6" stroke="#3B2414" stroke-width="2.2" stroke-linecap="round"/><path d="M24.4-5.6C20.6-9.4 15.4-9.6 13.2-7.4c2.2 2.8 7.4 3.4 11.2 1.8zM24.4-5.6c3.8 3.4 9 3.4 11.2 1-2.2-2.8-7.4-3-11.2-1z" fill="#5FD38A" ${CL_OL}/><circle cx="24.4" cy="-5.6" r="1.7" fill="#E8484A" ${CL_OL}/>`},
+  {id:'phones', slot:'head', name:'Headphones', price:28, front:
+    `<path d="M8.6 21C7.6 8.6 14 3 24.4 3s16.8 5.6 15.8 18" fill="none" stroke="#3B2414" stroke-width="5" stroke-linecap="round"/><path d="M8.6 21C7.6 8.6 14 3 24.4 3s16.8 5.6 15.8 18" fill="none" stroke="#F4F1EA" stroke-width="2.6" stroke-linecap="round"/>`+
+    `<rect x="4.4" y="17.4" width="7.4" height="11.4" rx="3.4" fill="#FF5F7E" ${CL_OL}/><rect x="37" y="17.4" width="7.4" height="11.4" rx="3.4" fill="#FF5F7E" ${CL_OL}/>`+
+    `<path d="M6.8 20.4v3.4M39.4 20.4v3.4" stroke="#FFC2CD" stroke-width="1.5" stroke-linecap="round"/>`},
+  {id:'unicorn', slot:'head', name:'Unicorn horn', price:34, front:
+    `<path d="M13.4 11.4C10.6 7 10.8 1.8 13 -.8c3.4 1 6 4.4 6.2 8zM35.6 10.8C38.4 6.6 38.2 1.4 36-1c-3.4 1-6 4.4-6.2 7.8z" fill="#FFFFFF" ${CL_OL}/><path d="M14.2 8C13 5.6 13 3.4 13.7 1.9c1.7 1 2.9 2.8 3.2 4.6zM34.8 7.6c1.2-2.4 1.2-4.6.5-6.1-1.7 1-2.9 2.8-3.2 4.6z" fill="#FFB3CB"/>`+
+    `<path d="M19.8 7.6 25.4-14.4 29.4 7.4z" fill="#FFE07A" ${CL_OL}/><path d="M20.9 3.6c2.8 1 5.4.6 7.6-1M22.1-1.2c2 .8 3.8.4 5.4-.8M23.4-6c1.2.4 2.2.2 3.2-.6" fill="none" stroke="#E08A2E" stroke-width="1.2" stroke-linecap="round"/>`+
+    `<circle cx="17" cy="9.4" r="3" fill="#FF8FC0" ${CL_OL}/><circle cx="32" cy="9" r="3" fill="#8FC7FF" ${CL_OL}/><circle cx="21.8" cy="8" r="3.3" fill="#C49BFF" ${CL_OL}/><circle cx="27.2" cy="7.8" r="3.3" fill="#7FE0C4" ${CL_OL}/>`},
+  // (gift) holiday hats: never sold, they come in the first daily present opened in their season
+  {id:'santa', slot:'head', name:'Santa hat', gets:'a Santa hat', season:[[12,15],[1,1]], say:'ho ho ho. not a word.', front:
+    `<path d="M12.6 10.4C12.2 1.4 17-7.4 25.6-9.2c7.6-1.4 13.6 3.4 15 11.2-2.4-1.8-4.6-2.4-6.6-1.8 1.8 3 2.6 6.4 2.6 10.2z" fill="#E5383B" ${CL_OL}/>`+
+    `<path d="M34 .2C32.6-2 30.6-3.6 28.4-4.2" fill="none" stroke="#9E1F27" stroke-width="1.3" stroke-linecap="round"/><path d="M16.2 4.4C17.4.2 20-3.4 23.4-5.2" fill="none" stroke="#FF8A84" stroke-width="1.5" stroke-linecap="round"/>`+
+    `<circle cx="41" cy="4.4" r="3.5" fill="#FFFFFF" ${CL_OL}/>`+
+    `<path d="M11.6 14.6c-2.6-.2-3.4-3.8-1-5 .2-2.2 3.2-3 4.6-1.6 1.2-1.8 4-1.8 5-.2 1.2-1.6 4-1.7 5.2-.1 1.2-1.5 4-1.4 5 .3 1.4-1.4 4.4-1 5 1 2.4-.4 3.8 2 2.8 3.8-.4 1.4-1.8 1.9-3 1.5-7.6-1.4-15.8-1.3-23.6.3z" fill="#FFFFFF" ${CL_OL}/>`+
+    `<path d="M14.6 11.9c6.2-1.2 13-1.3 19.4-.2" fill="none" stroke="#CFD6E4" stroke-width="1.1" stroke-linecap="round"/>`},
+  {id:'bunny', slot:'head', name:'Bunny ears', gets:'bunny ears', season:[[3,22],[4,25]], say:'boing. there. happy?', front:
+    `<path d="M11.4 14C15 8.4 19.4 6 24.4 6s9.6 2.2 13.2 7.2" fill="none" stroke="#3B2414" stroke-width="3.8" stroke-linecap="round"/><path d="M11.4 14C15 8.4 19.4 6 24.4 6s9.6 2.2 13.2 7.2" fill="none" stroke="#FF9DB8" stroke-width="1.9" stroke-linecap="round"/>`+
+    `<path d="M15.2 9.4C10.6 2.6 9.8-11.6 14-14.4c4.8-1.6 8 10.6 7.2 21.4z" fill="#FFFFFF" ${CL_OL}/><path d="M16.4 5.8C13.8.8 13.2-8.2 15-10.6c2.4-.2 4 8 3.6 15.2z" fill="#FFA9C2"/>`+
+    `<path d="M27.6 7C27-1.4 28.6-9.8 32.6-12.6c4.4-2.6 10.4 1 11.6 7.2-2.8 1.6-5.6 1-7.4-.6-.6 5-1.6 10.4-3.6 14.8z" fill="#FFFFFF" ${CL_OL}/><path d="M29.8 5.4c-.2-5.4.8-10.4 3-12.6.8 3.6.2 9.4-1.2 13.6z" fill="#FFA9C2"/><path d="M36.8-6c-.6-1.8-1.8-3-3.4-3.4" fill="none" stroke="#3B2414" stroke-width="1.1" stroke-linecap="round"/>`},
+  {id:'pumpkin', slot:'head', name:'Pumpkin hat', gets:'a pumpkin hat', season:[[10,18],[10,31]], say:'boo. were you scared? be honest.', front:
+    `<path d="M23.2-3.4c.2-2.6-.4-4.4-2-5.8l3.4-1.6c1.8 1.8 2.4 4.4 2.2 7.4z" fill="#5E9C3A" ${CL_OL}/>`+
+    `<path d="M17.4-2.6C11.4-2.8 8.8 2.4 9.8 7c.6 3 2.4 4.8 4.6 5.6 6.4-1.4 13.6-1.4 20.2-.2 2.2-.8 4-2.6 4.6-5.6 1-4.6-1.8-9.6-7.8-9.4-1.8-1.6-4.4-2-7-2s-5.2.4-7 2z" fill="#FF8A2B" ${CL_OL}/>`+
+    `<path d="M17.4-2.6c-3 3.6-3.6 9.4-2 14.4M31.4-2.6c3 3.6 3.6 9.4 2 14.2M24.4-3.8c-1.6 0-4.2 3.2-4.2 8.2 0 2.6.4 4.8 1 6.8M24.4-3.8c1.6 0 4.2 3.2 4.2 8.2 0 2.6-.4 4.8-1 6.8" fill="none" stroke="#C65A10" stroke-width="1.2" stroke-linecap="round"/><path d="M12.8 1.4c-.8 1.6-.8 3.2-.4 4.8" fill="none" stroke="#FFC27A" stroke-width="1.5" stroke-linecap="round"/>`+
+    `<path d="M26.8-4.6c3-3.6 7.6-3.4 9.4-.8-2.6 2.4-6.6 2.8-9.4.8z" fill="#7CC04C" ${CL_OL}/>`},
   // ── face ──
   {id:'shades', slot:'face', name:'Sunglasses', price:8, front:
     `<path d="M13.6 18.4h9.6l-.6 4.2c-.4 2-2 3-4.2 3s-3.8-1-4.2-3zM24.8 18.4h9.6l-.6 4.2c-.4 2-2 3-4.2 3s-3.8-1-4.2-3z" fill="#1E1B2B" ${CL_OL}/>`+
@@ -92,6 +137,17 @@ const CLOSET=[
     `<path d="M32.4 18.6 39.4 12.8" stroke="#1E1B2B" stroke-width="1.4" stroke-linecap="round"/>`+
     `<path d="M25 19.6c.4-2.4 2.4-3.4 4.6-3.2 2.4.2 4.2 1.6 4.2 4.2 0 3.2-2 5.4-4.6 5.4s-4.6-2.6-4.2-6.4z" fill="#1E1B2B" ${CL_OL}/>`+
     `<path d="M27 19.4q1.6-1.4 3.6-.8" fill="none" stroke="#5B5670" stroke-width="1" stroke-linecap="round"/>`},
+  {id:'stars', slot:'face', name:'Star glasses', price:16, front:
+    `<path d="M22.6 20.6q1.4-.9 2.8 0M12.6 19.4l-2.6-.8M35.4 19.4l3-1" fill="none" stroke="#3B2414" stroke-width="2" stroke-linecap="round"/>`+
+    `<path d="${CL_STAR(18.1,21.9,7,4.2)}${CL_STAR(29.9,21.9,7,4.2)}" fill="#FFD34D" ${CL_OL}/><path d="${CL_STAR(18.1,21.9,4,2.4)}${CL_STAR(29.9,21.9,4,2.4)}" fill="#7A3FD0" stroke="#7A3FD0" stroke-width=".5" stroke-linejoin="round"/>`+
+    `<path d="M16.6 21.4l1.4-1.6M28.2 21.4l1.4-1.6" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>`},
+  {id:'tache', slot:'face', name:'Moustache', price:22, front:
+    `<g transform="translate(24 26.4) scale(.94 .78) translate(-24 -27.4)"><path d="M24 26.6c-1.8-1.8-5-1.6-6.8.4-1.6 1.8-4 1.8-5.2-.6-1.2 3.8 1.6 6.4 5.2 6.2 3-.2 5.4-1.4 6.8-3.2 1.4 1.8 3.8 3 6.8 3.2 3.6.2 6.4-2.4 5.2-6.2-1.2 2.4-3.6 2.4-5.2.6-1.8-2-5-2.2-6.8-.4z" fill="#3A2010" stroke="#241206" stroke-width=".8" stroke-linejoin="round"/>`+
+    `<path d="M17 29.6c1.6 0 3.2-.6 4.4-1.6M31 29.6c-1.6 0-3.2-.6-4.4-1.6" fill="none" stroke="#7A4A24" stroke-width="1" stroke-linecap="round"/></g>`},
+  {id:'hearts', slot:'face', name:'Heart glasses', gets:'heart glasses', season:[[2,7],[2,14]], say:"it's not a crush. it's glasses.", front:
+    `<path d="M22.6 20.4q1.4-.9 2.8 0M12.8 19.4l-2.8-.8M35.2 19.4l3.2-1" fill="none" stroke="#3B2414" stroke-width="2" stroke-linecap="round"/>`+
+    `<path d="${CL_HEART(18.2,21.8,1)}${CL_HEART(29.8,21.8,1)}" fill="#FF3D6E" ${CL_OL}/><path d="${CL_HEART(18.2,21.7,.62)}${CL_HEART(29.8,21.7,.62)}" fill="#8E1440"/>`+
+    `<path d="M15.8 21l1.2-1.4M27.4 21l1.2-1.4" stroke="#FFD0DC" stroke-width="1.2" stroke-linecap="round"/>`},
   // ── neck ──
   {id:'scarf', slot:'neck', name:'Scarf', price:6, front:
     `<path d="M29.4 35.2c1.4 2.6 1.6 5.6 1 8.6l4-.6c.4-3.2-.2-6.2-1.6-8.6z" fill="#E8484A" ${CL_OL}/><path d="M30.4 40.6l3.6-.6" stroke="#FFF1D6" stroke-width="1.3"/>`+
@@ -100,6 +156,9 @@ const CLOSET=[
   {id:'bow', slot:'neck', name:'Bow tie', price:3, front:
     `<g transform="translate(24 36.2) scale(1.25) translate(-24 -36.2)"><path d="M24 36.2 17.8 33c-.8 1.8-.8 4.4 0 6.4zM24 36.2l6.2-3.2c.8 1.8.8 4.4 0 6.4z" fill="#4C7DFF" ${CL_OL}/>`+
     `<rect x="22.2" y="34.4" width="3.6" height="3.6" rx="1.2" fill="#3460D6" ${CL_OL}/></g>`},
+  {id:'medal', slot:'neck', name:'Medal', price:26, front:
+    `<path d="M11 30.6C14.6 34 20 35.6 24.2 38.4 28.4 35.6 33.8 33.8 37.2 30.4" fill="none" stroke="#3B2414" stroke-width="5.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M11 30.6C14.6 34 20 35.6 24.2 38.4 28.4 35.6 33.8 33.8 37.2 30.4" fill="none" stroke="#3F74F5" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M11 30.6C14.6 34 20 35.6 24.2 38.4 28.4 35.6 33.8 33.8 37.2 30.4" fill="none" stroke="#FFFFFF" stroke-width=".9" stroke-linejoin="round"/>`+
+    `<circle cx="24.2" cy="41" r="5" fill="#FFC93C" ${CL_OL}/><path d="${CL_STAR(24.2,41.1,3.2,1.5)}" fill="#FFF3B0" stroke="#B9770E" stroke-width=".7" stroke-linejoin="round"/>`},
   {id:'cape', slot:'neck', name:'Cape', feat:{how:'Clear the whole board 10 times', val:()=>stats.sweeps, need:10}, back:
     `<path d="M12 22c-3 6.4-6 13.4-7.6 21.2 2.4-1 4.6-.6 6.4.8 1.8-1.4 4-1.4 5.8 0h15c1.8-1.4 4-1.4 5.8 0 1.8-1.4 4-1.8 6.4-.8C42.2 35.4 39.2 28.4 36 22z" fill="#C42E3A" ${CL_OL}/>`+
     `<path d="M9.6 34.6c-1 2.6-1.8 5.2-2.4 7.8" fill="none" stroke="#E86A72" stroke-width="1.2" stroke-linecap="round"/>`+
@@ -114,7 +173,13 @@ const dailyDays=()=>{ let n=0; try{ for(const k in daily.d) if(daily.d[k]&&daily
 const closetMet=d=>!!d.feat&&d.feat.val()>=d.feat.need;          // a feat item: earned (stats only grow, so for good)
 const closetOwns=id=>{ const d=closetDef(id); return !!d&&(d.feat?closetMet(d):closet.own.has(id)); };
 const closetSpendable=()=>Math.max(0,dare.st.cookies-closet.spent);
-const closetCanBuy=id=>{ const d=closetDef(id); return !!d&&!d.feat&&!closet.own.has(id)&&closetSpendable()>=d.price; };
+const closetCanBuy=id=>{ const d=closetDef(id); return !!d&&!d.feat&&!d.season&&!closet.own.has(id)&&closetSpendable()>=d.price; };
+// (gift) holiday items. seasonOpen: is the day (a 'YYYY-MM-DD' key) inside the window, both ends in it; from after to: it wraps the new year
+const seasonOpen=([[m0,d0],[m1,d1]],key)=>{ const a=m0*100+d0, b=m1*100+d1, t=+key.slice(5,7)*100+ +key.slice(8,10); return a<=b?t>=a&&t<=b:t>=a||t<=b; };
+const seasonItem=key=>CLOSET.find(d=>d.season&&seasonOpen(d.season,key)&&!closet.own.has(d.id))||null;   // what a present opened on that day would also hold
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+// the tiles of a slot: what cookies buy (cheapest first), the holiday items, then the feats
+const closetRow=s=>{ const k=d=>d.feat?2:d.season?1:0; return CLOSET.filter(d=>d.slot===s&&(!d.season||CFG.GIFT||closet.own.has(d.id))).sort((a,b)=>k(a)-k(b)||(a.price||0)-(b.price||0)); };
 // within reach: what the dot is about (an item the player can buy now, or a feat item the player has earned) and the player has not seen yet
 const closetNew=()=>CLOSET.filter(d=>(d.feat?closetMet(d):closetCanBuy(d.id))&&!closet.seen.has(d.id)).map(d=>d.id);
 
@@ -142,6 +207,7 @@ function closetBuy(id){                                  // true if bought (and 
   closetPut(id,true);
   return true;
 }
+function closetGive(id){ const d=closetDef(id); if(!d||!d.season) return; closet.own.add(id); closet.seen.add(id); closetPut(id,true); }   // (gift) a holiday item out of the present: owned, and on
 function closetPut(id,on){                               // wear it (taking off what was in its slot) or take it off
   const d=closetDef(id); if(!d||(on&&!closetOwns(id))) return;
   closet.on[d.slot]=on?id:''; closet.ot=Date.now();
@@ -172,13 +238,24 @@ function closetInit(){
   el('closetCard').addEventListener('click',()=>{ if(closet.armed){ closet.armed=''; renderCloset(); } });   // a tap anywhere else puts "Get it" away
   c.onclick=e=>{ e.stopPropagation(); closetAct('smug'); closetLine(sayPick('poke')); };
 }
-function closetStatus(d){                               // the tile's second line: plainly how to get it, or what a tap does
+function closetStatus(d,key=dailyKey()){                               // the tile's second line: plainly how to get it, or what a tap does
   if(closet.on[d.slot]===d.id) return 'Wearing';
   if(closetOwns(d.id)) return 'Tap to wear';
   if(d.feat){ const v=Math.min(d.feat.val()|0,d.feat.need); return '🔒 '+d.feat.how+(d.feat.need>1?' · '+v+'/'+d.feat.need:''); }
+  if(d.season) return closetHoliday(d,key).tile;
   if(closet.armed===d.id) return 'Get it · '+d.price+(d.price===1?' cookie':' cookies');
   const more=d.price-closetSpendable();
   return '🍪 '+d.price+(more>0?' · '+more+' more':'');
+}
+// (gift) an unowned holiday item: the tile's words, his line when it is tapped, and whether it can be had now
+function closetHoliday(d,key){
+  const back=MONTHS[d.season[0][0]-1];
+  if(seasonOpen(d.season,key)){
+    if(giftReady(key)) return {tile:'🎁 In today\'s present',say:"it's in today's present. go look.",now:true};
+    if(giftDue(key)) return {tile:'🎁 Finish a game first',say:"finish a game. then check the logo."};   // no present before the first finished game
+    if(seasonOpen(d.season,addDays(key,1))) return {tile:'🎁 In tomorrow\'s present',say:"tomorrow's present. be patient."};   // opened today already (a clock or a time zone moved)
+  }
+  return {tile:'🔒 Back in '+back,say:'back in '+back.toLowerCase()+'. I can wait.'};
 }
 function renderCloset(){
   closetDress(closet.big.querySelector('svg'));
@@ -188,10 +265,10 @@ function renderCloset(){
   for(const s of CLOSET_SLOTS){
     list.append(Object.assign(document.createElement('p'),{className:'setgroup',textContent:{head:'Head',face:'Face',neck:'Neck'}[s]}));
     const g=document.createElement('div'); g.className='closetGrid';
-    for(const d of CLOSET.filter(x=>x.slot===s)){
+    for(const d of closetRow(s)){
       const b=document.createElement('button'); b.type='button'; b.dataset.id=d.id;
       const own=closetOwns(d.id), on=closet.on[s]===d.id;
-      b.className='clTile'+(on?' on':own?' own':d.feat?' feat':closet.armed===d.id?' armed':closetCanBuy(d.id)?' buy':' short');
+      b.className='clTile'+(on?' on':own?' own':d.feat?' feat':d.season?(closetHoliday(d,dailyKey()).now?' buy':' feat'):closet.armed===d.id?' armed':closetCanBuy(d.id)?' buy':' short');
       b.setAttribute('aria-pressed',on?'true':'false');
       b.innerHTML='<div class="crumbFig idle rm"><div class="mb">'+MASCOT_SVG+'</div></div><b></b><span></span>';
       closetDress(b.querySelector('svg'),{head:'',face:'',neck:'',[s]:d.id});
@@ -212,6 +289,8 @@ function closetTap(id){
     toyPlay(0,t=>tone(t,{f0:off?900:620,f1:off?520:1180,pdur:.07,dur:.1,vol:.05,type:'triangle'}));
   } else if(d.feat){
     closetAct('flat'); closetLine('earn it. '+d.feat.how.toLowerCase()+'.');
+  } else if(d.season){
+    closetAct('flat'); closetLine(closetHoliday(d,dailyKey()).say);
   } else if(closetCanBuy(id)){
     if(was!==id) closet.armed=id;                        // the first tap asks: "Get it · 4 cookies"; the second buys
     else {

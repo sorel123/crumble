@@ -47,6 +47,7 @@ const DEV_TOGGLES=[            // [CFG key, label]; 'A.b' is a key inside an obj
   ['DARES','Crumb\'s dares: one a run, cookies (Endless)'],
   ['BAKE','Cleared lines bake cookies; the oven on the game-over card'],
   ['GOAL_PAY','Goals pay cookies'],
+  ['GIFT','Crumb\'s daily present on the logo, and its holiday items'],
   ['COOKIE','Cookie on the board: clear its gem, Crumb eats it (Endless)'],
   ['CANNON_SLING','Crumb cannonball: a slingshot (pull back, let go)'],
   ['CANNON_DEFLATE','Crumb cannonball: a dead streak deflates it'],

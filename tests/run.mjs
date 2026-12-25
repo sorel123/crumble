@@ -5215,6 +5215,190 @@ test('closet: both home cards still fit at 390x844 and 375x667 with the Closet b
   }
 });
 
+// ── Crumb's daily present, the holiday items and the dearer closet items (js/gift.js, js/closet.js) ──
+// The day is handed in: giftDayIs makes the game's own dailyKey() say it (with a date argument it still answers for that date, as addDays needs).
+const giftDayIs = (page, key) => page.evaluate(key => { window.__realKey = window.__realKey || dailyKey; dailyKey = d => d ? window.__realKey(d) : key; }, key);
+const giftOn = async (page, key, games = 5) => { await giftDayIs(page, key); await page.evaluate(n => { CFG.GIFT = true; stats.games = n; stats.ends = Math.max(0, n - 1); giftSync(0); }, games); };
+const giftRest = page => page.waitForFunction(() => !gift.busy && !gift.fly.length && !document.querySelector('.giftHat, .dareCookie'));
+const giftSaved = page => page.evaluate(() => JSON.parse(localStorage.getItem('crumble.gift') || 'null'));
+
+test('gift: on in the game as shipped, off for the older tests, which see no present and no holiday tiles', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => [window.__giftDefault, CFG.GIFT, CFG.GIFT_STEPS]), [true, false, [1, 3, 7]]);
+  await page.evaluate(() => { stats.games = 9; stats.ends = 9; giftSync(0); openCloset('home'); });
+  assert.deepEqual(await page.evaluate(() => [el('heroGift').hidden, document.querySelectorAll('.clTile[data-id="santa"]').length, document.querySelectorAll('.clTile[data-id="cat"]').length]), [true, 0, 1]);
+});
+
+test('gift: the day logic: the first day, days in a row, the same day twice, a gap starts again at 1; 1, 2 then 3 cookies', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    CFG.GIFT = true; stats.games = 5; stats.ends = 5;
+    const take = k => { const t = giftTake(k); return t && [t.day, t.n]; }, out = {};
+    out.days = ['2026-06-28', '2026-06-29', '2026-06-30', '2026-07-01', '2026-07-02', '2026-07-03', '2026-07-04', '2026-07-05'].map(take);
+    out.again = take('2026-07-05'); out.st = { ...gift.st };
+    out.gap = take('2026-07-07'); out.next = take('2026-07-08');
+    out.west = take('2026-07-07');                                    // a flight west: yesterday again, already opened
+    gift.st.last = '2031-01-01'; out.wrongClock = take('2026-07-09');  // the clock was years ahead once: today's present is there
+    gift.st = { last: '2026-12-31', run: 2, total: 2 }; out.newYear = take('2027-01-01');
+    out.cookies = [1, 2, 3, 6, 7, 400].map(giftCookies);
+    return out;
+  });
+  assert.deepEqual(r.days, [[1, 1], [2, 1], [3, 2], [4, 2], [5, 2], [6, 2], [7, 3], [8, 3]]);
+  assert.equal(r.again, null, 'one a day');
+  assert.deepEqual(r.st, { last: '2026-07-05', run: 8, total: 8 });
+  assert.deepEqual([r.gap, r.next, r.west, r.wrongClock], [[1, 1], [2, 1], null, [1, 1]]);
+  assert.deepEqual(r.newYear, [3, 2]);
+  assert.deepEqual(r.cookies, [1, 1, 2, 2, 3, 3]);
+});
+
+test('gift: the season windows, both ends in, the Santa window over the new year; no two overlap', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const at = (id, k) => seasonOpen(closetDef(id).season, k), out = { edges: {}, max: 0 };
+    for (const [id, days] of Object.entries({ santa: ['2026-12-14', '2026-12-15', '2026-12-31', '2027-01-01', '2027-01-02', '2026-06-15'], hearts: ['2027-02-06', '2027-02-07', '2027-02-14', '2027-02-15'],
+      bunny: ['2027-03-21', '2027-03-22', '2027-04-25', '2027-04-26'], pumpkin: ['2026-10-17', '2026-10-18', '2026-10-31', '2026-11-01'] })) out.edges[id] = days.map(k => at(id, k) ? 1 : 0).join('');
+    for (let k = '2028-01-01', i = 0; i < 366; i++, k = addDays(k, 1)) out.max = Math.max(out.max, CLOSET.filter(d => d.season && seasonOpen(d.season, k)).length);
+    return out;
+  });
+  assert.deepEqual(r, { edges: { santa: '011100', hearts: '0110', bunny: '0110', pumpkin: '0110' }, max: 1 });
+});
+
+test('gift: no present before the first game is finished; then on the C of both home cards, clear of the crumb, moving nothing', async ({ page }) => {
+  await giftOn(page, '2026-11-20', 0);
+  const seen = () => page.evaluate(() => { giftSync(0); return !el('heroGift').hidden; });
+  assert.equal(await seen(), false, 'a new player');
+  await page.evaluate(() => { stats.games = 1; });
+  assert.equal(await seen(), false, 'a first game begun, not finished');
+  const boxes = () => page.evaluate(() => ['startBtn', 'startBakery', 'startCloset', 'startSettings'].map(id => { const r = el(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }));
+  const was = await boxes();
+  await page.evaluate(() => { stats.ends = 1; });
+  assert.equal(await seen(), true, 'finished');
+  assert.deepEqual(await boxes(), was, 'nothing on the card moved');
+  assert.equal(await page.getAttribute('#heroGift', 'data-wrap'), 'plain');
+  for (const size of ['phone', 'se', 'max', ...IPADS]) {
+    await page.setViewportSize(SIZES[size]); await frames(page, 3);
+    for (const k of ['start', 'menu']) {
+      await page.evaluate(k => { if (k === 'menu') openMenu(); else { el('menuCard').hidden = true; el('startCard').hidden = false; } }, k);
+      await page.waitForFunction(k => hero.card === el(k + 'Card'), k);
+      const r = await page.evaluate(() => { document.getAnimations().forEach(a => a.cancel()); const g = uiRect(el('heroGift')), c = uiRect(hero.tiles[0]), m = uiRect(hero.crumb);
+        return { mid: g.left + g.width / 2 - c.left - c.width / 2, sit: g.bottom - c.top, w: c.width, top: g.top, gap: m.left - g.right, on: hero.card.contains(el('heroGift')) }; });
+      assert.ok(r.on && Math.abs(r.mid) < 4 && r.sit > 0 && r.sit < r.w * .25 && r.top >= 0 && r.gap > 20, `${size} ${k}: on top of the C ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+test('gift: tapped, the cookies land in the jar one by one at the Closet button, the line shows and goes without moving the card, the present is gone until tomorrow', async ({ page, errors }) => {
+  await page.evaluate(() => { dare.st.cookies = 10; gift.st = { last: '2026-11-19', run: 2, total: 4 }; best = 500; homeFill(el('startCard')); });
+  await giftOn(page, '2026-11-20'); await page.waitForTimeout(1500);
+  await page.evaluate(() => { window.__paid = []; const o = dareGift; dareGift = function (s) { __paid.push(s); return o.apply(this, arguments); }; });
+  const boxes = () => page.evaluate(() => ['startStats', 'startBtn', 'startCloset'].map(id => el(id).getBoundingClientRect().top));
+  const was = await boxes();
+  await page.click('#heroGift', { force: true });          // (it wiggles, so it is never "stable")
+  assert.deepEqual(await giftSaved(page), { v: 1, last: '2026-11-20', run: 3, total: 5 }, 'counted on the tap');
+  assert.deepEqual(await page.evaluate(() => [el('giftLine').textContent, el('giftLine').hidden, getComputedStyle(el('startStats')).visibility]), ['Day 3 · +2 cookies. Back tomorrow for more.', false, 'hidden']);
+  assert.deepEqual(await boxes(), was, 'the line takes the stats\' place and moves nothing');
+  await page.evaluate(() => { giftOpen(); giftOpen(); });   // more taps while it opens pay nothing
+  await giftRest(page);
+  assert.deepEqual(await page.evaluate(() => [__paid, dare.st.cookies, JSON.parse(localStorage.getItem('crumble.dares')).cookies, dare.hop, el('dareChip').hidden]), [['gift', 'gift'], 12, 12, null, true]);
+  assert.match(await page.textContent('#startGoalsSub'), /^12 cookies/); assert.equal(await page.textContent('#startCloset'), '🎩 Closet · 🍪 12');
+  assert.equal(await page.isVisible('#heroGift'), false, 'gone');
+  await page.waitForFunction(() => el('giftLine').hidden);
+  assert.equal(await page.evaluate(() => getComputedStyle(el('startStats')).visibility), 'visible', 'the stats are back');
+  await page.evaluate(() => { openMenu(); }); await page.waitForFunction(() => hero.card === el('menuCard'));
+  assert.equal(await page.isVisible('#heroGift'), false, 'nor on the other card');
+  await giftDayIs(page, '2026-11-21'); await page.waitForSelector('#heroGift:not([hidden])');   // midnight with the menu up
+  assert.deepEqual(realErrors(errors), []);
+});
+
+test('gift: Play pressed while the cookies are in the air pays every one at once and leaves nothing behind', async ({ page }) => {
+  await page.evaluate(() => { gift.st = { last: '2026-11-19', run: 8, total: 8 }; });
+  await giftOn(page, '2026-11-20'); await page.waitForTimeout(1500);
+  await page.evaluate(() => { giftOpen(); el('startBtn').click(); });
+  await page.waitForFunction(() => state === 'play' && !hero.card); await frames(page, 3);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, gift.fly.length, document.querySelectorAll('.dareCookie').length, el('giftLine').hidden, el('stage').classList.contains('giftSaid')]), [3, 0, 0, true, false]);
+  await page.waitForTimeout(1300);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, gift.busy]), [3, false], 'and none twice; the next present can be opened');
+});
+
+test('gift: opened on the menu over a run with a dare going: paid without a hop from the hidden board crumb, and the run is as it was', async ({ page }) => {
+  await giftOn(page, '2026-11-20');
+  await play(page); await dealt(page); await page.waitForFunction(() => !!dare.id && !el('dareChip').hidden);
+  const run = () => page.evaluate(() => [dare.id, dare.p, dare.s, dare.n, score, trayNo, state]);
+  const was = await run();
+  await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.waitForFunction(() => hero.card === el('menuCard') && el('dareChip').hidden);
+  await page.waitForTimeout(1500); await page.click('#heroGift', { force: true }); await giftRest(page);
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, dare.hop, el('dareChip').hidden, el('mascot').hidden]), [1, null, true, true]);
+  assert.match(await page.textContent('#menuGoalsSub'), /^1 cookie/);
+  await page.click('#menuEndless'); await page.waitForFunction(() => state === 'play' && !paused && !el('dareChip').hidden);
+  assert.equal(await page.textContent('#dareChip .jar b'), '1', 'the chip\'s jar has it');
+  assert.deepEqual(await run(), was);
+});
+
+test('gift: with Reduce Motion the cookies are in the jar and the hat is on at once, nothing flies', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload();
+  await page.waitForFunction(() => typeof gift !== 'undefined' && hero.card === el('startCard'));
+  await page.evaluate(() => { gift.st = { last: '2026-12-19', run: 6, total: 6 }; }); await giftOn(page, '2026-12-20');
+  await page.click('#heroGift');
+  assert.deepEqual(await page.evaluate(() => [dare.st.cookies, el('heroGift').hidden, document.querySelectorAll('.dareCookie, .giftHat').length, !!hero.crumb.querySelector('.cl-santa'), el('giftLine').textContent, el('heroSay').textContent]),
+    [3, true, 0, true, 'Day 7 · +3 cookies and a Santa hat!', 'ho ho ho. not a word.']);
+});
+
+test('gift: the Santa hat comes once, in Christmas wrapping, goes on at once over what he wore, and is his to wear all year', async ({ page }) => {
+  await page.evaluate(() => { closet.own = new Set(['party']); closetPut('party', true); });
+  await giftOn(page, '2026-12-25'); await page.waitForTimeout(1500);
+  assert.equal(await page.getAttribute('#heroGift', 'data-wrap'), 'santa');
+  await page.click('#heroGift', { force: true });
+  assert.deepEqual(await page.evaluate(() => { const o = JSON.parse(localStorage.getItem('crumble.closet')); return [o.own, o.on.head, o.spent]; }), [['party', 'santa'], 'santa', 0], 'owned and on, saved on the tap, for nothing');
+  await giftRest(page);
+  assert.deepEqual(await page.evaluate(() => [!!hero.crumb.querySelector('.cl-santa'), !!hero.crumb.querySelector('.cl-party'), !!masc.el.querySelector('.cl-santa'), el('heroSay').hidden, el('heroSay').textContent]), [true, false, true, false, 'ho ho ho. not a word.']);
+  const next = await page.evaluate(() => { const w = seasonItem('2026-12-26'), t = giftTake('2026-12-26'); return [w, t.item, t.day, closetOwns('santa')]; });
+  assert.deepEqual(next, [null, null, 2, true], 'the next day\'s present is a plain one');
+  await giftDayIs(page, '2027-07-01'); await page.reload(); await page.waitForFunction(() => typeof closet !== 'undefined' && !!closet.met);
+  assert.deepEqual(await page.evaluate(() => [closet.on.head, closetStatus(closetDef('santa'), '2027-07-01')]), ['santa', 'Wearing'], 'kept, in July too, even with the presents switched off');
+});
+
+test('gift: the closet: a holiday item is locked with its month out of season, in today\'s present in season, never for sale; bought ones first, cheap to dear', async ({ page }) => {
+  await page.evaluate(() => { dare.st.cookies = 999; }); await giftOn(page, '2026-12-20');
+  const words = () => page.evaluate(() => { openCloset('home'); return Object.fromEntries(['santa', 'bunny', 'pumpkin', 'hearts'].map(id => [id, document.querySelector(`.clTile[data-id="${id}"] span`).textContent])); });
+  assert.deepEqual(await words(), { santa: '🎁 In today\'s present', bunny: '🔒 Back in March', pumpkin: '🔒 Back in October', hearts: '🔒 Back in February' });
+  await page.click('.clTile[data-id="bunny"]'); assert.equal(await page.textContent('#closetSay'), 'back in march. I can wait.');
+  await page.click('.clTile[data-id="santa"]'); await page.click('.clTile[data-id="santa"]');
+  assert.deepEqual(await page.evaluate(() => [[...closet.own], closet.spent, closetCanBuy('santa'), closetBuy('santa'), closetNew().includes('santa')]), [[], 0, false, false, false], 'no number of taps or cookies buys it');
+  await giftDayIs(page, '2027-01-02'); assert.equal((await words()).santa, '🔒 Back in December');
+  await giftDayIs(page, '2026-12-20'); await page.evaluate(() => { gift.st = { last: '2026-12-20', run: 1, total: 1 }; }); assert.equal((await words()).santa, '🎁 In tomorrow\'s present');
+  const r = await page.evaluate(() => CLOSET_SLOTS.map(s => { const row = [...document.querySelectorAll('.clTile')].map(b => closetDef(b.dataset.id)).filter(d => d.slot === s); return { kinds: row.map(d => d.feat ? 'f' : d.season ? 'h' : 'b').join(''), prices: row.filter(d => d.price).map(d => d.price) }; }));
+  for (const g of r) { assert.match(g.kinds, /^b+h*f+$/); assert.deepEqual(g.prices, [...g.prices].sort((a, b) => a - b)); }
+  assert.deepEqual(await page.evaluate(() => CLOSET.filter(d => d.price > 15).map(d => [d.id, d.price])), [['cat', 18], ['flowers', 20], ['propeller', 24], ['phones', 28], ['unicorn', 34], ['stars', 16], ['tache', 22], ['medal', 26]]);
+  await page.click('.clTile[data-id="unicorn"]'); await page.click('.clTile[data-id="unicorn"]');
+  assert.deepEqual(await page.evaluate(() => [closet.on.head, closet.spent]), ['unicorn', 34]);
+});
+
+test('gift: saved and loaded; bad data is dropped', async ({ page, errors }) => {
+  const load = async v => { await page.evaluate(v => localStorage.setItem('crumble.gift', v), typeof v === 'string' ? v : JSON.stringify(v)); await page.reload(); await page.waitForFunction(() => typeof closet !== 'undefined' && !!closet.met); return page.evaluate(() => ({ ...gift.st })); };
+  const none = { last: '', run: 0, total: 0 };
+  assert.deepEqual(await load({ v: 1, last: '2026-11-20', run: 4, total: 9 }), { last: '2026-11-20', run: 4, total: 9 });
+  for (const bad of ['not json', '[]', 'null', { v: 2, last: '2026-11-20', run: 4, total: 9 }, { v: 1, last: '2026-13-40', run: 4, total: 9 }, { v: 1, last: 'soon', run: 4, total: 9 }, { v: 1, last: '2026-11-20', run: -1, total: 9 }, { v: 1, last: '2026-11-20', run: 1.5, total: 9 }, { v: 1, last: '2026-11-20', run: 1, total: '9' }])
+    assert.deepEqual(await load(bad), none, JSON.stringify(bad));
+  assert.deepEqual(realErrors(errors), []);
+});
+
+test('gift: iCloud merge: the later day wins and the run carries on, the count by max, a holiday item by union; bad data and a wrong clock change nothing', async ({ page }) => {
+  await giftDayIs(page, '2026-12-20');
+  const r = await page.evaluate(() => {
+    const m = (st, o) => { gift.st = { ...st }; const ch = cloudMerge({ v: 1, gift: o }); return [ch, gift.st.last, gift.st.run, gift.st.total]; }, me = { last: '2026-12-19', run: 4, total: 20 };
+    const out = { later: m(me, { last: '2026-12-20', run: 1, total: 3 }), older: m(me, { last: '2026-12-10', run: 9, total: 30 }), before: m(me, { last: '2026-12-18', run: 6, total: 6 }), same: m(me, { last: '2026-12-19', run: 5, total: 20 }),
+      gap: m({ last: '2026-12-01', run: 8, total: 8 }, { last: '2026-12-20', run: 2, total: 9 }), fresh: m({ last: '', run: 0, total: 0 }, { last: '2026-12-19', run: 3, total: 3 }),
+      clock: m(me, { last: '2031-01-01', run: 1, total: 20 }), junk: m(me, { last: 7, run: 'x', total: -1 }), none: m(me, undefined) };
+    gift.st = me; out.blob = cloudBlob().gift; out.idem = cloudMerge({ v: 1, gift: out.blob });
+    cloudMerge({ v: 1, closet: { own: ['santa'], spent: 0 } }); out.santa = closetOwns('santa');
+    return out;
+  });
+  assert.deepEqual(r, { later: [true, '2026-12-20', 5, 20], older: [true, '2026-12-19', 4, 30], before: [true, '2026-12-19', 7, 20], same: [true, '2026-12-19', 5, 20], gap: [true, '2026-12-20', 2, 9], fresh: [true, '2026-12-19', 3, 3],
+    clock: [false, '2026-12-19', 4, 20], junk: [false, '2026-12-19', 4, 20], none: [false, '2026-12-19', 4, 20], blob: { last: '2026-12-19', run: 4, total: 20 }, idem: false, santa: true });
+});
+
+test('gift: opening a present never rolls the game\'s dice', async ({ page }) => {
+  await giftOn(page, '2026-12-25'); await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => { const o = Math.random; let n = 0; Math.random = () => { n++; return o(); }; giftOpen(); giftFlush(); renderCloset(); Math.random = o; return n; }), 0);
+});
+
 // ── Avalanche (js/avalanche.js) ──
 const AVA_ROWS = ['01111111', '10000000', '11100000', '00011100', '00000011', '11011000', '00100111', '10110110'];
 const boardStr = page => page.evaluate(() => grid.map(r => r.map(g => g ? 1 : 0).join('')));

@@ -5,6 +5,7 @@
                   menu opens, then a ripple and a glint run along them every few seconds; tap a tile and it flips
      the crumb    the mascot (7.5f) perched on the last tile: it blinks, watches where the player taps, hops when the logo lands,
                   smirks when poked
+     the present  (gift) Crumb's daily present on the first tile, when today's is not opened yet: js/gift.js
      the sky      the journey sky (7.5b) travelling dawn -> day -> golden hour -> night -> aurora -> space and round again,
                   a stage every SKY_HOLD ms, drawn instead of the blurred board (frame() skips the board, tray and effects)
      the buttons  a big Play, then Adventure / Daily / Challenge / Goals as a 2x2 of tiles with the player's progress on each, and a
@@ -78,7 +79,7 @@ function homeEnter(card){
   const now=performance.now();
   hero.skyAt=now; hero.wipe=null;
   if(!hero.amb.length) hero.amb=spawnAmbient(worldDef(JOURNEY[hero.sky].id).effect);
-  hero.blinkAt=now+1800;
+  hero.blinkAt=now+1800; giftEnter();                  // (gift) today's present on the C
   if(reduce) return;
   hero.tiles.forEach((t,i)=>{                          // the drop: each tile falls in, squashes, settles
     t.firstChild.animate([
@@ -94,7 +95,7 @@ function homeEnter(card){
     {transform:'none',opacity:1}],{duration:620,delay:90+HOME_WORD.length*75+120,easing:'cubic-bezier(.45,0,.6,1)',fill:'backwards'});
   homeCrumbAct('hop',900,90+HOME_WORD.length*75+520,false);
 }
-function homeLeave(){ el('stage').classList.remove('homeUp'); hero.card=null; }
+function homeLeave(){ giftLeave(); el('stage').classList.remove('homeUp'); hero.card=null; }
 function homeTapTile(i){
   homeLook(...homeCenter(hero.tiles[i]));
   try{ Sfx.place(1+i%3); }catch(e){}
@@ -122,6 +123,7 @@ function homeFrame(now,dt){
   if(card!==hero.card){ if(card) homeEnter(card); else homeLeave(); }
   if(!card) return false;
   if(hero.gems!==gemBig) homeTiles();                  // a new skin picked in Settings over the menu
+  giftSync(now);                                       // (gift) twice a second: midnight, a cloud copy
   // the crumb's face: a class swap only when it changes
   const blink=now>=hero.blinkAt&&now<hero.blinkAt+130;
   if(now>=hero.blinkAt+130) hero.blinkAt=now+2200+mascotRnd()*3000;

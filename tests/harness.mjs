@@ -70,6 +70,8 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped 
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__cookieDefault = CFG.COOKIE; CFG.COOKIE = false; }));
   // (pay) lines bake cookies and goals pay them by default; the older tests count cookies and measure the game-over card without either, so both are off here (real defaults in __payDefault) and the "pay:" tests turn them on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__payDefault = { BAKE: CFG.BAKE, GOAL_PAY: CFG.GOAL_PAY }; CFG.BAKE = false; CFG.GOAL_PAY = false; }));
+  // (gift) Crumb's daily present (js/gift.js) sits on the logo and changes with the day's date; the older tests pin the home screen, the jar and the closet's tiles without it, so it is off here (real default in __giftDefault) and the "gift:" tests turn it on
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__giftDefault = CFG.GIFT; CFG.GIFT = false; }));
   // (quiet) the quiet opening holds Volcano, the cannonball charge and the bonus meter back until Day; many older tests earn them in the first trays, so it is off here (real default in __quietDefault) and the "quiet:" tests turn it on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__quietDefault = CFG.QUIET_START; CFG.QUIET_START = false; }));
   // (top tier) the introductions by finished games, one board event per drop, Crumb's tray budget for talk and the retired x2 meter came after most

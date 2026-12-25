@@ -357,6 +357,8 @@ const CFG = {
   COOKIE_RUN_MAX:    3,      // (cookie) eaten this many in a run and no more land
   COOKIE_TRAYS:      3,      // (cookie) full trays it stays; a bite each tray shows the time left
   COOKIE_LINE:       [3,6],  // (cookie) it prefers a gem whose fullest line holds this many gems (a little work, not a gift)
+  GIFT:              true,   // (gift) Crumb's daily present on the home screen's logo, and the holiday items it brings (js/gift.js): a reason to open the game today
+  GIFT_STEPS:        [1,3,7],   // (gift) the days in a row each further cookie starts at: 1 cookie from day 1, 2 from day 3, 3 from day 7
   TILT:              false,  // (toy) with motion allowed, leaning the phone rolls the crumb along the board's rim (and leans Avalanche and Bakery gravity). Off until the player switches it on in Settings; a saved choice is kept
   TILT_FLIP:         false,  // (toy) if the crumb rolls uphill on some device, flip the sign
   TILT_DEAD:         .07,    // (toy) lean (share of gravity, ~4 degrees) the phone forgives before the crumb moves
