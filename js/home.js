@@ -10,12 +10,14 @@
                   a stage every SKY_HOLD ms, drawn instead of the blurred board (frame() skips the board, tray and effects)
      the buttons  a big Play, then Adventure / Daily / Challenge / Goals as a 2x2 of tiles with the player's progress on each, and a
                   slim Settings button under them (E1: Challenge took Settings' tile)
+     simple home  (CFG.HOME_SIMPLE, off by default) the big button, the Bakery, the Daily once a game is finished, the closet and
+                  More, which brings back all of the above until a game is played again
    Cost: the sky is the same cached plate blit as in a game (two during a wipe); the logo and crumb are DOM, animated with
    CSS / Web Animations on transform and opacity only. The overlay drops its backdrop blur, so the menu is cheaper to draw
    than the old blurred card. Reduced motion: no drops, ripples, flips or sky travel; the sky stays on one stage. */
 const HOME_WORD=[['C',0],['R',1],['U',2],['M',3],['B',GOLD],['L',GOLD],['E',GOLD]];   // letter, gem
 const SKY_HOLD=4200;                                   // ms each sky stage stays before the next wipes in
-const hero={el:null,tiles:[],crumb:null,pp:null,gems:null,card:null,up:false,
+const hero={el:null,tiles:[],crumb:null,pp:null,gems:null,card:null,up:false,more:false,
             sky:0,skyAt:0,wipe:null,amb:[],ambOld:[],from:0,blinkAt:0,act:'',actUntil:0};
 
 function homeInit(){
@@ -34,6 +36,7 @@ function homeInit(){
   h.append(logo,c);
   hero.el=h; hero.crumb=c; hero.pp=c.querySelector('.pp');
   el('menuSettings').onclick=e=>{ e.stopPropagation(); openSettings(); };
+  for(const id of ['startMore','menuMore']) el(id).onclick=e=>{ e.stopPropagation(); homeMore(); };
   // the crumb watches where the player touches the menu
   for(const id of ['startCard','menuCard']) el(id).addEventListener('pointerdown',e=>homeLook(e.clientX,e.clientY));
 }
@@ -55,8 +58,22 @@ function homeStats(){
   if(st) k.push('<span>🔥 '+st+(st===1?' day':' days')+'</span>');
   return k.join('');
 }
+/* ── (simple home) four buttons, the rest under More ── */
+const homeSimple=()=>CFG.HOME_SIMPLE&&!hero.more;      // hero.more: the player tapped More; homeFrame takes it back once a game is played
+function homeView(card){ card.classList.toggle('simple',homeSimple()); card.classList.toggle('fin',!!stats.fin); }   // index.html hides the rest
+function homeMore(){                                   // More: the whole menu, exactly as without the switch
+  const card=hero.card; if(!card) return;
+  const off=[...card.querySelectorAll('.homeGrid button,.homeRow button')].filter(b=>!b.getClientRects().length);
+  hero.more=true; homeView(card);
+  if(!reduce) for(const b of off) b.animate([{transform:'translateY(8px)',opacity:0},{transform:'none',opacity:1}],{duration:180,easing:'ease-out'});
+}
+function homeSwitch(on){                               // Settings and Admin: the player's choice, saved and shown at once
+  CFG.HOME_SIMPLE=homePick=on; hero.more=false; saveSkinSave(); el('homeOn').checked=on;
+  if(hero.card) homeFill(hero.card);
+}
 function homeFill(card){                               // the words on the card: the player's best, the player's streak, each mode's progress
   const advS=advStars()?'Level '+nextLevel().id+' · ★ '+advStars():'Goal levels, no timer';
+  homeView(card);
   const golS=goalsSub(); closetSyncDot();              // (closet) the Closet button's cookie count and dot
   const stats=homeStats(), sEl=card.querySelector('.homeStats');
   sEl.innerHTML=stats; sEl.hidden=!stats; giftNextShow(card,true);   // (gift) and what tomorrow's present holds
@@ -119,7 +136,7 @@ function homeCrumbAct(name,ms,delay=0,move=true){     // a face for `ms` (and it
 function homeFrame(now,dt){
   const card=homeCard();
   if(card!==hero.card){ if(card) homeEnter(card); else homeLeave(); }
-  if(!card) return false;
+  if(!card){ if(hero.more&&state==='play'&&!paused&&!overlayOpen()) hero.more=false; return false; }   // (simple home) a game is being played: the next Home is the simple one again
   if(hero.gems!==gemBig) homeTiles();                  // a new skin picked in Settings over the menu
   giftSync(now);                                       // (gift) twice a second: midnight, a cloud copy
   // the crumb's face: a class swap only when it changes

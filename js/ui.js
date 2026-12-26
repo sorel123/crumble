@@ -5,6 +5,7 @@ const SKIN_STORE='crumble.skins';
 const PICKABLE_SKINS=SKINS.filter(s=>!s.event);       // transformation skins never appear here
 let unlocked=new Set(SKINS.filter(s=>s.unlock<=0 && !s.event).map(s=>s.id));
 let tiltPicked=false;                                 // true only once the player (or Admin) explicitly uses the Tilt switch; unmarked legacy `tilt:true` saves start off
+let homePick;                                         // (simple home) the player's own choice, once made: a visit with ?home= never saves its own
 function isUnlocked(id){
   const k=SKINS.find(s=>s.id===id);
   if(k&&k.event) return CFG.UNLOCK_ALL_WORLDS||discoveredWorlds.has(id);       // an earned transformation look (plan 4.5d)
@@ -15,7 +16,7 @@ function saveSkinSave(){
   try{ localStorage.setItem(SKIN_STORE,JSON.stringify({
     unlocked:[...unlocked], style:CFG.STYLE, motif:CFG.MOTIF,
     homeWorld:CFG.HOME_WORLD, discovered:[...discoveredWorlds], newLook,
-    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, tiltPicked, classic:CFG.FEEL_PRESET==='A', dg:CFG.DRAG_GAIN, av2:CFG.AVALANCHE, lone:CFG.LONELY, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
+    theme:CFG.THEME, sndSet:CFG.SND_SET, muted, music:CFG.MUSIC, musicPick:CFG.MUSIC_PICK, journey:CFG.JOURNEY_SKY, clear:CFG.CLEAR_STYLE, haptics:CFG.HAPTICS, glint:CFG.FX_ANTICIPATION, fire:CFG.FX_COMBO_FIRE, pc:CFG.FX_PIECE_COLOR_CLEAR, chase:CFG.FX_CHASE, mascot:CFG.FX_MASCOT, toy:CFG.FX_CRUMB_TOY, talk:CFG.FX_CRUMB_TALK, dares:CFG.DARES, tilt:CFG.TILT, tiltPicked, classic:CFG.FEEL_PRESET==='A', dg:CFG.DRAG_GAIN, av2:CFG.AVALANCHE, lone:CFG.LONELY, hs:homePick, gold:!!CFG.SPECIALS.golden, tl:CFG.FX_TIMELAPSE, lookV:2, sndV:3
   })); }catch(e){}
   cloudDirty();
 }
@@ -51,11 +52,13 @@ function loadSkinSave(){
     if(typeof o.dg==='number' && o.dg>=1 && o.dg<=3) CFG.DRAG_GAIN=Math.round(o.dg*10)/10;   // Settings > Drag speed (one of the four) or Advanced > Fine drag speed (1 to 3 by tenths); never set: CFG's default
     if(typeof o.av2==='boolean') CFG.AVALANCHE=o.av2;                // (Avalanche) the board falls on a streak (`ava` was the off-by-default trial: ignored, so everyone gets it once)
     if(typeof o.lone==='boolean') CFG.LONELY=o.lone;                 // (lonely) single gems crumble after a clear (a trial)
+    if(typeof o.hs==='boolean') CFG.HOME_SIMPLE=homePick=o.hs;       // (simple home) four buttons, the rest under More
     if(typeof o.gold==='boolean') CFG.SPECIALS.golden=o.gold;        // the golden hand, on a player switch
     if(typeof o.tl==='boolean') CFG.FX_TIMELAPSE=o.tl;                // the game-over timelapse (7.5g)
     if(typeof o.music==='boolean') CFG.MUSIC=o.music; else if(o.muted===true) CFG.MUSIC=false;   // the player chose silence before music existed: keep it                // 6.8: music is on for everyone until the player turns it off
     syncSoundBtns();
   }catch(e){}
+  const hm=new URLSearchParams(location.search).get('home'); if(hm==='4'||hm==='9') CFG.HOME_SIMPLE=hm==='4';   // ?home=4|9 beats the saved switch for this visit
 }
 // call whenever `best` changes; returns the names of any skins newly earned
 function checkUnlocks(){
@@ -201,7 +204,7 @@ function renderFxPicks(){                             // Settings > Look: Clear 
   el('mascotOn').checked=!!CFG.FX_MASCOT;
   el('avaOn').checked=!!CFG.AVALANCHE; el('loneOn').checked=!!CFG.LONELY; el('goldOn').checked=!!CFG.SPECIALS.golden; el('talkOn').checked=!!CFG.FX_CRUMB_TALK; el('dareOn').checked=!!CFG.DARES;
   el('toyOn').checked=!!CFG.FX_CRUMB_TOY; el('tiltOn').checked=!!CFG.TILT;
-  el('tlOn').checked=!!CFG.FX_TIMELAPSE;
+  el('tlOn').checked=!!CFG.FX_TIMELAPSE; el('homeOn').checked=!!CFG.HOME_SIMPLE;
   renderDragPick();
 }
 function renderDragPick(){                            // greyed with Classic drag on: the piece sits at the finger there, so there is no speed to choose
@@ -245,6 +248,7 @@ function buildSettingsUI(){
   el('classicOn').onchange=()=>{ setFeel(el('classicOn').checked?'A':'B'); saveSkinSave(); renderDragPick(); };   // from the next pickup (Settings is open, so no piece is held)
   el('tiltOn').onchange=()=>{ CFG.TILT=el('tiltOn').checked; tiltPicked=true; saveSkinSave(); if(CFG.TILT) toyAskTilt(true); else toyTiltStop(); };   // (toy) explicit choice saved; the switch is a tap, so iOS may ask for motion here; off stops listening
   el('tlOn').onchange=()=>{ CFG.FX_TIMELAPSE=el('tlOn').checked; saveSkinSave(); };   // (7.5g) from the next drop; on mid-run, it starts from there
+  el('homeOn').onchange=()=>homeSwitch(el('homeOn').checked);   // (simple home) the home card under Settings changes at once
   el('journeyOn').onchange=()=>{ CFG.JOURNEY_SKY=el('journeyOn').checked; saveSkinSave(); syncHomeSky(); };   // (7.5b)
   renderThemes(); renderSndSet(); el('sndOn').checked=!muted; renderMusicPick(); el('journeyOn').checked=CFG.JOURNEY_SKY; renderFxPicks();
 }

@@ -51,6 +51,7 @@ const DEV_TOGGLES=[            // [CFG key, label]; 'A.b' is a key inside an obj
   ['PAY_POINT','The card\'s hat row opens the closet at that hat'],
   ['GOAL_PAY','Goals pay cookies'],
   ['GIFT','Crumb\'s daily present on the logo, and its holiday items'],
+  ['HOME_SIMPLE','Home: four buttons, the rest under More'],
   ['GIFT_NEXT','Home says what tomorrow\'s present holds'],
   ['GIFT_POINT','Game-over card: Home shows a waiting present'],
   ['DAILY_HAT_HINT','Daily tile names the next Daily hat'],
@@ -304,6 +305,7 @@ function devLoad(){
     if(o.scaleV!==SCORE_SCALE){ delete o.STAR_PER_GEM; delete o.COLOR_GONE_BONUS; }   // (8.0) tuning saved before the points boost holds old-size point values
     if(!o.clearV) delete o.CLEAR_STYLE;                  // (7.5) tuning saved before crumble was the default keeps its other values but not the old 'squash'
     delete o.TILT;                                       // Settings and Admin both save the player's Tilt choice in crumble.skins: that is the only copy read
+    delete o.HOME_SIMPLE;                                // (simple home) the same: Settings and Admin share the one copy in crumble.skins
     delete o.DRAG_GAIN;                                  // (drag speed) the Admin slider is live only: the player's choice is Settings', saved in crumble.skins
     for(const k of DEV_KEYS) if(typeof o[k]===typeof DEV_DEFAULTS[k]) cfgSet(k,o[k]);   // a value of the wrong type is dropped: tuning saved while CFG had two GUIDE keys holds GUIDE:true (the guided first game's switch, now GUIDED_START), which must not become the numeric dealing weight
     for(const [k,,options] of DEV_CHOICES) if(!options.some(x=>x.value===CFG[k])) CFG[k]=DEV_DEFAULTS[k];
@@ -329,6 +331,7 @@ function initDev(){
       if(k==='UNLOCK_ALL') renderSkins();
       if(k==='REC_PLAY') try{ localStorage.setItem('crumble.rec',inp.checked?'1':'0'); }catch(_){}
       if(k==='UNLOCK_ALL_WORLDS') renderWorlds();
+      if(k==='HOME_SIMPLE') homeSwitch(inp.checked);     // (simple home) as the Settings switch does: saved, and the home card at once
       if(k==='TILT'){ tiltPicked=true; saveSkinSave(); el('tiltOn').checked=inp.checked; if(inp.checked) toyAskTilt(true); else toyTiltStop(); }   // the Settings switch's own paths: explicit choice saved, off stops listening
     };
     refresh.push(()=>{ inp.checked=!!cfgGet(k); });

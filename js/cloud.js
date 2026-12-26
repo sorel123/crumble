@@ -147,6 +147,7 @@ function cloudApply(){
   try{ localStorage.setItem(DAILY_STORE,JSON.stringify({v:1,d:daily.d})); }catch(e){}
   checkUnlocks(); checkGoals(false); gcSync(); syncHud();
   if(!el('menuCard').hidden) openMenu();
+  if(hero.card) homeView(hero.card);                  // (simple home) a game finished on the other phone brings the Daily
   if(!el('goalsCard').hidden) renderGoals();
   if(!el('closetCard').hidden) renderCloset();
   payRefresh(); giftPoint();

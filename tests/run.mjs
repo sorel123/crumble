@@ -5541,6 +5541,190 @@ test('home: the Daily tile names the next Daily hat with the days so far, on one
   assert.equal((await line(page, 'menu')).t, 'Today: in progress');
 });
 
+// ── the simple home (CFG.HOME_SIMPLE, off by default; js/home.js homeView / homeMore) ──
+const HOME_NINE = ['Bakery', 'Adv', 'Daily', 'Chal', 'Goals', 'Settings', 'Lab', 'Closet'];   // with the big button: today's nine
+const homeBig = k => k === 'menu' ? 'menuEndless' : 'startBtn';
+const homeSizes = { w320: { width: 320, height: 568 }, se: SIZES.se, phone: SIZES.phone, w430: { width: 430, height: 932 }, ...Object.fromEntries(IPADS.map(k => [k, SIZES[k]])) };
+const simpleOn = (page, fin) => page.evaluate(fin => { stats.fin = fin; CFG.HOME_SIMPLE = true; hero.more = false; homeFill(hero.card); }, fin);
+// the buttons a card shows, top to bottom, left to right (not the present on the logo)
+const homeSeen = (page, k) => page.evaluate(k => [...el(k + 'Card').querySelectorAll('button')].filter(b => b.id !== 'heroGift' && b.getClientRects().length).map(b => b.id), k);
+const homeBoxes = (page, ids) => page.evaluate(ids => { document.getAnimations().forEach(a => a.cancel()); return ids.map(id => { const r = el(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100); }); }, ids);
+// every visible part inside the screen, none over the next, the two pills even and on one line, no words cut
+const simpleFits = async (page, k, size, tag) => {
+  const r = await page.evaluate(k => {
+    document.getAnimations().forEach(a => a.cancel()); const c = el(k + 'Card'), q = n => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+    const parts = [...c.querySelectorAll('.logo,.homeStats,.sub,button')].filter(n => n.id !== 'heroGift' && n.getClientRects().length);
+    return { ids: parts.map(n => n.id || n.className), box: parts.map(q), cut: parts.filter(n => { const w = document.createRange(), b = n.getBoundingClientRect(); w.selectNodeContents(n); const x = w.getBoundingClientRect(); return n.tagName === 'BUTTON' && (x.left < b.left || x.right > b.right); }).map(n => n.id), sh: c.scrollHeight - c.clientHeight, crumb: q(hero.crumb)[1] };
+  }, k);
+  const t = `${tag}: ` + JSON.stringify(r), at = id => r.box[r.ids.indexOf(k + id)];
+  assert.deepEqual([r.cut, r.sh <= 0, r.crumb >= 0], [[], true, true], t);
+  for (const [i, a] of r.box.entries()) {
+    assert.ok(a[0] >= 0 && a[1] >= 0 && a[2] <= size.width && a[3] <= size.height, `${r.ids[i]} inside the screen, ${t}`);
+    for (const b of r.box.slice(i + 1)) assert.ok(a[2] <= b[0] + .5 || b[2] <= a[0] + .5 || a[3] <= b[1] + .5 || b[3] <= a[1] + .5, `${r.ids[i]} overlaps, ${t}`);
+  }
+  const cl = at('Closet'), mo = at('More'), bk = at('Bakery');
+  assert.ok(cl[1] === mo[1] && cl[3] === mo[3] && Math.abs((cl[2] - cl[0]) - (mo[2] - mo[0])) < 1, 'two even pills on one line, ' + t);
+  assert.ok(Math.abs(cl[0] - bk[0]) < 1 && Math.abs(mo[2] - bk[2]) < 1, 'as wide as the Bakery, ' + t);
+  return at;
+};
+
+test('simple home: off by default: both cards show today\'s nine buttons and no More', async ({ page }) => {
+  assert.equal(await page.evaluate(() => CFG.HOME_SIMPLE), false);
+  for (const fin of [0, 1]) for (const k of ['start', 'menu']) {
+    await page.evaluate(fin => { stats.fin = fin; }, fin); await homeUp(page, k); await page.evaluate(() => homeFill(hero.card));
+    assert.deepEqual(await homeSeen(page, k), [homeBig(k), ...HOME_NINE.map(n => k + n), ...(k === 'menu' ? ['menuClose'] : [])], k);
+  }
+  assert.deepEqual(await page.evaluate(() => ['startMore', 'menuMore'].map(id => [el(id).type, el(id).getAttribute('aria-label'), getComputedStyle(el(id)).display, el(id) === el(id).parentNode.lastElementChild])),
+    Array(2).fill(['button', 'More: Adventure, Challenge, Goals, Lab and Settings', 'none', true]));
+});
+
+test('simple home: a new player sees Play, the Bakery, Closet and More under the first sentence, all on screen and nothing over anything, 320x568 to a 13-inch iPad', async ({ page }) => {
+  await simpleOn(page, 0);
+  for (const [name, size] of Object.entries(homeSizes)) {
+    await page.setViewportSize(size); await frames(page, 3);
+    assert.deepEqual(await homeSeen(page, 'start'), ['startBtn', 'startBakery', 'startCloset', 'startMore'], name);
+    assert.equal(await page.isVisible('#startHow'), true, name + ': the sentence');
+    await simpleFits(page, 'start', size, name);
+  }
+});
+
+test('simple home: once a game is finished the Daily is a row of its own between the Bakery and the pills, its line never wraps (320 wide too), on both cards', async ({ page }) => {
+  await page.evaluate(() => { best = 48210; dare.st.cookies = 137; daily.d = {}; for (let i = 10; i < 23; i++) daily.d['2026-01-' + i] = { s: 10, l: 1, n: 1 }; }); await simpleOn(page, 1);
+  for (const [name, size] of Object.entries(homeSizes)) {
+    await page.setViewportSize(size); await frames(page, 3);
+    for (const k of ['start', 'menu']) {
+      await homeUp(page, k); const tag = name + ' ' + k;
+      assert.deepEqual(await homeSeen(page, k), [homeBig(k), k + 'Bakery', k + 'Daily', k + 'Closet', k + 'More', ...(k === 'menu' ? ['menuClose'] : [])], tag);
+      const at = await simpleFits(page, k, size, tag), d = at('Daily'), b = at('Bakery');
+      assert.ok(Math.abs(d[0] - b[0]) < .5 && Math.abs(d[2] - b[2]) < .5 && Math.abs((d[3] - d[1]) - (b[3] - b[1])) <= 6, `${tag}: the Bakery's size ${JSON.stringify([d, b])}`);
+      assert.ok(d[1] >= b[3] && d[3] <= at('Closet')[1], tag + ': between them');
+      const w = await page.evaluate(k => { const t = el(k + 'Daily'), q = n => n.getBoundingClientRect(), i = q(t.querySelector('i')), n = q(t.querySelector('b')), s = q(el(k + 'DailySub')), z = q(t);
+        return { text: el(k + 'DailySub').innerText, line: el(k + 'DailySub').offsetHeight, in: s.right <= z.right && i.left >= z.left && s.bottom <= z.bottom && n.top >= z.top, beside: i.right <= n.left && i.right <= s.left, over: n.bottom <= s.top + 1 && Math.abs(n.left - s.left) < 1 }; }, k);
+      assert.ok(w.line < 20, `${tag}: one line ${JSON.stringify(w)}`);
+      assert.deepEqual({ ...w, line: 0 }, { text: 'Golden laurel 13/14 days', line: 0, in: true, beside: true, over: true }, tag);
+    }
+  }
+  // a jar too full for half the row: the pill takes what it needs, still on one line and on screen
+  await page.setViewportSize(homeSizes.w320); await page.evaluate(() => { dare.st.cookies = 123456; homeFill(hero.card); }); await frames(page, 2);
+  const [c, m] = await homeBoxes(page, ['menuCloset', 'menuMore']);
+  assert.ok(c[1] === m[1] && c[3] === m[3] && c[0] >= 0 && c[0] + c[2] <= m[0] && m[0] + m[2] <= 320 && await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(el('menuCloset')); return r.getBoundingClientRect().width < el('menuCloset').clientWidth; }), JSON.stringify([c, m]));
+});
+
+test('simple home: More brings back exactly the layout of the switch off, on both cards, phone to iPad', async ({ page }) => {
+  for (const [name, size] of Object.entries(homeSizes)) {
+    await page.setViewportSize(size); await frames(page, 3);
+    for (const k of ['start', 'menu']) for (const fin of [0, 1]) {
+      await homeUp(page, k); const ids = [homeBig(k), ...HOME_NINE.map(n => k + n)], tag = `${name} ${k} ${fin}`;
+      await page.evaluate(fin => { stats.fin = fin; CFG.HOME_SIMPLE = false; homeFill(hero.card); }, fin); const was = await homeBoxes(page, ids), seen = await homeSeen(page, k);
+      await simpleOn(page, fin); assert.notDeepEqual(await homeSeen(page, k), seen, tag);
+      await page.click('#' + k + 'More');
+      assert.deepEqual(await homeSeen(page, k), seen, tag); assert.deepEqual(await homeBoxes(page, ids), was, tag);
+    }
+  }
+});
+
+test('simple home: More stays open while the player browses (Adventure and back, the Bakery), and the home is simple again once a game was played: Play, and Back to the game', async ({ page }) => {
+  await simpleOn(page, 1);
+  await page.click('#startBakery'); await page.click('#bkPauseBtn'); await page.click('#bkPauseHome'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  const four = ['menuEndless', 'menuBakery', 'menuDaily', 'menuCloset', 'menuMore'], nine = ['menuEndless', ...HOME_NINE.map(n => 'menu' + n)];
+  assert.deepEqual(await homeSeen(page, 'menu'), [...four, 'menuClose'], 'the Bakery opened from the simple view comes back to it');
+  await page.click('#menuClose'); await page.waitForFunction(() => hero.card === el('startCard'));
+  await page.click('#startMore'); await page.click('#startAdv'); await page.waitForSelector('#mapCard:not([hidden])'); await frames(page, 3);
+  await page.click('#mapBack'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  assert.deepEqual(await homeSeen(page, 'menu'), [...nine, 'menuClose'], 'still open after the map');
+  await page.click('#menuBakery'); await page.click('#bkPauseBtn'); await page.click('#bkPauseHome'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  assert.deepEqual(await homeSeen(page, 'menu'), [...nine, 'menuClose'], 'and after the Bakery');
+  const home = async () => { await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.waitForFunction(() => hero.card === el('menuCard')); };
+  await page.click('#menuClose'); await page.waitForFunction(() => hero.card === el('startCard'));
+  await play(page); await dealt(page); await page.waitForFunction(() => !hero.card); await frames(page, 2); await home();
+  assert.deepEqual(await homeSeen(page, 'menu'), four, 'simple after Play');
+  // over a run that waits: a card opened from More is still browsing; going back to the run is not
+  await page.click('#menuMore'); await page.click('#menuGoals'); await frames(page, 3); await page.click('#goalsBack'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  assert.deepEqual(await homeSeen(page, 'menu'), nine, 'a waiting run is not a game being played');
+  await page.evaluate(() => playDaily()); await dealt(page); await page.waitForFunction(() => !hero.card && !hero.more); await home();
+  await page.click('#menuMore'); assert.equal(await page.textContent('#menuClose'), 'Back to the game');
+  await page.click('#menuClose'); await page.waitForFunction(() => state === 'play' && !paused && !hero.card); await frames(page, 2); await home();
+  assert.deepEqual(await homeSeen(page, 'menu'), [...four, 'menuClose'], 'simple after Back to the game');
+});
+
+test('simple home: Home from the pause card in a run: Endless, the Bakery, the Daily, Closet, More and Back to the game, on screen from 320x568 up', async ({ page }) => {
+  await simpleOn(page, 1); await page.evaluate(() => playDaily()); await dealt(page);
+  await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  for (const [name, size] of Object.entries(homeSizes)) {
+    await page.setViewportSize(size); await frames(page, 3);
+    assert.deepEqual(await homeSeen(page, 'menu'), ['menuEndless', 'menuBakery', 'menuDaily', 'menuCloset', 'menuMore', 'menuClose'], name);
+    assert.deepEqual(await page.evaluate(() => [el('menuClose').textContent, el('menuDailySub').textContent]), ['Back to the game', 'Today: in progress']);
+    await simpleFits(page, 'menu', size, name);
+  }
+});
+
+test('simple home: the switch in Settings > Look > Advanced changes the home under it at once, is saved and survives a reload; Admin lists it and uses the same copy', async ({ page, server }) => {
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('crumble.skins') || '{}').hs), label = 'Simple home screen: four buttons, the rest under More';
+  const load = async q => { await page.goto(server.url + q); await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell && !!hero.card); };
+  await page.click('#startSettings'); await page.click('#advLook summary');
+  assert.deepEqual(await page.evaluate(() => { const l = el('homeOn').closest('label'); return [l.textContent, l.previousElementSibling === el('tlOn').closest('label'), !!l.closest('#advLook'), el('homeOn').checked]; }), [label, true, true, false]);
+  await page.click('#homeOn');
+  assert.deepEqual(await homeSeen(page, 'start'), ['startBtn', 'startBakery', 'startCloset', 'startMore'], 'under Settings, at once'); assert.equal(await saved(), true);
+  await page.click('#setDone'); await page.click('#startMore'); await page.click('#startSettings');
+  assert.equal(await page.evaluate(() => hero.more), true, 'Settings is under More: opening it is browsing');
+  await page.click('#homeOn'); assert.deepEqual([await saved(), (await homeSeen(page, 'start')).length], [false, 9]);
+  await page.click('#homeOn'); assert.deepEqual([await saved(), (await homeSeen(page, 'start')).length], [true, 4], 'the switch itself takes More back');
+  await load(''); assert.deepEqual([await page.evaluate(() => [CFG.HOME_SIMPLE, el('homeOn').checked]), (await homeSeen(page, 'start')).length], [[true, true], 4], 'after a reload');
+  await page.evaluate(() => localStorage.setItem('crumble.dev.6', JSON.stringify({ HOME_SIMPLE: false }))); await load('?dev');
+  assert.equal(await page.evaluate(() => CFG.HOME_SIMPLE), true, 'a value in saved Admin tuning is not read');
+  assert.ok(await page.evaluate(() => DEV_TOGGLES.some(t => t[0] === 'HOME_SIMPLE')), 'an Admin switch');
+  await page.evaluate(() => { const inp = [...document.querySelectorAll('#devList label')].find(l => /^Home: four buttons/.test(l.textContent)).querySelector('input'); inp.checked = false; inp.dispatchEvent(new Event('change')); });
+  assert.deepEqual([await saved(), await page.evaluate(() => el('homeOn').checked), (await homeSeen(page, 'start')).length], [false, false, 9]);
+});
+
+test('simple home: ?home=4 turns it on for the visit and ?home=9 off over a saved on; neither is ever saved, whatever else is', async ({ page, server }) => {
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('crumble.skins') || '{}').hs);
+  const look = async q => { await page.goto(server.url + q); await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell && !!hero.card);
+    const on = await page.evaluate(() => { saveSkinSave(); return CFG.HOME_SIMPLE; });   // another choice made during the visit writes the whole blob
+    assert.equal((await homeSeen(page, 'start')).length, on ? 4 : 9, q); return [on, await saved()]; };
+  assert.deepEqual(await look('?home=4'), [true, undefined]); assert.deepEqual(await look(''), [false, undefined], 'the next visit is as it was');
+  assert.deepEqual(await look('?dev&home=4'), [true, undefined], 'in Admin mode too');
+  await page.evaluate(() => homeSwitch(true));
+  assert.deepEqual(await look('?home=9'), [false, true]); assert.deepEqual(await look('?home=1'), [true, true]); assert.deepEqual(await look(''), [true, true]);
+  await page.evaluate(() => homeSwitch(false)); assert.deepEqual(await look('?home=4'), [true, false]);
+  await page.evaluate(() => { el('homeOn').checked = true; el('homeOn').onchange(); }); assert.equal(await saved(), true, 'the player\'s own tap is saved, on such a visit too');
+});
+
+test('simple home: every button More reveals opens its card, on both home cards; the Bakery, the Daily row and Closet work in the simple view', async ({ page }) => {
+  const card = { Adv: 'mapCard', Daily: 'dailyCard', Chal: 'chalCard', Goals: 'goalsCard', Lab: 'labCard', Settings: 'setPanel', Closet: 'closetCard', Bakery: 'bakery' };
+  const opens = async (k, n) => { await page.click('#' + k + n); assert.equal(await page.isVisible('#' + card[n]), true, k + n);
+    await page.evaluate(() => { bkClose(); hideMenus(); el('setPanel').hidden = true; }); };
+  await simpleOn(page, 1);
+  for (const k of ['start', 'menu']) {
+    for (const n of ['Bakery', 'Daily', 'Closet']) { await homeUp(page, k); assert.equal(await page.isVisible('#' + k + 'More'), true); await opens(k, n); }
+    for (const n of ['Adv', 'Daily', 'Chal', 'Goals', 'Lab', 'Settings']) { await homeUp(page, k); await simpleOn(page, 1); await page.click('#' + k + 'More'); await opens(k, n); }
+    await page.evaluate(() => { hero.more = false; });
+  }
+});
+
+test('simple home: the present opens from the logo and its cookies fly to the Closet pill', async ({ page, errors }) => {
+  await page.evaluate(() => { dare.st.cookies = 10; gift.st = { last: '2026-11-19', run: 2, total: 4 }; });
+  await giftOn(page, '2026-11-20'); await simpleOn(page, 1); await page.waitForTimeout(1500);
+  await page.evaluate(() => { window.__to = []; const o = cookieHop; cookieHop = function (x, y, tx, ty) { __to.push([tx, ty]); return o.apply(this, arguments); }; });
+  const [c] = await homeBoxes(page, ['startCloset']);
+  await page.click('#heroGift', { force: true }); await giftRest(page);
+  const to = await page.evaluate(() => __to); assert.equal(to.length, 2);
+  for (const [x, y] of to) assert.ok(Math.abs(x - c[0] - c[2] / 2) < 1 && Math.abs(y - c[1] - c[3] / 2) < 1, JSON.stringify([to, c]));
+  assert.deepEqual([await page.evaluate(() => dare.st.cookies), await page.textContent('#startCloset'), await page.isVisible('#heroGift')], [12, '🎩 Closet · 🍪 12', false]);
+  assert.deepEqual(await homeSeen(page, 'start'), ['startBtn', 'startBakery', 'startDaily', 'startCloset', 'startMore']);
+  assert.deepEqual(realErrors(errors), []);
+});
+
+test('simple home: More fades the new tiles in; with Reduce Motion they are simply there, nothing left running', async ({ page }) => {
+  const more = () => page.evaluate(() => { el('startMore').click(); return ['startAdv', 'startDaily', 'startChal', 'startGoals', 'startSettings', 'startLab', 'startBakery', 'startCloset'].map(id => el(id).getAnimations().length); });
+  await simpleOn(page, 0); assert.deepEqual(await more(), [1, 1, 1, 1, 1, 1, 0, 0]);
+  await page.waitForFunction(() => !el('startAdv').getAnimations().length && getComputedStyle(el('startAdv')).opacity === '1');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell && !!hero.card);
+  await simpleOn(page, 1); assert.deepEqual(await homeSeen(page, 'start'), ['startBtn', 'startBakery', 'startDaily', 'startCloset', 'startMore']);
+  assert.deepEqual(await more(), Array(8).fill(0)); await frames(page, 2);
+  assert.deepEqual([await homeSeen(page, 'start'), await page.evaluate(() => el('startCard').querySelectorAll('.homeGrid,.homeRow').length && [...el('startCard').querySelectorAll('.homeGrid,.homeRow')].flatMap(n => n.getAnimations({ subtree: true })).length)], [['startBtn', ...HOME_NINE.map(n => 'start' + n)], 0]);
+});
+
 test('gift: the game-over card\'s Home button wears the waiting present in its wrapping; plain once it is opened, and with GIFT_POINT off', async ({ page }) => {
   const btn = () => page.evaluate(() => { const b = el('overMenuBtn'), g = b.querySelector('.gp'); return [b.textContent, b.getAttribute('aria-label'), g && g.dataset.wrap, g && g.querySelector('.bx rect').getAttribute('fill') === GIFT_WRAP[g.dataset.wrap].b, b.offsetHeight, g && getComputedStyle(g.firstChild).animationName]; });
   const plain = ['Home', null, null, null, 48, null], boxed = w => ['Home', 'Home, a present is waiting', w, true, 48, 'giftWiggle'];
