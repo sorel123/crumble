@@ -365,6 +365,7 @@ const CFG = {
   GIFT_NEXT:         true,   // (gift) once today's present is opened, the home card's row (best, streak) also says what tomorrow's holds, "🎁 +2 tomorrow", where it fits on the one line
   GIFT_POINT:        true,   // (gift) the game-over card's Home button shows the wrapped box while a present waits on the home screen
   DAILY_HAT_HINT:    true,   // (top tier) until today's board is started, the Daily tile names the next of the closet's Daily hats: "Sun hat 1/3 days"
+  HOME_SIMPLE:       false,  // (simple home) the home cards show the big button, the Bakery, the Daily once a game is finished, the closet and More, which opens the rest (js/home.js). Settings > Look > Advanced, saved `hs`; ?home=4 / ?home=9 in the URL: on / off for this visit only
   TILT:              false,  // (toy) with motion allowed, leaning the phone rolls the crumb along the board's rim (and leans Avalanche and Bakery gravity). Off until the player switches it on in Settings; a saved choice is kept
   TILT_FLIP:         false,  // (toy) if the crumb rolls uphill on some device, flip the sign
   TILT_DEAD:         .07,    // (toy) lean (share of gravity, ~4 degrees) the phone forgives before the crumb moves
