@@ -46,8 +46,10 @@ const homeCard=()=>!el('startCard').hidden?el('startCard'):!el('menuCard').hidde
 function homeTiles(){
   hero.gems=gemBig;
   const px=Math.round(hero.tiles[0].offsetWidth*U*Math.min(devicePixelRatio||1,3))||132;   // (iPad) offsetWidth is in the card's own units: zoomed by U on screen
+  const skin=SKINS.find(s=>s.id===curSkin), plain=skin&&skin.logo;   // (gem looks) a look with faces has a tile without one for the letters
   for(let i=0;i<hero.tiles.length;i++){
-    const cv=hero.tiles[i].querySelector('canvas'), src=gemBig[HOME_WORD[i][1]];
+    const cv=hero.tiles[i].querySelector('canvas'), gi=HOME_WORD[i][1]; let src=gemBig[gi];
+    if(src&&plain){ src=plain(cell,GEMS[gi]); if(CFG.MOTIF!=='none') stampMotif(src,cell,CFG.MOTIF,skin.motifAt); }
     cv.width=cv.height=px;
     if(src){ const x=cv.getContext('2d'); x.clearRect(0,0,px,px); x.drawImage(src,0,0,px,px); }
   }

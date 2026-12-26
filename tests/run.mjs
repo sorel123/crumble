@@ -5816,6 +5816,7 @@ test('weekly hat: two taps buy it like any item: 20 cookies, on at once, saved, 
   let v = await closetView(page);
   assert.deepEqual([v.own, v.on.head, v.spent, v.spend, v.cookies, v.saved.own, v.saved.on.head], [['viking'], 'viking', 20, 5, 25, ['viking'], 'viking']);
   assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.clTile.week').length, !!document.querySelector('.clTile[data-id="viking"]'), !!closet.big.querySelector('.cl-viking'), !!masc.el.querySelector('.cl-viking')]), [0, true, true, true], 'no badge once it is the player\'s, and he wears it');
+  assert.deepEqual(await weekTile(page), ['viking', false, null, 'Wearing'], 'bought, it keeps the first place for the rest of its week: the tile does not jump away under the finger');
   const blob = await page.evaluate(() => JSON.parse(JSON.stringify(cloudBlob()))); assert.deepEqual([blob.closet.own, blob.closet.spent], [['viking'], 20]);
   await page.reload(); await page.waitForFunction(() => typeof closet !== 'undefined' && !!closet.met);
   v = await closetView(page); assert.deepEqual([v.own, v.on.head, v.spent], [['viking'], 'viking', 20]);
@@ -10140,6 +10141,56 @@ test('gem looks: iCloud: a bought look comes back on a new phone with the cookie
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('crumble.guide', '1'); }); await page.reload(); await toGame(page);
   const r = await page.evaluate(b => { CFG.GEM_SHOP = true; const was = isUnlocked('jelly'); cloudMerge(b); cloudApply(); return [was, isUnlocked('jelly'), closetSpendable(), document.querySelector('#skinGrid [data-id=jelly]').disabled, JSON.parse(localStorage.getItem('crumble.skins')).unlocked.includes('jelly')]; }, blob);
   assert.deepEqual(r, [false, true, 10, false, true]);
+});
+
+test('gem looks: a pill beside the cookie count brings the Gems to the top of the list, on one line with the count at 320 wide; with the shop off there is none', async ({ page }) => {
+  for (const [tag, size] of [['320x568', { width: 320, height: 568 }], ['390x844', SIZES.phone]]) {
+    await page.setViewportSize(size); await frames(page, 3);
+    await gemsOpen(page, { cookies: 1234 });
+    const r = await page.evaluate(() => {
+      const j = el('closetJump'), box = n => n.getBoundingClientRect(), bar = box(j.parentNode), jar = box(el('closetJar')), jb = box(j), card = box(el('closetCard'));
+      const over = document.elementFromPoint(jb.left + jb.width / 2, jb.top - 6);
+      return { hidden: j.hidden, at: el('closetList').scrollTop, left: jar.left - card.left, right: card.right - jb.right, gap: jb.left - jar.right, barH: bar.height, jarH: jar.height, tall: jb.height, finger: over === j };
+    });
+    assert.deepEqual([r.hidden, r.at, r.finger], [false, 0, true], tag + ': there, the list at its top, and a finger wide of the pill still hits it');
+    assert.ok(r.left >= 20 && r.right >= 20 && r.gap >= 6, `${tag}: the count and the pill sit on one line inside the card, with room to spare: ${JSON.stringify(r)}`);
+    assert.ok(Math.abs(r.barH - r.jarH) < 1 && r.tall >= 26, `${tag}: the pill does not make the cookie line taller: ${JSON.stringify(r)}`);
+    await page.click('#closetJump');
+    await page.waitForFunction(() => { const l = el('closetList'), h = l.querySelector('.setgroup.gems'); return Math.abs(h.getBoundingClientRect().top - l.getBoundingClientRect().top) < 3 || l.scrollTop >= l.scrollHeight - l.clientHeight - 1; }, null, { timeout: 4000 });
+    assert.ok(await page.evaluate(() => { const l = el('closetList').getBoundingClientRect(), t = document.querySelector('.clTile.gem').getBoundingClientRect(); return t.top >= l.top - 1 && t.top < l.bottom - 40; }), tag + ': the first gem look is in view');
+    await page.evaluate(() => closeCloset());
+  }
+  assert.deepEqual(await page.evaluate(() => { CFG.GEM_SHOP = false; openCloset('home'); return [el('closetJump').hidden, el('closetJump').getClientRects().length, !!document.querySelector('.setgroup.gems')]; }), [true, 0, false]);
+});
+
+test('gem looks: under the home logo\'s letters the Buddies have no faces; on the board they keep them', async ({ page, errors }) => {
+  const r = await page.evaluate(() => {
+    const ink = cv => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] < 70 && d[i + 1] < 50 && d[i + 2] < 90) n++; return n / (cv.width * cv.height); };
+    const filled = cv => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n / (cv.width * cv.height); };
+    const logo = () => hero.tiles.map(t => t.querySelector('canvas'));
+    unlocked.add('buddies'); setSkin('buddies'); homeTiles();
+    const out = { logoInk: Math.max(...logo().map(ink)), logoFill: Math.min(...logo().map(filled)), boardInk: Math.min(...gemBig.slice(0, 6).map(ink)) };
+    CFG.MOTIF = 'star'; buildCache(); homeTiles(); out.motif = Math.min(...logo().map(filled)); CFG.MOTIF = 'none';
+    unlocked.add('donuts'); setSkin('donuts'); homeTiles(); out.other = Math.min(...logo().map(filled));
+    return out;
+  });
+  assert.equal(r.logoInk, 0, 'not an eye or a mouth under a letter');
+  assert.ok(r.boardInk > .01, 'the board\'s Buddies have their faces: ' + r.boardInk);
+  assert.ok(r.logoFill > .6 && r.motif > .6 && r.other > .4, 'every logo tile is drawn, with a motif and under another look too: ' + JSON.stringify(r));
+  assert.deepEqual(errors, []);
+});
+
+test('Settings: under Advanced every heading stands clear of the buttons below it, at 320x568 and 390x844', async ({ page }) => {
+  for (const [tag, size] of [['320x568', { width: 320, height: 568 }], ['390x844', SIZES.phone]]) {
+    await page.setViewportSize(size); await frames(page, 3);
+    const rows = await page.evaluate(() => {
+      openSettings(); const d = el('advLook'); d.open = true;
+      return [...d.querySelectorAll('.section-lbl')].map(l => { const a = l.getBoundingClientRect(), b = l.nextElementSibling.getBoundingClientRect(), p = l.previousElementSibling.getBoundingClientRect(); return [l.textContent, Math.round(b.top - a.bottom), Math.round(a.top - p.bottom), Math.round(a.left - d.getBoundingClientRect().left)]; });
+    });
+    assert.deepEqual(rows.map(r => r[0]), ['Theme', 'World', 'Skin', 'Motif']);
+    for (const [name, below, above, left] of rows) assert.ok(below >= 3 && above >= 3 && left >= 0 && left < 12, `${tag}: ${name} has air under it (${below}) and over it (${above}), at the left (${left})`);
+    await page.evaluate(() => el('setDone').click());
+  }
 });
 
 // ── as shipped: the game's real defaults ──

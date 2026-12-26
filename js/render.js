@@ -370,7 +370,8 @@ function jellyTile(size,g){
 }
 // Buddies: a soft creature with little ears, and a face of its own for every colour: glad, goofy, sleepy, startled, grumpy, winking.
 // The gold one beams with its eyes shut; the star gem's face is on the star. Small tiles (the tray) leave out the fine parts.
-function buddyTile(size,g){
+// plain: no face (the home logo's tiles carry a letter there).
+function buddyTile(size,g,plain){
   const {cv,x}=newTile(size), who=GEMS.indexOf(g), small=size<34, ink='#2B1838';
   const L=d=>`hsl(${g.h} ${g.s}% ${clamp((g.star?88:60)+d,8,97)}%)`;
   x.save(); x.scale(size,size); x.lineCap='round'; x.lineJoin='round';                                            // from here on the tile is 1 by 1
@@ -381,6 +382,7 @@ function buddyTile(size,g){
   body(); const gr=x.createLinearGradient(0,.07,0,.98); gr.addColorStop(0,L(11)); gr.addColorStop(.55,L(0)); gr.addColorStop(1,L(-13)); x.fillStyle=gr; x.fill();
   x.save(); body(); x.clip(); x.strokeStyle=L(-20); x.lineWidth=.05; body(); x.stroke();
   x.globalAlpha=.35; oval(.5,.14,.27,.055,'#fff'); x.restore();
+  if(plain){ x.restore(); return cv; }
   if(g.star){                                                                                                     // the star gem
     x.save(); x.scale(1/size,1/size); drawStar(x,size*.5,size*.54,size*.4,true); x.restore();
     oval(.41,.52,.042,.055,ink); oval(.59,.52,.042,.055,ink); line(.04,ink,.43,.63,.5,.7,.57,.63);
@@ -415,7 +417,7 @@ const SKINS=[
   {id:'pixel', name:'Pixel',  render:pixelTile, unlock:30000*SCORE_SCALE},
   {id:'donuts', name:'Donuts',  render:donutTile, price:40, motifAt:[.5,.5,.5]},
   {id:'jelly',  name:'Jelly',   render:jellyTile, price:60, motifAt:[.53,.59,.9]},
-  {id:'buddies',name:'Buddies', render:buddyTile, price:90, motifAt:[.5,.2,.55]},
+  {id:'buddies',name:'Buddies', render:buddyTile, logo:(size,g)=>buddyTile(size,g,true), price:90, motifAt:[.5,.2,.55]},   // logo: the tile under a letter of the home logo, where the look's own would fight the letter
   {id:'rainbow',  name:'Rainbow',    render:rainbowTile,   unlock:0, event:true},
   {id:'goldvault',name:'Gold Vault', render:goldVaultTile, unlock:0, event:true},
   {id:'volcano',  name:'Volcano',    render:volcanoTile,   unlock:0, event:true},

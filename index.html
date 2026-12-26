@@ -517,6 +517,7 @@
             margin-top:4px;padding-top:10px;border-top:1px solid var(--divider)}
   .setgroup:first-child{margin-top:0;padding-top:0;border-top:0}
   .section-lbl{align-self:flex-start;margin:-4px 0 -6px 2px}
+  .adv .section-lbl{margin:10px 2px 5px;text-align:left}   /* inside Advanced nothing spaces the rows but their own margins: the heading stood on the buttons under it */
   #setList .togpair{align-self:stretch;display:flex;gap:18px}
   #setList .togpair .tog{flex:1;gap:8px}
   #setList .tog{align-self:stretch;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:600;padding:4px 2px}
@@ -588,6 +589,11 @@
     font:600 13px/1.25 var(--font);color:#3A2010;background:#FFF6E3;border:1.5px solid #6E4220;box-shadow:0 2px 0 rgba(0,0,0,.25);transform-origin:0 100%}
   #closetSay[hidden]{display:none}
   .closetJar{font-size:15px;font-weight:700;color:var(--gold);flex:none}
+  .closetBar{display:flex;align-items:center;justify-content:center;gap:10px;flex:none;max-width:100%}
+  #closetJump{position:relative;flex:none;margin:-7px 0;padding:5px 11px;border-radius:99px;border:1.5px solid rgba(255,212,92,.55);background:rgba(255,212,92,.1);
+    font:700 12.5px/1.3 var(--font);color:var(--gold);cursor:pointer;touch-action:manipulation}   /* (gem looks) the way down to the list's last section; the margins keep the cookie line's height */
+  #closetJump::after{content:'';position:absolute;inset:-9px -6px}     /* a full finger to tap */
+  #closetJump:active{transform:scale(.96)} #closetJump[hidden]{display:none}
   #closetList{flex:1 1 auto;min-height:0;width:min(360px,100%);overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:8px;padding:2px 2px 8px}
   .closetGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
   .clTile{font-family:var(--font);color:var(--fg);background:var(--chip);border:2px solid var(--chip-line);border-radius:14px;cursor:pointer;
@@ -946,7 +952,7 @@
   <div class="overlay" id="closetCard" hidden>
     <p class="eyebrow">Crumb's closet</p>
     <div class="closetTop"><div id="closetCrumb" class="crumbFig idle" role="img" aria-label="Crumb, wearing your pick"></div><p id="closetSay" hidden></p></div>
-    <p class="closetJar" id="closetJar"></p>
+    <div class="closetBar"><p class="closetJar" id="closetJar"></p><button id="closetJump" type="button" hidden>Gems ↓</button></div>
     <div id="closetList"></div>
     <button class="ghost" id="closetBack" type="button">Back</button>
   </div>

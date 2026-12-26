@@ -237,8 +237,8 @@ const weekSay=(d,more)=>!weekOk(d)?'too late. it left.':more+' more '+(more===1?
 const seasonOpen=([[m0,d0],[m1,d1]],key)=>{ const a=m0*100+d0, b=m1*100+d1, t=+key.slice(5,7)*100+ +key.slice(8,10); return a<=b?t>=a&&t<=b:t>=a||t<=b; };
 const seasonItem=key=>CLOSET.find(d=>d.season&&seasonOpen(d.season,key)&&!closet.own.has(d.id))||null;   // what a present opened on that day would also hold
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
-// the tiles of a slot: this week's hat until it is bought, what cookies buy (cheapest first), the holiday items, then the feats
-const closetRow=s=>{ const w=weekSale(), k=d=>d===w?-1:d.feat?2:d.season?1:0; return CLOSET.filter(d=>d.slot===s&&(!d.season||CFG.GIFT||closet.own.has(d.id))&&(d.week===undefined||d===w||closet.own.has(d.id))).sort((a,b)=>k(a)-k(b)||(a.price||0)-(b.price||0)); };
+// the tiles of a slot: this week's hat (it keeps the place all week, bought or not: a tile that jumped away at the buying tap would look lost), what cookies buy (cheapest first), the holiday items, then the feats
+const closetRow=s=>{ const w=weekHat(), k=d=>d===w?-1:d.feat?2:d.season?1:0; return CLOSET.filter(d=>d.slot===s&&(!d.season||CFG.GIFT||closet.own.has(d.id))&&(d.week===undefined||d===w||closet.own.has(d.id))).sort((a,b)=>k(a)-k(b)||(a.price||0)-(b.price||0)); };
 // within reach: what the dot is about (an item the player can buy now, or a feat item the player has earned) and the player has not seen yet
 const closetNew=()=>CLOSET.filter(d=>(d.feat?closetMet(d):closetCanBuy(d.id))&&!closet.seen.has(d.id)).map(d=>d.id);
 
@@ -293,6 +293,7 @@ function closetInit(){
   const c=el('closetCrumb'); c.innerHTML='<div class="mb">'+MASCOT_SVG+'</div>';
   closet.big=c;
   el('closetBack').onclick=e=>{ e.stopPropagation(); closeCloset(); };
+  el('closetJump').onclick=e=>{ e.stopPropagation(); gemJump(); };   // (gem looks) down to the Gems
   el('goalsCloset').onclick=e=>{ e.stopPropagation(); openCloset('goals'); };
   for(const id of ['startCloset','menuCloset']) el(id).onclick=e=>{ e.stopPropagation(); openCloset('home'); };   // the home cards' button; Back lands on the card it came from
   el('closetCard').addEventListener('click',()=>{ if(closet.armed){ closet.armed=''; renderCloset(); } });   // a tap anywhere else puts "Get it" away
@@ -393,8 +394,9 @@ function gemStatus(s){
   return '🍪 '+s.price+(more>0?' · '+more+' more':'');
 }
 function closetGems(list){                               // renderCloset's last step
+  el('closetJump').hidden=!CFG.GEM_SHOP;                 // the pill beside the cookie count: Gems are the last section of a long list
   if(!CFG.GEM_SHOP) return;
-  list.append(Object.assign(document.createElement('p'),{className:'setgroup',textContent:'Gems'}));
+  list.append(Object.assign(document.createElement('p'),{className:'setgroup gems',textContent:'Gems'}));
   const g=document.createElement('div'); g.className='closetGrid';
   for(const s of gemRow()){
     const b=document.createElement('button'), on=CFG.STYLE===s.id; b.type='button'; b.dataset.gem=s.id;
@@ -405,6 +407,11 @@ function closetGems(list){                               // renderCloset's last 
     g.append(b);
   }
   list.append(g);
+}
+function gemJump(){                                      // the Gems heading to the top of the list, as far as the list scrolls (the ratio: the card is zoomed on an iPad)
+  const l=el('closetList'), h=l.querySelector('.setgroup.gems'); if(!h) return;
+  const a=l.getBoundingClientRect(), b=h.getBoundingClientRect(), top=l.scrollTop+(b.top-a.top)*l.clientHeight/a.height;
+  if(reduce) l.scrollTop=top; else l.scrollTo({top,behavior:'smooth'});
 }
 function gemBuy(s){                                      // true if bought (and put on)
   if(!gemCanBuy(s)) return false;
