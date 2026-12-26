@@ -276,7 +276,7 @@ function rsGravity(t0){
 }
 function rsWin(end){
   const k=rs.k, n=rs.used, st=rsStarsFor(k,n), R=lab.rescue, first=!R.stars[k];
-  rs.over=true; rs.won=true; rs.undo=null; rs.hint=null; rs.stars=st;
+  finMark(); rs.over=true; rs.won=true; rs.undo=null; rs.hint=null; rs.stars=st;
   R.stars[k]=Math.max(R.stars[k],st); R.best[k]=R.best[k]?Math.min(R.best[k],n):n; saveLab();
   playedToday();                                       // the player played today (the streak); nothing else is counted
   const wait=Math.max(0,end-performance.now())+(reduce?100:250), mine=rs;
@@ -304,7 +304,7 @@ function rsShowDone(cookie){
   el('rsDone').hidden=false;
 }
 function rsFail(){
-  rs.over=true; rs.fails++; rs.undo=null; rs.hint=null;
+  finMark(); rs.over=true; rs.fails++; rs.undo=null; rs.hint=null;
   pushBanner('Not quite','','#FFD2B8',0.9);
   crumbSay(sayPick('rsStuck'),0,'say dare',true);
   const mine=rs;

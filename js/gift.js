@@ -11,22 +11,25 @@
    The day logic takes the day key ('YYYY-MM-DD', the game's own dailyKey()) as an argument, so a test never waits for midnight.
    The present counts as opened, and is saved, on the tap; the cookies are paid as they land, and at once if the player leaves
    the menu or the app while they are still in the air (giftFlush), so none is ever lost.
+   Opened, it still has something to say: the row with the best and the streak gets "+2 tomorrow" where that fits (giftNextShow,
+   CFG.GIFT_NEXT). Waiting, it is pointed at from the game-over card, whose Home button wears the little box (giftPoint, CFG.GIFT_POINT).
    A clock that moved: a last day one day ahead of today (a flight west) means opened already; further ahead than that it was a
    wrong clock, and today's present is there.
    Saved: `crumble.gift` = {v:1, last:'YYYY-MM-DD', run: days in a row, total: presents ever opened}. Validated on load, merged
    by cloud.js (giftMerge). DOM only: CSS / Web Animations on transform and opacity, so the canvas pacing (fxBusy) has no part
    in it. Reduced motion: no wiggle, no flight, the cookies are simply in the jar. Switch: CFG.GIFT. */
 const GIFT_STORE='crumble.gift', GIFT_SAY_MS=3000;
-const gift={st:{last:'',run:0,total:0},el:null,line:null,say:null,busy:false,fly:[],key:'',checkAt:0};
+const gift={st:{last:'',run:0,total:0},el:null,line:null,say:null,busy:false,fly:[],key:'',checkAt:0,next:''};
 
 /* ── the days ── */
 const giftDue=(key,last=gift.st.last)=>last!==key&&last!==addDays(key,1);   // today's present is not opened yet
-// the first game is over: stats.games counts a game when it starts, stats.ends only finished Endless ones, so a first game of
-// another mode counts once it has ended on screen or a second one has begun
-const giftPlayed=()=>stats.ends>=1||stats.games>=2||(stats.games===1&&(state==='over'||state==='won'));
+const giftPlayed=()=>!!stats.fin;                       // a game has ended on screen, of any kind (save.js finMark); one begun and left is not enough
 const giftReady=(key=dailyKey())=>!!CFG.GIFT&&giftPlayed()&&giftDue(key);
 const giftDay=(key,st=gift.st)=>st.last&&st.last===addDays(key,-1)?st.run+1:1;   // which day in a row a present opened on `key` is
 const giftCookies=day=>Math.max(1,CFG.GIFT_STEPS.filter(s=>day>=s).length);
+// opened today: how many cookies tomorrow's present will hold; 0: today's still waits, or there is nothing to say
+const giftNext=(key=dailyKey())=>{ const t=addDays(key,1); return CFG.GIFT&&CFG.GIFT_NEXT&&giftPlayed()&&!giftDue(key)&&giftDue(t)?giftCookies(giftDay(t)):0; };
+const giftWrap=key=>(seasonItem(key)||{id:'plain'}).id;   // the wrapping of that day's present
 function giftTake(key){                                // opened on `key`: counted and saved. {day, n: cookies to pay, item: a holiday item or null}; null if there is none today
   if(!giftReady(key)) return null;
   const s=gift.st, day=giftDay(key), item=seasonItem(key);
@@ -87,13 +90,36 @@ function giftInit(){
 function giftSync(now){
   if(now&&now<gift.checkAt) return; gift.checkAt=performance.now()+500;
   if(gift.busy) return;
-  const k=dailyKey(), on=giftReady(k), w=on?(seasonItem(k)||{id:'plain'}).id:'';
+  const k=dailyKey(), on=giftReady(k), w=on?giftWrap(k):'';
+  if(hero.card) giftNextShow(hero.card);
   if(w===gift.key) return; gift.key=w;
   gift.el.hidden=!on; if(!on) return;
   gift.el.firstChild.innerHTML=giftSvg(w); gift.el.dataset.wrap=w;
   if(reduce) return;                                   // in step with the tile it sits on: the ripple's clock is the C's
   const wave=n=>n.getAnimations().find(a=>a.animationName==='ltWave'), a=wave(gift.el), c=wave(hero.tiles[0]);
   if(a&&c&&c.startTime!==null) a.startTime=c.startTime;
+}
+// the row on the home card: "+2 tomorrow" after the best and the streak, once today's is opened. Only on the line they already
+// have: tried as it is, then with every chip a little slimmer (.slim), else left out, so nothing on the card ever moves.
+function giftNextShow(card,fresh){                     // fresh: homeFill has just rewritten the row
+  const n=giftNext(), row=card.querySelector('.homeStats'), key=()=>card.id+n+'|'+W+'|'+U+'|'+document.fonts.status;
+  if(!fresh&&key()===gift.next) return;
+  const old=row.querySelector('.next'); if(old) old.remove();
+  row.classList.remove('slim');
+  if(n&&!row.hidden){
+    const c=document.createElement('span'), one=()=>c.offsetTop===row.firstChild.offsetTop;
+    c.className='next'; c.textContent='🎁 +'+n+' tomorrow'; c.setAttribute('role','img'); c.setAttribute('aria-label',"Tomorrow's present: "+n+(n===1?' cookie':' cookies'));
+    row.append(c);
+    if(!one()){ row.classList.add('slim'); if(!one()){ c.remove(); row.classList.remove('slim'); } }
+  }
+  gift.next=key();                                     // read last: measuring is what starts the font loading, and its arrival measures again
+}
+// the game-over card's Home button: the box that waits on the logo, small, before the word (gameOver, and whenever the card is back)
+function giftPoint(){
+  const b=el('overMenuBtn'), k=dailyKey(), on=CFG.GIFT_POINT&&giftReady(k);
+  b.textContent='Home'; b.removeAttribute('aria-label'); if(!on) return;
+  const s=document.createElement('span'); s.className='gp'; s.dataset.wrap=giftWrap(k); s.innerHTML=giftSvg(s.dataset.wrap);
+  b.prepend(s); b.setAttribute('aria-label','Home, a present is waiting');
 }
 function giftEnter(){                                  // homeEnter: the present drops onto the C once the tile has landed
   giftSync(0);

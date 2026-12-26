@@ -56,14 +56,12 @@ function homeStats(){
   return k.join('');
 }
 function homeFill(card){                               // the words on the card: the player's best, the player's streak, each mode's progress
-  const today=daily.d[dailyKey()], liveD=peekRun('daily'), st=streakNow();
   const advS=advStars()?'Level '+nextLevel().id+' · ★ '+advStars():'Goal levels, no timer';
-  const dayS=liveD&&liveD.dk===dailyKey()?'Today: in progress':today?'Today: best '+today.s:'New board today';
   const golS=goalsSub(); closetSyncDot();              // (closet) the Closet button's cookie count and dot
   const stats=homeStats(), sEl=card.querySelector('.homeStats');
-  sEl.innerHTML=stats; sEl.hidden=!stats;
+  sEl.innerHTML=stats; sEl.hidden=!stats; giftNextShow(card,true);   // (gift) and what tomorrow's present holds
   if(card.id==='startCard'){
-    el('startAdvSub').textContent=advS; el('startDailySub').textContent=dayS; el('startGoalsSub').textContent=golS; el('startChalSub').textContent=chTileSub();
+    el('startAdvSub').textContent=advS; dailySub('startDailySub'); el('startGoalsSub').textContent=golS; el('startChalSub').textContent=chTileSub();
     el('startHow').hidden=!!(best||stats);           // the how-to is for the player's first game; after that the stats take its place
   } else {
     el('menuClose').textContent=state==='play'?'Back to the game':'Back';

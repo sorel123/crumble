@@ -5,7 +5,7 @@ let endsCounted=false;                               // (top tier) this run is a
 async function gameOver(){
   if(state!=='play') return;
   if(paused){ setTimeout(gameOver,300); return; }
-  state='over'; pay.end=true; recOver(); clearRun(); stuck=false; syncActions(); guideMark();   // (1.1 D) once any game has ended, the guide never shows
+  state='over'; pay.end=true; recOver(); clearRun(); stuck=false; syncActions(); finMark(); guideMark();   // (1.1 D) once any game has ended, the guide never shows
   const prevBest=best;
   stats.totalScore+=score;
   if(mode==='endless'&&!guide&&!endsCounted){ stats.ends++; endsCounted=true; }   // once per run, a Second chance included         // (top tier) a finished Endless game: the introductions count these (introAt)
@@ -35,6 +35,7 @@ async function gameOver(){
   el('overCard').hidden=false;
   tlShow();                                          // (7.5g) the run replays on the card; the buttons above are already live
   payShow();                                         // (pay) what the run earned, and what is next to want (pay.js)
+  giftPoint();                                       // (gift) Home shows the present that waits there (gift.js)
 }
 /* (over) Endless: under the score, how the run measured up to the player's best before it (chaseBest: the live `best` is
    rewritten mid-run). A new best retitles the card; within CFG.OVER_CLOSE of the best reads "So close!"; a first game says nothing. */

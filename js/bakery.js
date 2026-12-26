@@ -311,7 +311,7 @@ function bkGameOver(){
   const s=lab.bakery, newBest=bk.score>s.best;
   bk.wasBest=s.best; bk.newBest=newBest&&bk.score>0;
   if(newBest){ s.best=bk.score; s.bs=bk.seed0; s.bb=bk.big; }   // the best run's seed and biggest treat: Share my best sends them
-  s.games++; saveLab();
+  s.games++; saveLab(); finMark();
   if(!bk.dare) bkClearRun();
   if(typeof playedToday==='function') playedToday();
   if(typeof bkFxOver==='function') bkFxOver();

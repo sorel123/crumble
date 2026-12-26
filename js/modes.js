@@ -94,6 +94,15 @@ function dailyOver(){                                // the game-over card, for 
   syncHud();
 }
 
+// the Daily tile's line on both home cards: today's run or best; before that (hat) the closet's next Daily hat, with the days so far
+const DAILY_HATS=['sunhat','wizard','laurel'];         // closet.js has their names and the days they need
+function dailySub(id){
+  const key=dailyKey(), today=daily.d[key], live=peekRun('daily'), s=el(id);
+  const d=CFG.DAILY_HAT_HINT&&stats.fin&&!today&&!(live&&live.dk===key)?CLOSET.find(d=>DAILY_HATS.includes(d.id)&&!closetOwns(d.id)):null;
+  s.textContent=live&&live.dk===key?'Today: in progress':today?'Today: best '+today.s:d?d.name+' '+d.feat.val()+'/'+d.feat.need:'New board today';
+  if(d){ const w=document.createElement('span'); w.className='days'; w.textContent=' days'; s.append(w); }   // left out on a narrow screen (index.html), so the line never wraps
+}
+
 /* ── the level's board ── */
 // A scatter of small pieces, no full line, the same on every phone (seeded by the level). A sweep level gets one or
 // two nearly-full lines instead, tried until the sweep planner can empty the board with three pieces.
@@ -196,7 +205,7 @@ function goalStep(total,swept){
   if(goalProgress()>=lvl.goal.n) levelWin();
 }
 function levelWin(){
-  state='won'; stuck=false; clearRun('adventure'); syncActions();
+  state='won'; finMark(); stuck=false; clearRun('adventure'); syncActions();
   const L=lvl, stars=starsFor(L,lv.pieces), rec=advRec(L.id), first=rec.n===0;
   rec.n++; rec.s=Math.max(rec.s,stars); rec.p=rec.p?Math.min(rec.p,lv.pieces):lv.pieces; rec.f=0;
   saveAdv(); saveStats(); checkGoals();
@@ -232,8 +241,7 @@ function leaveMode(){ if(state==='play') saveRun(); lastRunJson=null; rndSrc=nul
 function openMenu(){
   pauseForMenu(); el('winCard').hidden=true; el('mapCard').hidden=true; el('dailyCard').hidden=true; el('goalsCard').hidden=true; el('chalCard').hidden=true; labHide();
   el('menuChalSub').textContent=chTileSub();
-  const today=daily.d[dailyKey()], liveD=peekRun('daily');
-  el('menuDailySub').textContent=liveD&&liveD.dk===dailyKey()?'Today: in progress':today?'Today: best '+today.s:'New board today';
+  dailySub('menuDailySub');
   el('menuAdvSub').textContent=advStars()?'Level '+nextLevel().id+' · ★ '+advStars():'Goal levels, no timer';
   el('menuGoalsSub').textContent=goalsSub();
   const liveE=mode==='endless'&&state==='play'?{score}:peekRun('endless');   // (8.4) a saved endless run waits here
@@ -244,7 +252,7 @@ function openMenu(){
 function closeMenu(){                              // back to wherever the player came from: the game, or the card that was up (a won level, game over)
   el('menuCard').hidden=true;
   if(state==='idle') el('startCard').hidden=false;      // nothing to go back to yet: the start card again
-  if(state==='won') el('winCard').hidden=false; else if(state==='over'){ el('overCard').hidden=false; tlResume(); payRefresh(); }
+  if(state==='won') el('winCard').hidden=false; else if(state==='over'){ el('overCard').hidden=false; tlResume(); payRefresh(); giftPoint(); }
   if(!overlayOpen()) paused=false;
 }
 function playEndless(){

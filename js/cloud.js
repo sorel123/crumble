@@ -43,7 +43,8 @@ function cloudMerge(o){
   const up=(obj,key,v)=>{ if(v>obj[key]){ obj[key]=v; ch=true; } };
   if(isInt(o.best,0,1e12)&&pts(o.best)>best){ best=pts(o.best); ch=true; }
   if(o.stats&&typeof o.stats==='object') for(const key in stats){
-    const v=o.stats[key]; if(isInt(v,0,1e12)) up(stats,key,key==='totalScore'?pts(v):v);
+    let v=o.stats[key]; if(key==='fin'&&!isInt(v,0,1)) v=finOld(o.stats,o.best);   // (gift) finished a game on either phone; a copy from before the field is read like an older save
+    if(isInt(v,0,1e12)) up(stats,key,key==='totalScore'?pts(v):v);
   }
   const g=o.goals;
   if(g&&typeof g==='object'){
@@ -148,7 +149,7 @@ function cloudApply(){
   if(!el('menuCard').hidden) openMenu();
   if(!el('goalsCard').hidden) renderGoals();
   if(!el('closetCard').hidden) renderCloset();
-  payRefresh();
+  payRefresh(); giftPoint();
 }
 
 // read the cloud copy and fold it in; then, if this phone has anything the cloud lacks, write it back
