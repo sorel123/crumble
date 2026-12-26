@@ -5494,18 +5494,27 @@ test('home: tomorrow\'s chip stays on the row\'s one line or is left out (320 to
           const q = n => { const x = n.getBoundingClientRect(); return [x.left, x.top, x.width, x.height].map(v => Math.round(v * 10) / 10); };
           const inner = [...c.querySelectorAll('.hero, .lt, button')].filter(n => n.id !== 'heroGift' && n.getClientRects().length).map(q), rr = row.getBoundingClientRect();
           return { inner, top: rr.top, h: rr.height, left: rr.left, right: rr.right, tops: new Set([...row.children].map(n => n.offsetTop)).size, chip: !!row.querySelector('.next'), text: [...row.children].map(n => n.offsetHeight) }; };
-        return { was: look(''), now: look('2026-11-20') };
+        const was = look(''), now = look('2026-11-20');
+        // would the chip sit on the row's one line at its narrowest? Laid out here by hand, not asked of the game
+        const kid = row.querySelector('.next'); if (kid) kid.remove(); row.classList.add('slim');
+        const x = document.createElement('span'); x.className = 'next'; x.textContent = '🎁 +' + giftNext() + ' tomorrow'; row.append(x);
+        const fits = x.offsetTop === row.firstChild.offsetTop; x.remove(); row.classList.remove('slim'); homeFill(c); giftSync(0);
+        return { was, now, fits };
       }, [card, b, st]);
       const tag = `${k} ${card} ${b} ` + JSON.stringify({ ...r.now, inner: 0 });
       assert.equal(r.was.chip, false, tag);
       assert.deepEqual(r.now.inner, r.was.inner, 'nothing moved: ' + tag); assert.deepEqual([r.now.top, r.now.h], [r.was.top, r.was.h], 'nor the row: ' + tag);
       assert.ok(r.now.tops === 1 && new Set(r.now.text).size === 1 && r.now.left >= 0 && r.now.right <= size.width, 'one line: ' + tag);
+      assert.equal(r.now.chip, r.fits, 'shown exactly when there is room for it: ' + tag);
       seen[k + (b > 1000 ? ' long' : '')] = r.now.chip;
     }
   }
-  assert.deepEqual(seen, { 'w320 long': false, w320: false, 'se long': false, se: true, 'phone long': true, phone: true, 'mini long': true, mini: true });
-  // the screen changes under a card that is up (split screen): measured again by itself
-  await page.setViewportSize(SIZES.phone); await page.waitForFunction(() => !!document.querySelector('#menuStats .next'));
+  // Which side of the edge a row falls on depends on how the machine draws the words: a 375-wide phone with a six-digit best and a two-digit streak
+  // is within half a point of it. So the rule is checked for every row above, and only the rows with room to spare are pinned here.
+  assert.deepEqual([seen['w320 long'], seen.se, seen.phone, seen['mini long'], seen.mini], [false, true, true, true, true], JSON.stringify(seen));
+  // the screen changes under a card that is up (split screen): measured again by itself. A long best and streak: room to spare at 430 wide, far too little at 320
+  await page.evaluate(() => { best = 123456; goals.streak = { cur: 12, best: 12, last: dailyKey() }; homeFill(el('menuCard')); giftSync(0); });
+  await page.setViewportSize({ width: 430, height: 932 }); await page.waitForFunction(() => !!document.querySelector('#menuStats .next'));
   await page.setViewportSize({ width: 320, height: 568 }); await page.waitForFunction(() => !document.querySelector('#menuStats .next'));
 });
 
