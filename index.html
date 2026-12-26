@@ -628,7 +628,7 @@
   .homeRow .homeSet{white-space:nowrap;padding-left:12px;padding-right:12px}   /* three buttons on one line at 375 wide */
   /* (simple home) CFG.HOME_SIMPLE: the big button, the Bakery, the Daily as a row of its own, then the closet and More (home.js homeView) */
   .homeSet.more,.home.simple button.tile:not(.wide),.home.simple .homeSet{display:none}
-  .home.simple .homeRow :is(#startCloset,#menuCloset,.more){display:block;flex:1 1 0;padding-left:8px;padding-right:8px}   /* even, unless a long cookie count needs more */
+  .home.simple .homeRow :is(#startCloset,#menuCloset,.more){display:block;flex:1 1 0;padding-left:8px;padding-right:8px;min-height:44px}   /* even, unless a long cookie count needs more; only two of them, so a full finger high */
   .home.simple .homeRow{width:min(330px,100%);gap:10px}
   .home.simple.fin :is(#startDaily,#menuDaily){display:grid;grid-column:1/-1;grid-template-columns:auto auto;justify-content:center;align-content:center;column-gap:12px;row-gap:0;
         min-height:62px;padding:7px 12px;text-align:left}

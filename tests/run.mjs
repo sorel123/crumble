@@ -5544,7 +5544,7 @@ test('home: the Daily tile names the next Daily hat with the days so far, on one
 // ── the simple home (CFG.HOME_SIMPLE, off by default; js/home.js homeView / homeMore) ──
 const HOME_NINE = ['Bakery', 'Adv', 'Daily', 'Chal', 'Goals', 'Settings', 'Lab', 'Closet'];   // with the big button: today's nine
 const homeBig = k => k === 'menu' ? 'menuEndless' : 'startBtn';
-const homeSizes = { w320: { width: 320, height: 568 }, se: SIZES.se, phone: SIZES.phone, w430: { width: 430, height: 932 }, ...Object.fromEntries(IPADS.map(k => [k, SIZES[k]])) };
+const homeSizes = { w320: { width: 320, height: 568 }, se: SIZES.se, phone: SIZES.phone, pro: SIZES.pro, max: SIZES.max, ...Object.fromEntries([...IPADS, ...SIDEWAYS].map(k => [k, SIZES[k]])) };   // the 4-inch phone to a sideways and a split iPad
 const simpleOn = (page, fin) => page.evaluate(fin => { stats.fin = fin; CFG.HOME_SIMPLE = true; hero.more = false; homeFill(hero.card); }, fin);
 // the buttons a card shows, top to bottom, left to right (not the present on the logo)
 const homeSeen = (page, k) => page.evaluate(k => [...el(k + 'Card').querySelectorAll('button')].filter(b => b.id !== 'heroGift' && b.getClientRects().length).map(b => b.id), k);
@@ -5554,7 +5554,9 @@ const simpleFits = async (page, k, size, tag) => {
   const r = await page.evaluate(k => {
     document.getAnimations().forEach(a => a.cancel()); const c = el(k + 'Card'), q = n => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
     const parts = [...c.querySelectorAll('.logo,.homeStats,.sub,button')].filter(n => n.id !== 'heroGift' && n.getClientRects().length);
-    return { ids: parts.map(n => n.id || n.className), box: parts.map(q), cut: parts.filter(n => { const w = document.createRange(), b = n.getBoundingClientRect(); w.selectNodeContents(n); const x = w.getBoundingClientRect(); return n.tagName === 'BUTTON' && (x.left < b.left || x.right > b.right); }).map(n => n.id), sh: c.scrollHeight - c.clientHeight, crumb: q(hero.crumb)[1] };
+    const pill = el(k + 'Closet'), words = document.createRange(), ps = getComputedStyle(pill); words.selectNodeContents(pill);
+    const spare = pill.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight) - words.getBoundingClientRect().width;   // room left beside the Closet pill's words
+    return { spare, ids: parts.map(n => n.id || n.className), box: parts.map(q), cut: parts.filter(n => { const w = document.createRange(), b = n.getBoundingClientRect(); w.selectNodeContents(n); const x = w.getBoundingClientRect(); return n.tagName === 'BUTTON' && (x.left < b.left || x.right > b.right); }).map(n => n.id), sh: c.scrollHeight - c.clientHeight, crumb: q(hero.crumb)[1] };
   }, k);
   const t = `${tag}: ` + JSON.stringify(r), at = id => r.box[r.ids.indexOf(k + id)];
   assert.deepEqual([r.cut, r.sh <= 0, r.crumb >= 0], [[], true, true], t);
@@ -5563,7 +5565,9 @@ const simpleFits = async (page, k, size, tag) => {
     for (const b of r.box.slice(i + 1)) assert.ok(a[2] <= b[0] + .5 || b[2] <= a[0] + .5 || a[3] <= b[1] + .5 || b[3] <= a[1] + .5, `${r.ids[i]} overlaps, ${t}`);
   }
   const cl = at('Closet'), mo = at('More'), bk = at('Bakery');
-  assert.ok(cl[1] === mo[1] && cl[3] === mo[3] && Math.abs((cl[2] - cl[0]) - (mo[2] - mo[0])) < 1, 'two even pills on one line, ' + t);
+  // even while the Closet's words have room to spare in half the row (how wide the words are drawn differs a little from machine to machine); a fuller jar takes what it needs
+  assert.ok(cl[1] === mo[1] && cl[3] === mo[3] && cl[3] - cl[1] >= 44 * (await page.evaluate(() => U)) - .5, 'two pills on one line, a finger high, ' + t);
+  if (r.spare >= 4) assert.ok(Math.abs((cl[2] - cl[0]) - (mo[2] - mo[0])) < 1, 'even, ' + t); else assert.ok(cl[2] - cl[0] >= mo[2] - mo[0] - 1, 'the Closet takes what it needs, ' + t);
   assert.ok(Math.abs(cl[0] - bk[0]) < 1 && Math.abs(mo[2] - bk[2]) < 1, 'as wide as the Bakery, ' + t);
   return at;
 };
