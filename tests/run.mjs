@@ -8508,7 +8508,8 @@ test('report: the grade table (a dozen runs, a new best, a first game), nine ste
     [{ score: 100001, stop: 0, combo: 0 }, 'A−'],                         // a new best is never below A-
     [{ score: 150000, stop: 5, combo: 12, sweeps: 3, dares: 3 }, 'A+'],           // a great new best
     [{ score: 30000, best: 0, stop: 3, combo: 8, sweeps: 2, dares: 1 }, 'B'],    // a first game: the other parts scaled up
-    [{ score: 0, best: 0, stop: 0, combo: 0 }, 'D'],                               // the worst there is: still a D
+    [{ score: 0, best: 0, stop: 0, combo: 0 }, 'B−'],                              // the worst first game: never below B-
+    [{ score: 0, stop: 0, combo: 0 }, 'D'],                                        // the worst there is: still a D
   ];
   const got = await page.evaluate(rows => rows.map(([r]) => reportGrade({ best: 100000, sweeps: 0, dares: 0, cookies: 0, ...r })), rows);
   rows.forEach(([r, g], i) => assert.equal(got[i].grade, g, JSON.stringify(r) + ' -> mark ' + got[i].mark));
@@ -9305,16 +9306,16 @@ test('pay: a real drop puts in exactly what it adds to stats.lines, the Avalanch
   assert.equal(dice, 0, 'the dealer\'s dice are never touched');
 });
 
-test('pay: the guided first game, Adventure and the Lab put nothing in the oven; Daily and Challenge do', async ({ page }) => {
+test('pay: the guided first game\'s lessons, Adventure and the Lab put nothing in the oven; the rest of that first game, Daily and Challenge do', async ({ page }) => {
   await freshPlayer(page); await payOn(page);
   await play(page);
   assert.ok(await page.evaluate(() => !!guide));
   await dealt(page); await dragPiece(page, 1, 5, 2); await dealt(page);
-  assert.deepEqual(await page.evaluate(() => [stats.lines > 0, dare.st.bake, pay.off]), [true, { n: 0, made: 0 }, true], 'a lesson\'s line does not count');
+  assert.deepEqual(await page.evaluate(() => [stats.lines > 0, dare.st.bake, pay.off, pay.l]), [true, { n: 0, made: 0 }, false, 0], 'a lesson\'s line does not count');
   await page.evaluate(() => { guide = null; payDrop(12); });
-  assert.deepEqual(await page.evaluate(() => [dare.st.bake.n, dare.st.bake.made, paySnap().o]), [0, 0, 1], 'nor the rest of that game');
+  assert.deepEqual(await page.evaluate(() => [dare.st.bake.n, dare.st.bake.made, paySnap().o]), [2, 1, 0], 'the rest of that game does');
   await payOver(page, { n: 4, l: 4, t: { bake: 1 } });
-  assert.equal((await payView(page)).box, false, 'and its card has no payout');
+  assert.equal((await payView(page)).box, true, 'and its card has the payout');
   await page.evaluate(() => { el('overCard').hidden = true; playLevel(1); }); await dealt(page);
   await page.evaluate(() => { payDrop(5); payTally('goal', 1); });
   assert.deepEqual(await page.evaluate(() => [mode, dare.st.bake.n, paySum()]), ['adventure', 4, 0]);
@@ -9331,7 +9332,7 @@ test('pay: the guided first game, Adventure and the Lab put nothing in the oven;
   }
 });
 
-test('pay: a baked cookie hops into the jar on the dare chip; with no chip it is silent; the first ever gets one line from Crumb, no banner', async ({ page }) => {
+test('pay: a baked cookie hops into the jar on the dare chip; with no chip it hops into Crumb; the first ever gets one line from Crumb, no banner', async ({ page }) => {
   await payRun(page);
   await page.waitForFunction(() => !!dare.id && !el('dareChip').hidden && !el('mascot').hidden);
   await page.evaluate(() => { window.__clinks = 0; const j = jarTick; jarTick = h => { window.__clinks++; return j(h); }; window.__banners = 0; const pb = pushBanner; pushBanner = (...a) => { window.__banners++; return pb(...a); };
@@ -9345,7 +9346,9 @@ test('pay: a baked cookie hops into the jar on the dare chip; with no chip it is
   assert.deepEqual(await page.evaluate(() => { payDrop(20); return [pay.tell, dare.st.cookies, window.__banners]; }), [false, 3, 0], 'the second has no line; none has a banner');
   await page.evaluate(() => playDaily()); await page.waitForFunction(() => mode === 'daily' && state === 'play'); await dealt(page); await frames(page, 4);
   await page.waitForFunction(() => !dare.hop && !dare.more);
-  assert.deepEqual(await page.evaluate(() => { const c = window.__clinks; payDrop(30); return [window.__clinks - c, !!dare.hop, dare.st.cookies, dare.jarShown]; }), [0, false, 4, 4], 'Daily: no chip, so no sound');
+  const c0 = await page.evaluate(() => { const c = window.__clinks; payDrop(30); return c; });
+  assert.deepEqual(await page.evaluate(c => [window.__clinks - c, !!dare.hop, dare.st.cookies], c0), [0, true, 4], 'Daily: no chip, so it is on its way to Crumb');
+  await page.waitForFunction(c => !dare.hop && window.__clinks === c + 1 && dare.jarShown === 4, c0, { timeout: 5000 });
 });
 
 test('pay: the tally counts this run\'s cookies by source, only while it is in play, and rides in the run save with the lines it put in', async ({ page }) => {
@@ -9424,8 +9427,8 @@ test('pay: "get it!" opens the closet over the card, a hat is bought, and Back f
   await page.click('#payWant', { force: true });
   assert.equal(await page.isVisible('#closetCard'), true);
   assert.equal(await page.evaluate(() => { const r = el('closetBack').getBoundingClientRect(); return el('closetCard').contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), true, 'it is on top');
-  await page.click('.clTile[data-id=party]'); await page.click('.clTile[data-id=party]');
-  assert.ok(await page.evaluate(() => closet.own.has('party')));
+  await page.click('.clTile[data-id=party]');                  // it opened ready to buy: one tap
+  assert.ok(await page.evaluate(() => closet.own.has('party') && closet.on.head === 'party'));
   await page.click('#closetBack');
   assert.deepEqual(await look(), a, 'the card is as it was');
   v = await payView(page); assert.deepEqual([v.want, v.buy], ['Bow tie · get it!', true], '4 left: the next cheapest');
@@ -9994,6 +9997,7 @@ test('iPad (3/6): every iPhone keeps its menu, cards and Bakery exactly where th
   for (const k of ['se', 'phone', 'max']) {
     const { browser, page } = await openGame(server.url, { viewport: SIZES[k] });
     try {
+      await page.evaluate(() => { CFG.REPORT_FIRST_MIN = 0; });   // the run measured is a first game: with the words its card had when the boxes were taken (its own line is a longer one)
       const same = await wordsWidth(page) === want.words, got = await layoutRects(page);
       if (same) { assert.deepEqual(got, want[k], k + ': every box as before'); continue; }
       // words drawn differently here: what is drawn on the canvas is still exact, a box of words is within a few points
@@ -10460,6 +10464,148 @@ test('together: the card never wants a holiday item (cookies do not buy one): wi
   await page.waitForFunction(() => !dare.hop && !dare.more && !document.querySelector('.dareCookie'), null, { timeout: 6000 });
   assert.deepEqual(await page.evaluate(() => [window.__ticks, dare.jarShown, dare.st.cookies, pay.t]), [3, c0 + 4, c0 + 4, { sky: 2, bake: 1, dare: 1 }], 'two landings from the sky, one hop from the crumb for the rest');
   assert.equal(await page.textContent('#dareChip .jar b'), String(c0 + 4));
+});
+
+// ── the first game and its card: it pays, a baked cookie is seen, a kinder grade, the hat row leads to the hat ──
+// a new player, as shipped, up to lesson 3 (its three drops not made yet), with real drags
+const firstLessons = async page => {
+  await play(page); await dealt(page);
+  await dragPiece(page, 1, 5, 2); await dealt(page);
+  await dragPiece(page, 0, 2, 3); await dragPiece(page, 2, 4, 3); await dealt(page);
+  assert.equal(await page.evaluate(() => guide && guide.n), 3, 'lesson 3');
+};
+const firstSweep = async (page, from = 0) => {
+  for (const [i, r, c] of [[0, 3, 0], [1, 6, 0], [2, 1, 5]].slice(from)) await dragPiece(page, i, r, c);
+  await page.waitForFunction(() => !guide && !dealing, null, { timeout: 5000 });
+};
+// n drops of the game's own place(), each clearing one row (a loose gem keeps the board from sweeping)
+const firstLines = (page, n) => page.evaluate(n => { cancelDeal(); for (let k = 0; k < n; k++) {
+  grid = empty(); for (let c = 0; c < 8; c++) if (c !== 7) grid[2][c] = { gi: 0, t: 1, f: 0, l: 0 }; grid[5][5] = { gi: 2, t: 1, f: 0, l: 0 }; grid[7][1] = { gi: 3, t: 1, f: 0, l: 0 };
+  tray = [{ s: SHAPES[0], gi: 1 }, { s: SHAPES[0], gi: 1 }, { s: SHAPES[0], gi: 1 }]; place(0, 2, 7); } }, n);
+const firstJar = page => page.evaluate(() => ({ t: { ...pay.t }, l: pay.l, bake: { ...dare.st.bake }, jar: dare.st.cookies, sum: paySum() }));
+
+test('first: a new player\'s first game, as shipped: the lessons bake nothing but their goals count, then lines fill the oven, and the card shows what the jar gained and the oven', async ({ page, errors }) => {
+  assert.deepEqual(await page.evaluate(() => [CFG.PAY_FIRST, CFG.BAKE_HOP, CFG.PAY_POINT, CFG.REPORT_FIRST_MIN, dare.st.cookies]), [true, true, true, 45, 0]);
+  await firstLessons(page); await firstSweep(page);
+  const a = await firstJar(page);
+  assert.ok(a.jar > 0 && a.sum === a.jar && a.t.goal === a.jar, 'the goals reached in the lessons are the run\'s: ' + JSON.stringify(a));
+  assert.deepEqual([a.l, a.bake], [0, { n: 0, made: 0 }], 'their lines are not in the oven');
+  await firstLines(page, 13);
+  const b = await firstJar(page);
+  assert.deepEqual([b.l, b.bake, b.t.bake], [13, { n: 3, made: 1 }, 1], 'an ordinary paying run from there');
+  assert.equal(b.sum, b.jar, 'every cookie in the jar came from this run');
+  await page.evaluate(() => gameOver());
+  await page.waitForFunction(n => el('payGain').textContent === '🍪 +' + n + ' this run', b.jar, { timeout: 5000 });
+  const v = await payView(page);
+  assert.deepEqual([v.box, v.lines], [true, '3 / 20 lines']); assert.ok(v.want, 'and something to want');
+  assert.deepEqual(shErrors(errors), []);
+}, SHIPPED);
+
+test('first: a reload in the lessons, and one after them, keeps the first game\'s tally and its share of the oven; a run saved as "off" stays off', async ({ page }) => {
+  await firstLessons(page);
+  await dragPiece(page, 0, 3, 0); await dragPiece(page, 1, 6, 0);             // the streak's third clear: a goal
+  const a = await firstJar(page); assert.ok(a.t.goal > 0, 'a goal in the lessons: ' + JSON.stringify(a));
+  await page.reload(); await toGame(page);
+  assert.equal(await page.evaluate(() => guide && guide.n), 3, 'still in lesson 3');
+  assert.deepEqual(await firstJar(page), a);
+  await firstSweep(page, 2);
+  await firstLines(page, 12); const b = await firstJar(page);
+  assert.deepEqual([b.l, b.bake, b.sum], [12, { n: 2, made: 1 }, b.jar]);
+  await page.reload(); await toGame(page);
+  assert.deepEqual(await firstJar(page), b);
+  await firstLines(page, 1);
+  assert.equal((await firstJar(page)).l, 13, 'and it goes on paying');
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(JSON.stringify(snapshot())); s.py.o = 1; restore(s); const n = dare.st.bake.n; payDrop(3); return [pay.off, dare.st.bake.n - n]; }), [true, 0]);
+}, SHIPPED);
+
+test('first: PAY_FIRST off: nothing bakes in the first game, nothing is tallied, and its card has no payout', async ({ page }) => {
+  await page.evaluate(() => { CFG.PAY_FIRST = false; });
+  await firstLessons(page); await firstSweep(page); await firstLines(page, 13);
+  const a = await firstJar(page);
+  assert.deepEqual([a.t, a.l, a.bake], [{}, 0, { n: 0, made: 0 }]); assert.ok(a.jar > 0, 'the goals still pay the jar');
+  assert.equal(await page.evaluate(() => paySnap().o), 1);
+  await page.evaluate(() => gameOver());
+  assert.equal((await payView(page)).box, false);
+}, SHIPPED);
+
+test('first: with no jar chip up a baked cookie hops out of the clear into Crumb, who chomps, then says his line; two bake, two hop; Reduce Motion, BAKE_HOP off or no Crumb: no hop, the count is right', async ({ page }) => {
+  const watch = () => page.evaluate(() => { CFG.DARES = CFG.GOAL_PAY = false; window.__h = []; window.__chomp = 0; window.__t = 0;
+    const h = cookieHop, m = mascotAct, j = jarTick; cookieHop = function (...a) { __h.push([a[0], a[1], a[6]]); return h.apply(this, a); };
+    mascotAct = n => { if (n === 'chomp') __chomp++; return m(n); }; jarTick = k => { __t++; return j(k); };
+    dare.st.cookies = 0; dare.jarShown = 0; dare.st.bake = { n: 9, made: 0 }; });
+  const ready = () => page.waitForFunction(() => !el('mascot').hidden && el('dareChip').hidden && !dare.hop);
+  const seen = () => page.evaluate(() => ({ hops: __h.length, chomp: __chomp, ticks: __t, jar: dare.st.cookies, shown: dare.jarShown, hop: !!dare.hop }));
+  await payRun(page); await watch(); await ready();
+  await firstLines(page, 1);                                                  // the row 2 clear bakes the first cookie ever
+  const at = await page.evaluate(() => [__h[0], bx + 4 * cell, by + 2.5 * cell, fxBusy(), pay.tell]);
+  assert.ok(Math.abs(at[0][0] - at[1]) < 1 && Math.abs(at[0][1] - at[2]) < 1, 'from the middle of the clear: ' + JSON.stringify(at));
+  assert.deepEqual([at[3], at[4]], [true, true]);
+  await page.evaluate(() => { window.__early = false; say.tray = undefined; say.last = -1e9; say.until = 0; const c = crumbSay; crumbSay = function (t) { const r = c.apply(this, arguments); if (r && SAY.baked.includes(t)) { window.__said = true; if (dare.hop) window.__early = true; } return r; }; });
+  assert.deepEqual(await seen(), { hops: 1, chomp: 0, ticks: 0, jar: 1, shown: 0, hop: true });
+  await page.waitForFunction(() => !dare.hop, null, { timeout: 5000 });
+  assert.deepEqual(await seen(), { hops: 1, chomp: 1, ticks: 1, jar: 1, shown: 1, hop: false });
+  await page.waitForFunction(() => { say.last = Math.min(say.last, performance.now() - 1e6); return window.__said; }, null, { timeout: 12000 });
+  assert.equal(await page.evaluate(() => window.__early), false, 'the line waited for the hop');
+  await page.evaluate(() => { dare.st.bake = { n: 0, made: 0 }; payDrop(30, [0], [7]); });
+  assert.deepEqual(await page.evaluate(() => __h.slice(1).map(h => h[2])), [0, 130], 'two cookies, one after the other');
+  await page.waitForFunction(() => !dare.hop && __t === 3, null, { timeout: 5000 });
+  assert.deepEqual(await seen(), { hops: 3, chomp: 3, ticks: 3, jar: 3, shown: 3, hop: false });
+  // the switch off, or no Crumb: as before, unseen
+  await page.evaluate(() => { CFG.BAKE_HOP = false; dare.st.bake = { n: 9, made: 0 }; }); await firstLines(page, 1);
+  assert.deepEqual(await seen(), { hops: 3, chomp: 3, ticks: 3, jar: 4, shown: 4, hop: false }, 'BAKE_HOP off');
+  await page.evaluate(() => { CFG.BAKE_HOP = true; CFG.FX_MASCOT = false; dare.st.bake = { n: 9, made: 0 }; }); await page.waitForFunction(() => el('mascot').hidden); await firstLines(page, 1);
+  assert.deepEqual(await seen(), { hops: 3, chomp: 3, ticks: 3, jar: 5, shown: 5, hop: false }, 'no Crumb');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await toGame(page);
+  await payOn(page); await page.evaluate(() => { CFG.FX_MASCOT = true; if (state === 'idle') start(); }); await dealt(page);
+  await watch(); await ready();
+  await page.evaluate(() => { dare.st.bake = { n: 0, made: 0 }; payDrop(30, [0], []); });
+  assert.deepEqual(await page.evaluate(() => [reduce, document.querySelectorAll('.dareCookie').length]), [true, 0]);
+  const r = await seen(); assert.deepEqual([r.hops, r.ticks, r.jar, r.shown, r.hop], [0, 1, 2, 2, false], 'Reduce Motion: a clink, no hop');
+});
+
+test('first: a first game\'s report card is never below B− and has its own line, before any quip; a second game is graded as before; REPORT_FIRST_MIN 0: the old grade and line', async ({ page }) => {
+  await play(page); await dealt(page);
+  const go = () => page.evaluate(R => { const L = o => { const r = { ...R, ...o }, g = reportGrade(r), l = reportLine(r); return [g.grade, l.key, SAY[l.key].includes(l.txt)]; };
+    return { typical: L({ best: 0, score: 4000, stop: 1, combo: 4, sweeps: 1, throws: 0 }), worst: L({ best: 0 }), space: L({ best: 0, stop: 5, combo: 12, sweeps: 3, dares: 3 }), second: L({ best: 4000, score: 1000, stop: 1, combo: 4, throws: 0 }) }; }, RC_RUN);
+  assert.deepEqual(await go(), { typical: ['B−', 'rcFirst', true], worst: ['B−', 'rcFirst', true], space: ['A+', 'rcFirst', true], second: ['D', 'rcIgnored', true] });
+  let c = await rcOver(page, { score: 4000, best: 0, rc: { t: 0, c: 4 } });
+  assert.equal(c.grade, 'B−'); assert.ok(await page.evaluate(t => SAY.rcFirst.includes(t), c.line), 'on the card: ' + c.line);
+  c = await rcOver(page, { score: 1000, best: 4000, rc: { t: 0, c: 4 } });
+  assert.equal(c.grade, 'D'); assert.ok(!await page.evaluate(t => SAY.rcFirst.includes(t), c.line), 'the second game: ' + c.line);
+  await page.evaluate(() => { CFG.REPORT_FIRST_MIN = 0; });
+  assert.deepEqual(await go(), { typical: ['D', 'rcIgnored', true], worst: ['D', 'rcQuick', true], space: ['A+', 'rcSpace', true], second: ['D', 'rcIgnored', true] });
+});
+
+for (const size of ['phone', 'se', 'ipad13']) test(`first: the card's hat row opens the closet at that hat (${size}): in sight, one tap buys it when the player can afford it; PAY_POINT off: at the top`, async ({ page }) => {
+  await payRun(page);
+  // everything cheaper is owned: the medal, in the last group of the list, is what the card wants
+  const over = async jar => { await page.evaluate(jar => { el('closetCard').hidden = true; closet.own = new Set(CLOSET.filter(d => d.price > 0 && d.id !== 'medal').map(d => d.id)); closet.spent = 0; dare.st.cookies = jar; }, jar);
+    await payOver(page, { n: 3, l: 3 }); await page.click('#payWant', { force: true }); assert.equal(await page.isVisible('#closetCard'), true); };
+  const look = () => page.evaluate(() => { const l = el('closetList'), t = l.querySelector('[data-id=medal]'), a = l.getBoundingClientRect(), b = t.getBoundingClientRect();
+    return { inside: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, off: Math.abs((b.top + b.bottom - a.top - a.bottom) / 2), top: l.scrollTop, max: l.scrollHeight - l.clientHeight, armed: closet.armed, cls: t.classList.contains('armed'), txt: t.querySelector('span').textContent }; });
+  await over(20);
+  let v = await look();
+  assert.ok(v.inside && (v.off < 2 || v.top >= v.max - 1), 'in sight, in the middle or as far as the list goes: ' + JSON.stringify(v));
+  assert.deepEqual([v.armed, v.cls, v.txt], ['', false, '🍪 26 · 6 more'], 'too dear yet: only shown');
+  await over(30);
+  v = await look();
+  assert.ok(v.inside, JSON.stringify(v)); assert.deepEqual([v.armed, v.cls, v.txt], ['medal', true, 'Get it · 26 cookies']);
+  await page.click('.clTile[data-id=medal]');
+  assert.deepEqual(await page.evaluate(() => [closet.own.has('medal'), closet.on.neck, closetSpendable()]), [true, 'medal', 4], 'one tap');
+  await page.evaluate(() => { closeCloset(); openCloset('goals'); });
+  assert.deepEqual(await page.evaluate(() => [el('closetList').scrollTop, closet.armed]), [0, ''], 'from anywhere else: at the top');
+  await page.evaluate(() => { closeCloset(); CFG.PAY_POINT = false; });
+  await over(30); v = await look();
+  assert.deepEqual([v.top, v.armed, v.cls], [0, '', false], 'PAY_POINT off');
+}, { viewport: SIZES[size] });
+
+test('first: the closet opened while the present\'s cookies are in the air already counts them, once', async ({ page }) => {
+  await page.evaluate(() => { dare.st.cookies = 10; gift.st = { last: '2026-11-19', run: 8, total: 8 }; });
+  await giftOn(page, '2026-11-20'); await page.waitForTimeout(1500);
+  await page.evaluate(() => { giftOpen(); window.__air = gift.fly.length; el('startCloset').click(); });
+  assert.deepEqual(await page.evaluate(() => [window.__air, el('closetJar').textContent, dare.st.cookies, gift.fly.length]), [3, '🍪 13 cookies to spend', 13, 0]);
+  await page.waitForTimeout(1300);
+  assert.deepEqual(await page.evaluate(() => [el('closetJar').textContent, dare.st.cookies, document.querySelectorAll('.dareCookie').length]), ['🍪 13 cookies to spend', 13, 0], 'none twice');
 });
 
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded

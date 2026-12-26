@@ -80,6 +80,7 @@ const SAY={
   rsTop:["from the top. watch."],
   rsCookie:["fine. one cookie. for the cousins."],
   // (report) Crumb's report card on the game-over card (flow.js reportLine): a quip when one applies, else the grade's band
+  rcFirst:["not bad for a first try.","first one's done. go again.","okay. now you know how."],   // a first game: before any quip
   rcBest:["new best. don't let it go to your head.","new best. i'll allow it.","new best. i'm telling everyone."],
   rcSpace:["space. fine. i'm impressed.","you took me to space. wow.","space! okay, that was cool."],
   rcCannon:["that cannonball carried you. you're welcome.","that was all me. the cannonball.","you're welcome. for the cannonball."],
