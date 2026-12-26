@@ -5549,7 +5549,7 @@ test('gift: the game-over card\'s Home button wears the waiting present in its w
   await page.emulateMedia({ reducedMotion: 'reduce' }); assert.equal((await btn())[5], 'none', 'Reduce Motion: still');
 });
 
-test('gift: the game-over card with the present waiting, the payout and Second chance is no taller than without it, at 320x568 too, and from 375x667 up it fits without scrolling', async ({ page }) => {
+test('gift: the game-over card with the present waiting, the payout and Second chance is no taller than without it, and it fits without scrolling from 320x568 up (the 4-inch phone gives up the note under Second chance)', async ({ page }) => {
   await payOn(page); await giftOn(page, '2026-12-20'); await play(page); await dealt(page);
   for (const size of [{ width: 320, height: 568 }, SIZES.se, SIZES.phone, SIZES.mini]) {
     await page.setViewportSize(size); await frames(page, 2);
@@ -5563,7 +5563,8 @@ test('gift: the game-over card with the present waiting, the payout and Second c
     assert.ok(a.pay && a.revive && b.pay && b.revive && !a.g && b.g, tag);
     assert.deepEqual([b.sh, b.h, b.top, b.btn[1], b.btn[3]], [a.sh, a.h, a.top, a.btn[1], a.btn[3]], 'the card is as it was: ' + tag);
     assert.ok(b.g[0] > b.btn[0] && b.g[1] >= b.btn[1] && b.g[2] < b.btn[2] && b.g[3] <= b.btn[3], 'the box is inside the button: ' + tag);
-    if (size.width > 320) assert.ok(b.sh <= b.ch && b.btn[3] <= size.height, 'no scrolling: ' + tag);
+    assert.ok(b.sh <= b.ch && b.btn[3] <= size.height, 'no scrolling: ' + tag);
+    assert.equal(await page.evaluate(() => el('reviveNote').getClientRects().length > 0), size.height > 600, 'the note under Second chance: ' + tag);
   }
 });
 
