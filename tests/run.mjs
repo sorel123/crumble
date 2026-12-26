@@ -10782,6 +10782,40 @@ test('first: the closet opened while the present\'s cookies are in the air alrea
 // locally but on CI (CI=true) is listed and counted as a timing miss. A functional assertion, a page error or an exception in
 // a tagged test fails the run like in any other test (verdict() in tests/timing.mjs).
 const ciRun = !!process.env.CI, timingMiss = [];
+// Crumb's plain bubble is one line, 200 points at most: a longer line would spill out of it. Such a line is said in the wide
+// bubble (kind 'say dare': the dare queue, the Lab, the first baked cookie, the closet's news) or lives on another surface
+// (the report card rc*, the Bakery bk*). A new long line under any other key fails here: say it wide, or shorten it.
+test('crumb talks: no line spills out of its bubble: all but the known long ones fit the plain bubble, and those are said in the wide one', async ({ page }) => {
+  await payOn(page); await page.evaluate(() => { CFG.DARES = false; }); await play(page); await dealt(page);
+  await page.waitForFunction(() => !el('mascot').hidden && !hero.falling); await page.evaluate(() => document.fonts.ready);
+  const wide = await page.evaluate(() => {
+    const e = el('crumbSay'), was = [e.hidden, e.className, e.textContent], out = {};
+    e.hidden = false; e.style.maxWidth = 'none';
+    for (const [k, a] of Object.entries(SAY)) for (const t of [].concat(a)) {
+      if (typeof t !== 'string') continue;
+      e.className = 'say fromL rm'; e.textContent = t;
+      if (e.getBoundingClientRect().width / U > 206) out[k] = 1;             // 200 and the bubble's own padding: a few points over still sits inside its edge
+    }
+    e.style.maxWidth = ''; [e.hidden, e.className, e.textContent] = was; say.key = '';
+    return Object.keys(out);
+  });
+  const elsewhere = k => /^(rc|bk|l3|rs)[A-Z]/.test(k) || ['baked', 'closetNew', 'cookieLand'].includes(k);
+  assert.deepEqual(wide.filter(k => !elsewhere(k)), [], 'too long for the plain bubble: ' + wide.join(', '));
+  assert.ok(wide.includes('baked') && wide.includes('closetNew'), 'the two this test then says for real: ' + wide.join(', '));
+  const fits = txt => page.evaluate(txt => { const e = el('crumbSay'), r = e.getBoundingClientRect();
+    return [e.textContent === txt, e.classList.contains('dare'), e.scrollWidth <= e.clientWidth, r.left >= 0 && r.right <= innerWidth]; }, txt);
+  const quiet = () => page.evaluate(() => { dare.q = []; say.tray = undefined; say.last = -1e9; say.until = 0; });
+  // the first cookie out of the oven
+  await page.evaluate(() => { dare.st.cookies = 0; dare.st.bake = { n: 9, made: 0 }; payDrop(1, [5], []); }); await quiet();
+  await page.waitForFunction(() => !el('crumbSay').hidden && SAY.baked.includes(el('crumbSay').textContent), null, { timeout: 12000 });
+  assert.deepEqual(await fits(await page.evaluate(() => SAY.baked[0])), [true, true, true, true], 'the baked line');
+  // something new in the closet
+  await page.waitForFunction(() => el('crumbSay').hidden, null, { timeout: 12000 }); await quiet();
+  await page.evaluate(() => { stats.sweeps = 10; });
+  await page.waitForFunction(() => !el('crumbSay').hidden && SAY.closetNew.includes(el('crumbSay').textContent), null, { timeout: 12000 });
+  assert.deepEqual(await fits(await page.evaluate(() => SAY.closetNew[0])), [true, true, true, true], 'the closet line');
+});
+
 let passed = 0;
 const runOne = async (name, fn, opts) => {
   for (const k of Object.keys(server.patches)) delete server.patches[k];

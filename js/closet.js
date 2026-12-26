@@ -356,7 +356,7 @@ function closetSyncDot(){
 function closetStep(now){
   if(now<closet.checkAt||!closet.met) return; closet.checkAt=now+500;
   for(const d of CLOSET) if(d.feat&&!closet.met.has(d.id)&&closetMet(d)){ closet.met.add(d.id); if(!closet.seen.has(d.id)) closet.tell=true; }
-  if(closet.tell&&state==='play'&&CFG.FX_MASCOT&&!hero.card&&!hero.falling&&!masc.el.hidden&&!dare.q.length&&dareQuiet(now)&&crumbSay(sayPick('closetNew'),2600,'say',false)) closet.tell=false;
+  if(closet.tell&&state==='play'&&CFG.FX_MASCOT&&!hero.card&&!hero.falling&&!masc.el.hidden&&!dare.q.length&&dareQuiet(now)&&crumbSay(sayPick('closetNew'),2600,'say dare',false)) closet.tell=false;
   closetSyncDot();
 }
 closetInit();

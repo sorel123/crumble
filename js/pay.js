@@ -65,7 +65,7 @@ function payHop(made,rows,cols){                         // out of the middle of
   for(let k=0;k<(reduce?1:made);k++){ dare.from={x,y,wait:k*130}; dareCookie(); }   // Reduce Motion: nothing hops, so one clink for them all
 }
 function payStep(now){                                   // mascot.js mascotStep: the first baked cookie's line, once nothing bigger is going on
-  if(pay.tell&&!dare.hop&&!dare.q.length&&dareQuiet(now)&&crumbSay(sayPick('baked'),0,'say')) pay.tell=false;
+  if(pay.tell&&!dare.hop&&!dare.q.length&&dareQuiet(now)&&crumbSay(sayPick('baked'),0,'say dare')) pay.tell=false;   // the wide bubble: the line is longer than the plain one holds
 }
 
 /* ── the run's tally ── */
