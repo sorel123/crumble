@@ -493,6 +493,7 @@
         display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
   .skin-btn[aria-pressed="true"]{background:var(--sel-bg);border-color:var(--gold);color:var(--sel-fg)}
   .skin-btn:disabled{opacity:.4;cursor:not-allowed}
+  .skin-btn[hidden]{display:none}
   .skin-btn .lock{font-size:10px;font-weight:600;opacity:.85}
   .motifs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
   .motifs button{font-family:var(--font);font-size:12.5px;font-weight:600;color:var(--fg);
@@ -603,6 +604,9 @@
   .clTile.week{position:relative}
   .clTile.week .crumbFig{margin-top:5px;opacity:1;filter:none}          /* this week's hat is in full colour even while it is too dear */
   .clTile.week i{position:absolute;top:-8px;right:4px;padding:2px 6px;border-radius:99px;font:700 10px/1.2 var(--font);white-space:nowrap;color:#fff;background:#C2305A;box-shadow:0 0 0 1.5px rgba(20,10,40,.8)}
+  .clTile.gem{padding-top:8px}                      /* (gem looks) four gems in place of the crumb, who needs room for a hat */
+  .clTile.gem canvas{width:58px;height:58px;flex:none;margin-bottom:3px}
+  .clTile.gem:is(.short,.feat) canvas{opacity:.6}
   .clTile:active{transform:scale(.96)}
   #mapCard{justify-content:flex-start;gap:10px;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px))}
   #mapList{flex:1 1 auto;min-height:0;width:min(360px,100%);overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:10px;padding:2px 2px 8px}

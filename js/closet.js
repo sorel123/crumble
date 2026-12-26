@@ -16,6 +16,7 @@
    crumb on screen (the board mascot, the menu's crumb, the closet's big crumb and the tiles' little ones).
    Spending: cookies in `crumble.dares` merge across devices by max, so they are never lowered. The closet keeps its own
    `spent`, and the player can spend `cookies - spent`.
+   (gem looks) The last section, Gems, puts on (and sells) the looks of the board's gems: closetGems, below.
    Saved: `crumble.closet` = {v:1, own:[ids bought, and holiday items given], on:{head,face,neck}, spent, ot: when the outfit last changed (ms; for
    the iCloud merge), seen:[ids the player has seen on offer: the dot],
    wk: the week whose hat the player has seen}. Feat items are never stored as owned: they are worn while
@@ -338,6 +339,7 @@ function renderCloset(){
     }
     list.append(g);
   }
+  closetGems(list);
   list.scrollTop=top;
 }
 function closetTap(id){
@@ -361,6 +363,74 @@ function closetTap(id){
   } else {
     const more=d.price-closetSpendable();
     closetAct('flat'); closetLine(d.week===undefined?more+' more '+(more===1?'cookie':'cookies')+'. go win a dare.':weekSay(d,more));
+  }
+  renderCloset(); closetSyncDot();
+}
+/* ── (gem looks) the Gems section, after the three slots: every gem look the player can pick, with four gems drawn in it. The ones
+   the player has are put on with a tap; the priced ones (render.js SKINS `price`) are bought like an item, out of the same `spent`,
+   and then sit in the same saved set as every other look (ui.js `unlocked`). The rest open by the best score, as before. ── */
+const GEM_ART=new Map();                                 // the tiles' drawings, kept: the list is rebuilt at every tap
+function gemArt(s){
+  const w=Math.round(29*U), key=s.id+'@'+w+'x'+dpr; let cv=GEM_ART.get(key);
+  if(!cv){
+    if(GEM_ART.size>40) GEM_ART.clear();                // (iPad) a screen resized again and again
+    cv=document.createElement('canvas'); cv.width=cv.height=Math.round(w*2*dpr);
+    const x=cv.getContext('2d'), h=cv.width/2;
+    [0,1,2,4].forEach((gi,i)=>x.drawImage(s.render(w,GEMS[gi]),(i%2)*h,(i>>1)*h,h,h));
+    GEM_ART.set(key,cv);
+  }
+  return cv;
+}
+const gemCanBuy=s=>!!s.price&&!isUnlocked(s.id)&&closetSpendable()>=s.price;
+// the ones the player can use, then the ones for sale (cheapest first), then the ones a score opens (lowest first)
+const gemRow=()=>{ const k=s=>isUnlocked(s.id)?0:s.price?1:2; return PICKABLE_SKINS.slice().sort((a,b)=>k(a)-k(b)||(k(a)?(a.price||a.unlock)-(b.price||b.unlock):0)); };
+function gemStatus(s){
+  if(CFG.STYLE===s.id) return 'Using';
+  if(isUnlocked(s.id)) return 'Tap to use';
+  if(!s.price) return '🔒 Best '+s.unlock.toLocaleString('en-US');
+  if(closet.armed==='gem:'+s.id) return 'Get it · '+s.price+' cookies';
+  const more=s.price-closetSpendable();
+  return '🍪 '+s.price+(more>0?' · '+more+' more':'');
+}
+function closetGems(list){                               // renderCloset's last step
+  if(!CFG.GEM_SHOP) return;
+  list.append(Object.assign(document.createElement('p'),{className:'setgroup',textContent:'Gems'}));
+  const g=document.createElement('div'); g.className='closetGrid';
+  for(const s of gemRow()){
+    const b=document.createElement('button'), on=CFG.STYLE===s.id; b.type='button'; b.dataset.gem=s.id;
+    b.className='clTile gem'+(on?' on':isUnlocked(s.id)?' own':!s.price?' feat':closet.armed==='gem:'+s.id?' armed':gemCanBuy(s)?' buy':' short');
+    b.setAttribute('aria-pressed',on?'true':'false');
+    b.append(gemArt(s),Object.assign(document.createElement('b'),{textContent:s.name}),Object.assign(document.createElement('span'),{textContent:gemStatus(s)}));
+    b.onclick=e=>{ e.stopPropagation(); gemTap(s.id); };
+    g.append(b);
+  }
+  list.append(g);
+}
+function gemBuy(s){                                      // true if bought (and put on)
+  if(!gemCanBuy(s)) return false;
+  closet.spent+=s.price; unlocked.add(s.id);
+  saveCloset(); setSkin(s.id);                           // setSkin saves the looks
+  return true;
+}
+function gemTap(id){
+  const s=PICKABLE_SKINS.find(k=>k.id===id), was=closet.armed; closet.armed='';
+  if(!s) return;
+  if(CFG.STYLE===id){ closetAct('flat'); closetLine('those are on already.'); }
+  else if(isUnlocked(id)){
+    setSkin(id); closetAct('smug'); closetLine(sayPick('gemOn'));
+    toyPlay(0,t=>tone(t,{f0:620,f1:1180,pdur:.07,dur:.1,vol:.05,type:'triangle'}));
+  } else if(!s.price){
+    closetAct('flat'); closetLine('score '+s.unlock.toLocaleString('en-US')+' first.');
+  } else if(gemCanBuy(s)){
+    if(was!=='gem:'+id) closet.armed='gem:'+id;          // as for an item: the first tap asks, the second buys
+    else {
+      gemBuy(s); closetAct('hop'); closetLine(sayPick('closetBuy'));
+      toyPlay(0,t=>{ tone(t,{f0:1568,pdur:.02,dur:.12,vol:.05,type:'triangle'}); tone(t+.06,{f0:2093,pdur:.02,dur:.18,vol:.04,type:'triangle'}); });
+      haptic('achieve');
+    }
+  } else {
+    const more=s.price-closetSpendable();
+    closetAct('flat'); closetLine(more+' more '+(more===1?'cookie':'cookies')+'. go win a dare.');
   }
   renderCloset(); closetSyncDot();
 }

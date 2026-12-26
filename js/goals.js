@@ -74,7 +74,7 @@ function goalsSub(){                                   // the Goals tile's line 
   if(ck) return ck+(ck===1?' cookie':' cookies')+(st?' · Streak '+st:'');
   return st?'🔥 '+st+(st===1?' day':' days')+' in a row':'Streak and unlocks';
 }
-function nextSkin(){ return PICKABLE_SKINS.filter(s=>!isUnlocked(s.id)).sort((a,b)=>a.unlock-b.unlock)[0]||null; }
+function nextSkin(){ return PICKABLE_SKINS.filter(s=>!s.price&&!isUnlocked(s.id)).sort((a,b)=>a.unlock-b.unlock)[0]||null; }
 function goalRow(text,v,n){
   const r=document.createElement('div'); r.className='goal';
   const t=document.createElement('span'); t.textContent=text;
@@ -99,7 +99,7 @@ function renderGoals(){
     r.append(Object.assign(document.createElement('span'),{textContent:'🔒 '+TRANSFORMS[id].name+' look'}),Object.assign(document.createElement('i'),{textContent:ACHIEVE[id]}));
     un.append(r);
   }
-  if(!un.children.length) un.append(Object.assign(document.createElement('p'),{className:'setnote',textContent:'Every look is yours.'}));
+  if(!un.children.length) un.append(Object.assign(document.createElement('p'),{className:'setnote',textContent:CFG.GEM_SHOP&&PICKABLE_SKINS.some(s=>!isUnlocked(s.id))?"The last looks are in Crumb's closet.":'Every look is yours.'}));
   const gl=el('goalList'); gl.textContent='';
   for(const f of goalFamilies()){ const n=goalRung(f); if(n) gl.append(goalRow(f.text(n),f.val(),n)); }
   if(!gl.children.length) gl.append(Object.assign(document.createElement('p'),{className:'setnote',textContent:'Every goal done. Wow.'}));

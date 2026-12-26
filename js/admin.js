@@ -50,6 +50,7 @@ const DEV_TOGGLES=[            // [CFG key, label]; 'A.b' is a key inside an obj
   ['BAKE_HOP','A baked cookie hops into Crumb when no jar is on screen'],
   ['PAY_POINT','The card\'s hat row opens the closet at that hat'],
   ['GOAL_PAY','Goals pay cookies'],
+  ['GEM_SHOP','Closet: gem looks, three of them for cookies'],
   ['GIFT','Crumb\'s daily present on the logo, and its holiday items'],
   ['HOME_SIMPLE','Home: four buttons, the rest under More'],
   ['GIFT_NEXT','Home says what tomorrow\'s present holds'],
@@ -329,7 +330,7 @@ function initDev(){
     name.textContent=label; inp.type='checkbox';
     inp.onchange=()=>{
       cfgSet(k,inp.checked); devSave(); updateDbg(); syncBonusChip();
-      if(k==='UNLOCK_ALL') renderSkins();
+      if(k==='UNLOCK_ALL'||k==='GEM_SHOP') renderSkins();
       if(k==='REC_PLAY') try{ localStorage.setItem('crumble.rec',inp.checked?'1':'0'); }catch(_){}
       if(k==='UNLOCK_ALL_WORLDS') renderWorlds();
       if(k==='HOME_SIMPLE') homeSwitch(inp.checked);     // (simple home) as the Settings switch does: saved, and the home card at once

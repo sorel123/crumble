@@ -364,6 +364,7 @@ const CFG = {
   GIFT_STEPS:        [1,3,7],   // (gift) the days in a row each further cookie starts at: 1 cookie from day 1, 2 from day 3, 3 from day 7
   GIFT_NEXT:         true,   // (gift) once today's present is opened, the home card's row (best, streak) also says what tomorrow's holds, "🎁 +2 tomorrow", where it fits on the one line
   GIFT_POINT:        true,   // (gift) the game-over card's Home button shows the wrapped box while a present waits on the home screen
+  GEM_SHOP:          true,   // (gem looks) Crumb's closet also has the gem looks, and sells three for cookies (js/closet.js closetGems; the looks: SKINS with a `price`). Off: no Gems section, and a priced look the player does not have is listed nowhere
   DAILY_HAT_HINT:    true,   // (top tier) until today's board is started, the Daily tile names the next of the closet's Daily hats: "Sun hat 1/3 days"
   HOME_SIMPLE:       false,  // (simple home) the home cards show the big button, the Bakery, the Daily once a game is finished, the closet and More, which opens the rest (js/home.js). Settings > Look > Advanced, saved `hs`; ?home=4 / ?home=9 in the URL: on / off for this visit only
   WEEK_HAT:          true,   // (weekly hat) the closet's Head row opens with a hat that is for sale this week only, Monday to Sunday, one of eight in turn (js/closet.js); off: only the ones already bought exist

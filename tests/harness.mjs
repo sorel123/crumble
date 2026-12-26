@@ -74,6 +74,8 @@ export async function openGame(url, { seed = 1, viewport = SIZES.phone, shipped 
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__giftDefault = CFG.GIFT; CFG.GIFT = false; }));
   // (weekly hat) the closet's hat of the week changes with the date and leads the Head row; the older tests pin the closet's tiles, its dot and the game-over card's row without it, so it is off here (real default in __weekDefault) and the "weekly hat:" tests turn it on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__weekDefault = CFG.WEEK_HAT; CFG.WEEK_HAT = false; }));
+  // (gem looks) the closet's Gems section adds tiles that are not items; the older tests count and read the closet's tiles without it, so it is off here (real default in __gemDefault) and the "gem looks:" tests turn it on
+  if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__gemDefault = CFG.GEM_SHOP; CFG.GEM_SHOP = false; }));
   // the flyers over the board (js/skygift.js) turn up by the clock and pay cookies, which would move the older tests' jar counts and Crumb's lines, so they are off here (real default in __skyDefault) and the "sky gifts:" tests turn them on
   if (!shipped) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__skyDefault = CFG.SKY_GIFT; CFG.SKY_GIFT = false; }));
   // (quiet) the quiet opening holds Volcano, the cannonball charge and the bonus meter back until Day; many older tests earn them in the first trays, so it is off here (real default in __quietDefault) and the "quiet:" tests turn it on

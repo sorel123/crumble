@@ -10022,6 +10022,126 @@ test('pay: the skin ladder is 25,000 / 75,000 / 150,000 / 300,000, and skins a p
   assert.deepEqual(await load(30000, ['jewel', 'blocks', 'clay']), [['candy'], 'jewel'], 'a new player at 30,000 has the first');
 });
 
+// ── the gem looks (js/closet.js closetGems; the looks: render.js SKINS) ──
+const NEW_LOOKS = ['donuts', 'jelly', 'buddies'];
+const gemsOpen = (page, { cookies = 0, high = 0 } = {}) => page.evaluate(([c, b]) => { CFG.GEM_SHOP = true; dare.st.cookies = c; saveDares(); best = b; saveStats(); checkUnlocks(); renderSkins(); openCloset('home'); }, [cookies, high]);
+const gemTiles = page => page.evaluate(() => [...document.querySelectorAll('.clTile.gem')].map(b => [b.dataset.gem, b.querySelector('span').textContent]));
+const tapGem = async (page, id) => { await page.click(`.clTile[data-gem="${id}"]`); return page.evaluate(id => ({ st: document.querySelector(`.clTile[data-gem="${id}"] span`).textContent, say: el('closetSay').textContent, style: CFG.STYLE, spend: closetSpendable() }), id); };
+
+test('gem looks: shipped on; switched off there is no Gems section and an unowned priced look is listed nowhere, an owned one stays usable', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => [__gemDefault, CFG.GEM_SHOP, DEV_TOGGLES.some(t => t[0] === 'GEM_SHOP')]), [true, false, true], 'on in the game, off for the older tests');
+  await page.evaluate(() => { unlocked.add('jelly'); dare.st.cookies = 500; openCloset('home'); });
+  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.clTile.gem').length, [...document.querySelectorAll('#closetList .setgroup')].map(p => p.textContent)]), [0, ['Head', 'Face', 'Neck']]);
+  await page.click('#closetBack');
+  await page.evaluate(() => { openSettings(); el('skinGrid').closest('details').open = true; });
+  const listed = () => page.evaluate(() => [...document.querySelectorAll('#skinGrid button')].filter(b => b.getClientRects().length).map(b => b.dataset.id));
+  assert.deepEqual(await listed(), ['jewel', 'blocks', 'clay', 'candy', 'glass', 'neon', 'pixel', 'jelly']);
+  await page.click('#skinGrid [data-id=jelly]');
+  assert.equal(await page.evaluate(() => CFG.STYLE), 'jelly', 'the owned one can still be put on');
+});
+
+test('gem looks: the section\'s order and status lines for a new player, a rich player and one with a high best; event looks are never listed', async ({ page }) => {
+  await gemsOpen(page);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#closetList .setgroup')].pop().textContent), 'Gems', 'after Neck');
+  const free = [['jewel', 'Using'], ['blocks', 'Tap to use'], ['clay', 'Tap to use']], locked = [['candy', '🔒 Best 25,000'], ['glass', '🔒 Best 75,000'], ['neon', '🔒 Best 150,000'], ['pixel', '🔒 Best 300,000']];
+  assert.deepEqual(await gemTiles(page), [...free, ['donuts', '🍪 40 · 40 more'], ['jelly', '🍪 60 · 60 more'], ['buddies', '🍪 90 · 90 more'], ...locked], 'a new player');
+  await gemsOpen(page, { cookies: 70 });
+  assert.deepEqual(await gemTiles(page), [...free, ['donuts', '🍪 40'], ['jelly', '🍪 60'], ['buddies', '🍪 90 · 20 more'], ...locked], 'a rich one');
+  await gemsOpen(page, { cookies: 28, high: 160000 });
+  assert.deepEqual(await gemTiles(page), [...free, ['candy', 'Tap to use'], ['glass', 'Tap to use'], ['neon', 'Tap to use'], ['donuts', '🍪 40 · 12 more'], ['jelly', '🍪 60 · 32 more'], ['buddies', '🍪 90 · 62 more'], ['pixel', '🔒 Best 300,000']], 'a high best');
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll('.clTile.gem canvas')].every(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n > d.length / 4 * .3; })), 'every tile has its gems drawn');
+});
+
+test('gem looks: buying takes two taps, spends the cookies, puts the look on, saves both and survives a reload', async ({ page }) => {
+  await gemsOpen(page, { cookies: 45 });
+  let r = await tapGem(page, 'donuts');
+  assert.deepEqual([r.st, r.style, r.spend], ['Get it · 40 cookies', 'jewel', 45], 'the first tap asks');
+  await page.click('.clTile[data-id=party]');
+  assert.equal((await gemTiles(page)).find(t => t[0] === 'donuts')[1], '🍪 40', 'a tap on something else puts it away');
+  assert.equal(await page.evaluate(() => closet.armed), 'party');
+  await tapGem(page, 'donuts'); r = await tapGem(page, 'donuts');
+  assert.deepEqual([r.st, r.style, r.spend], ['Using', 'donuts', 5]);
+  assert.ok(await page.evaluate(t => SAY.closetBuy.includes(t), r.say), 'he has a word about it');
+  assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem('crumble.closet')).spent, JSON.parse(localStorage.getItem('crumble.skins')).unlocked.includes('donuts'), JSON.parse(localStorage.getItem('crumble.dares')).cookies]), [40, true, 45], 'both saved; the jar is never lowered');
+  assert.equal(await page.textContent('#closetJar'), '🍪 5 cookies to spend');
+  await page.reload(); await toGame(page);
+  assert.deepEqual(await page.evaluate(() => [CFG.STYLE, isUnlocked('donuts'), closetSpendable()]), ['donuts', true, 5]);
+});
+
+test('gem looks: short of cookies or of the score a tap changes nothing and Crumb says what is missing', async ({ page }) => {
+  await gemsOpen(page, { cookies: 39 });
+  for (let k = 0; k < 2; k++) { const r = await tapGem(page, 'donuts'); assert.deepEqual([r.st, r.say, r.style, r.spend], ['🍪 40 · 1 more', '1 more cookie. go win a dare.', 'jewel', 39]); }
+  const r = await tapGem(page, 'candy');
+  assert.deepEqual([r.st, r.say, r.style, r.spend], ['🔒 Best 25,000', 'score 25,000 first.', 'jewel', 39]);
+  assert.deepEqual(await page.evaluate(() => [closet.spent, unlocked.has('donuts'), unlocked.has('candy')]), [0, false, false]);
+  assert.equal((await tapGem(page, 'jewel')).say, 'those are on already.');
+});
+
+test('gem looks: a look picked in the closet changes the board\'s tiles and the Settings grid', async ({ page }) => {
+  await play(page); await dealt(page);
+  const was = await page.evaluate(() => { unlocked.add('jelly'); window.__was = gemBig; return CFG.STYLE; });
+  assert.equal(was, 'jewel');
+  await gemsOpen(page);
+  const r = await tapGem(page, 'jelly');
+  assert.equal(r.st, 'Using'); assert.ok(await page.evaluate(t => SAY.gemOn.includes(t), r.say));
+  assert.deepEqual(await page.evaluate(() => [curSkin, gemBig !== __was, gemBig === TILES.get('jelly|' + CFG.MOTIF).big, [...document.querySelectorAll('#skinGrid [aria-pressed=true]')].map(b => b.dataset.id)]), ['jelly', true, true, ['jelly']]);
+  assert.equal((await gemTiles(page)).filter(t => t[1] === 'Using').length, 1);
+});
+
+test('gem looks: in Settings a priced look not owned is locked with its price; owned it is a plain button', async ({ page }) => {
+  await gemsOpen(page); await page.evaluate(() => { unlocked.add('jelly'); renderSkins(); });
+  assert.deepEqual(await page.evaluate(ids => ids.map(id => { const b = document.querySelector(`#skinGrid [data-id=${id}]`), l = b.querySelector('.lock'); return [b.disabled, l && l.textContent]; }), [...NEW_LOOKS, 'glass']), [[true, '🍪 40'], [false, null], [true, '🍪 90'], [true, '75000 pts']]);
+  assert.equal(await page.evaluate(() => { setSkin('donuts'); return CFG.STYLE; }), 'jewel', 'and refuses');
+});
+
+test('gem looks: no score ever opens a priced look, and it is never the next skin', async ({ page }) => {
+  const r = await page.evaluate(() => { CFG.GEM_SHOP = true; const seen = []; for (const b of [0, 25000, 75000, 150000, 299999]) { best = b; checkUnlocks(); seen.push(nextSkin().id); }
+    best = 1e12; const news = checkUnlocks(); renderGoals(); return { seen, news, next: nextSkin(), have: SKINS.filter(s => s.price && isUnlocked(s.id)).length, text: el('goalUnlock').textContent }; });
+  assert.deepEqual(r.seen, ['candy', 'glass', 'neon', 'pixel', 'pixel']);
+  assert.deepEqual([r.news, r.next, r.have], [['Pixel'], null, 0]);
+  assert.ok(!/undefined|NaN|Donuts|Jelly|Buddies/.test(r.text), r.text);
+});
+
+test('gem looks: every tile of the three is drawn, fills its cell and tells its colour, at tray and board size, with every motif', async ({ page, errors }) => {
+  const r = await page.evaluate(ids => ids.flatMap(id => [trayCell, cell].map(sz => {
+    const s = SKINS.find(k => k.id === id), px = Math.max(10, Math.round(sz * dpr));
+    const t = GEMS.map(g => { const cv = s.render(sz, g), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0, c = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { n++; for (let k = 0; k < 3; k++) c[k] += d[i + k]; }
+      return { ok: cv.width === px && cv.height === px, fill: n / (px * px), c: c.map(v => v / n) }; });
+    let near = 1e9; for (let a = 0; a < NCOLOR; a++) for (let b = 0; b < a; b++) near = Math.min(near, Math.hypot(...t[a].c.map((v, k) => v - t[b].c[k])));
+    const hole = s.render(sz, GEMS[0]).getContext('2d').getImageData(px >> 1, px >> 1, 1, 1).data[3];
+    return { id, sz, ok: t.every(o => o.ok), fill: Math.min(...t.map(o => o.fill)), near, hole };
+  })), NEW_LOOKS);
+  for (const o of r) { assert.ok(o.ok && o.fill > .7 && o.near > 35, JSON.stringify(o)); assert.equal(o.hole === 0, o.id === 'donuts', 'only a donut has a hole ' + JSON.stringify(o)); }
+  const m = await page.evaluate(ids => ids.flatMap(id => { unlocked.add(id); setSkin(id); const sum = () => gemBig.map(cv => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; });
+    const plain = sum(); return ['heart', 'star', 'circle'].map(k => { setMotif(k); const now = sum(); setMotif('none'); return [id, k, now.every((v, i) => v !== plain[i])]; }); }), NEW_LOOKS);
+  assert.deepEqual(m.filter(x => !x[2]), [], 'the motif shows on every gem');
+  assert.deepEqual(realErrors(errors), []);
+});
+
+test('gem looks: the tiles fit their grid and no word is cut at 320x568 and 390x844', async ({ page }) => {
+  for (const [w, h] of [[320, 568], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await gemsOpen(page, { cookies: 95 });
+    await tapGem(page, 'buddies');                              // the longest line of all: "Get it · 90 cookies"
+    const r = await page.evaluate(() => { const g = document.querySelector('.clTile.gem').parentNode, G = g.getBoundingClientRect(), L = el('closetList'); L.scrollTop = 1e5;
+      return { grid: L.scrollWidth <= L.clientWidth && G.right <= innerWidth, last: g.lastChild.getBoundingClientRect().bottom <= el('closetBack').getBoundingClientRect().top,
+        bad: [...g.children].filter(b => { const B = b.getBoundingClientRect(); return B.left < G.left - 1 || B.right > G.right + 1 || b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight || [...b.children].some(c => { const r = c.getBoundingClientRect(); return r.left < B.left || r.right > B.right || r.bottom > B.bottom; }); }).map(b => b.dataset.gem) }; });
+    assert.deepEqual(r, { grid: true, last: true, bad: [] }, `${w}x${h}`);
+    await page.click('#closetBack');
+  }
+});
+
+test('gem looks: iCloud: a bought look comes back on a new phone with the cookies it cost, and an older copy takes neither away', async ({ page }) => {
+  await gemsOpen(page, { cookies: 70 }); await tapGem(page, 'jelly'); await tapGem(page, 'jelly');
+  const blob = await page.evaluate(() => JSON.parse(JSON.stringify(cloudBlob())));
+  assert.deepEqual([blob.unlocked.includes('jelly'), blob.closet.spent], [true, 60]);
+  assert.deepEqual(await page.evaluate(() => { cloudMerge({ v: 1, unlocked: ['jewel'], closet: { own: [], spent: 0 } }); return [isUnlocked('jelly'), closetSpendable()]; }), [true, 10]);
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('crumble.guide', '1'); }); await page.reload(); await toGame(page);
+  const r = await page.evaluate(b => { CFG.GEM_SHOP = true; const was = isUnlocked('jelly'); cloudMerge(b); cloudApply(); return [was, isUnlocked('jelly'), closetSpendable(), document.querySelector('#skinGrid [data-id=jelly]').disabled, JSON.parse(localStorage.getItem('crumble.skins')).unlocked.includes('jelly')]; }, blob);
+  assert.deepEqual(r, [false, true, 10, false, true]);
+});
+
 // ── as shipped: the game's real defaults ──
 // Every other test opens with Avalanche, the cookie, the sky gifts and the quiet opening off and as a returning player (tests/harness.mjs).
 // These open the game exactly as shipped (opts.shipped, still seeded) and play it with real drags; no time bounds.
