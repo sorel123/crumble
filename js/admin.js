@@ -55,6 +55,7 @@ const DEV_TOGGLES=[            // [CFG key, label]; 'A.b' is a key inside an obj
   ['GIFT_NEXT','Home says what tomorrow\'s present holds'],
   ['GIFT_POINT','Game-over card: Home shows a waiting present'],
   ['DAILY_HAT_HINT','Daily tile names the next Daily hat'],
+  ['WEEK_HAT','Closet: a hat of the week, for sale Monday to Sunday'],
   ['COOKIE','Cookie on the board: clear its gem, Crumb eats it (Endless)'],
   ['SKY_GIFT','Sky gifts: a flyer to catch over the board (Endless, Daily)'],
   ['CANNON_SLING','Crumb cannonball: a slingshot (pull back, let go)'],

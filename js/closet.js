@@ -7,6 +7,9 @@
    (gift) Four holiday items cannot be bought either: each has a `season` (a window of month/day, both ends in it, which may
    wrap the new year) and comes in the first daily present opened inside it (js/gift.js). Once owned it is worn all year.
    Out of season its tile says the month it is back; with CFG.GIFT off the ones not owned are not shown.
+   (weekly hat) Eight head items have a `week` (0..7): each is for sale for one week in eight, Monday 00:00 to Sunday, device time
+   (weekHat). The one on the shelf leads the Head row with the days it has left; the others are not shown and cannot be bought.
+   A bought one is the player's for good. With CFG.WEEK_HAT off the ones not owned do not exist.
    Drawing: each item is one or two small SVG groups put into the crumb's own SVG (closetDress): `back` goes in first (under
    the body: a cape), `front` goes in just before the brow-wipe arm (over the face). So an item inherits every transform the
    crumb has: its moods, blink and breath, the toy's spin, the cannonball's swell, the faint. One function dresses every
@@ -14,10 +17,11 @@
    Spending: cookies in `crumble.dares` merge across devices by max, so they are never lowered. The closet keeps its own
    `spent`, and the player can spend `cookies - spent`.
    Saved: `crumble.closet` = {v:1, own:[ids bought, and holiday items given], on:{head,face,neck}, spent, ot: when the outfit last changed (ms; for
-   the iCloud merge), seen:[ids the player has seen on offer: the dot]}. Feat items are never stored as owned: they are worn while
+   the iCloud merge), seen:[ids the player has seen on offer: the dot],
+   wk: the week whose hat the player has seen}. Feat items are never stored as owned: they are worn while
    the feat holds, which (stats only grow) is for good. Validated on load; unknown ids are dropped.
    The dot: on the Goals tiles and the closet button while something is newly within reach (an item the player can now afford, or
-   a feat item just earned) that the player has not seen in the closet yet. A feat earned mid-run gets one quiet line from the crumb. */
+   a feat item just earned) that the player has not seen in the closet yet, or this week's hat has not been looked at (weekNew). A feat earned mid-run gets one quiet line from the crumb. */
 const CLOSET_STORE='crumble.closet';
 const CLOSET_SLOTS=['head','face','neck'];
 const CL_OL='stroke="#3B2414" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"';   // the items' outline: a touch darker than the crumb's
@@ -104,6 +108,49 @@ const CLOSET=[
     `<path d="M13.4 11.4C10.6 7 10.8 1.8 13 -.8c3.4 1 6 4.4 6.2 8zM35.6 10.8C38.4 6.6 38.2 1.4 36-1c-3.4 1-6 4.4-6.2 7.8z" fill="#FFFFFF" ${CL_OL}/><path d="M14.2 8C13 5.6 13 3.4 13.7 1.9c1.7 1 2.9 2.8 3.2 4.6zM34.8 7.6c1.2-2.4 1.2-4.6.5-6.1-1.7 1-2.9 2.8-3.2 4.6z" fill="#FFB3CB"/>`+
     `<path d="M19.8 7.6 25.4-14.4 29.4 7.4z" fill="#FFE07A" ${CL_OL}/><path d="M20.9 3.6c2.8 1 5.4.6 7.6-1M22.1-1.2c2 .8 3.8.4 5.4-.8M23.4-6c1.2.4 2.2.2 3.2-.6" fill="none" stroke="#E08A2E" stroke-width="1.2" stroke-linecap="round"/>`+
     `<circle cx="17" cy="9.4" r="3" fill="#FF8FC0" ${CL_OL}/><circle cx="32" cy="9" r="3" fill="#8FC7FF" ${CL_OL}/><circle cx="21.8" cy="8" r="3.3" fill="#C49BFF" ${CL_OL}/><circle cx="27.2" cy="7.8" r="3.3" fill="#7FE0C4" ${CL_OL}/>`},
+  // (weekly hat) one of these eight is on the shelf each week, Monday to Sunday (`week`: its turn); see weekHat below
+  {id:'viking', slot:'head', name:'Viking helmet', price:20, week:0, front:
+    ['','translate(48.8 0) scale(-1 1)'].map(t=>`<g transform="${t}"><path d="M14 2.6C10.6 3.4 8.6 1.6 8.8-1.6c.2-3-.8-5.8-3.4-7.8C1.4-5 .8 2 4.2 6.4c2.2 2.8 5.8 3.8 9 3z" fill="#FFF1D6" ${CL_OL}/><path d="M4.6 2.8c1 2.6 3 4.2 5.6 4.6" fill="none" stroke="#D9B98A" stroke-width="1.5" stroke-linecap="round"/></g>`).join('')+
+    `<path d="M12 11.8C12-.2 17.2-3.4 24.4-3.4S36.8-.2 36.8 11.8z" fill="#AEBCCB" ${CL_OL}/><path d="M15.6 5.4c.6-3 2.2-5 4.6-6" fill="none" stroke="#EEF4FA" stroke-width="1.8" stroke-linecap="round"/>`+
+    `<path d="M22.4-3.2h4l.4 12h-4.8z" fill="#D99A3C" ${CL_OL}/>`+
+    `<path d="M10.6 14.2c-.5-2.2-.3-4.2.4-5.6 8.6-1.6 18.2-1.6 26.8 0 .7 1.4.9 3.4.4 5.6-9.2-1.6-18.4-1.6-27.6 0z" fill="#D99A3C" ${CL_OL}/>`+
+    `<g fill="#FFE3A0"><circle cx="14.6" cy="10.8" r="1.1"/><circle cx="21" cy="10.1" r="1.1"/><circle cx="27.8" cy="10.1" r="1.1"/><circle cx="34.2" cy="10.8" r="1.1"/></g>`},
+  {id:'frog', slot:'head', name:'Frog hat', price:20, week:1, front:
+    `<circle cx="16.4" cy="-1.8" r="5.4" fill="#5CC24E" ${CL_OL}/><circle cx="32.4" cy="-1.8" r="5.4" fill="#5CC24E" ${CL_OL}/>`+
+    `<path d="M10.4 14.2C8.6 4.6 14.6-1 24.4-1s15.8 5.6 14 15.2c-9.2-2-18.8-2-28 0z" fill="#5CC24E" ${CL_OL}/><path d="M13.4-1.6C15 1 18.6 1.8 21.2.4L27.6.4C30.2 1.8 33.8 1 35.4-1.6L33 4H15.8z" fill="#5CC24E"/>`+
+    `<circle cx="16.4" cy="-2.2" r="3.3" fill="#fff" stroke="#3B2414" stroke-width=".8"/><circle cx="32.4" cy="-2.2" r="3.3" fill="#fff" stroke="#3B2414" stroke-width=".8"/><circle cx="17" cy="-1.9" r="1.7" fill="#24150B"/><circle cx="31.8" cy="-1.9" r="1.7" fill="#24150B"/>`+
+    `<path d="M17 6.4q7.4 4.6 14.8 0" fill="none" stroke="#2C6B2A" stroke-width="1.5" stroke-linecap="round"/><ellipse cx="14.2" cy="7" rx="1.9" ry="1.3" fill="#FF9DB8"/><ellipse cx="34.6" cy="7" rx="1.9" ry="1.3" fill="#FF9DB8"/>`},
+  {id:'cone', slot:'head', name:'Traffic cone', price:20, week:2, front:
+    `<path d="M15.6 9.4 21.6-10.2c.5-1.6 5.1-1.6 5.6 0L33.2 9.4c-5.6 1.6-12 1.6-17.6 0z" fill="#FF7A1F" ${CL_OL}/>`+
+    `<path d="M20.2-5.6c2.6.9 5.8.9 8.4 0l1.3 4.2c-3.4 1.1-7.6 1.1-11 0zM17.6 2.8c4.2 1.3 9.4 1.3 13.6 0l1.2 4c-5 1.5-11 1.5-16 0z" fill="#FFFFFF"/>`+
+    `<path d="M15.6 9.4 21.6-10.2c.5-1.6 5.1-1.6 5.6 0L33.2 9.4" fill="none" ${CL_OL}/>`+
+    `<path d="M9.6 13.8c-1 0-1.6-.8-1.3-1.8l.8-3.2c.3-.9.9-1.3 1.8-1.3h4.8c5.4 1.7 12 1.7 17.4 0h4.8c.9 0 1.5.4 1.8 1.3l.8 3.2c.3 1-.3 1.8-1.3 1.8-9.8-1.2-19.8-1.2-29.6 0z" fill="#E85D0C" ${CL_OL}/>`},
+  {id:'nest', slot:'head', name:"Bird's nest", price:20, week:3, front:
+    `<ellipse cx="14.4" cy="1.4" rx="3.7" ry="4.5" transform="rotate(-10 14.4 1.4)" fill="#A6E4F5" ${CL_OL}/><ellipse cx="34.4" cy="1.4" rx="3.7" ry="4.5" transform="rotate(10 34.4 1.4)" fill="#A6E4F5" ${CL_OL}/><g fill="#4B93AD"><circle cx="13.2" cy="-.2" r=".7"/><circle cx="15.4" cy="1.6" r=".7"/><circle cx="35.6" cy="-.2" r=".7"/><circle cx="33.4" cy="1.6" r=".7"/></g>`+
+    `<path d="M24-7.8c-.6-1.6 0-2.8 1.4-3.4M25-7.6c.6-1 1.6-1.4 2.6-1.2" fill="none" ${CL_OL}/><circle cx="24.4" cy="-1.8" r="6" fill="#FFD94A" ${CL_OL}/><circle cx="22.1" cy="-3" r="1.05" fill="#24150B"/><circle cx="26.7" cy="-3" r="1.05" fill="#24150B"/><path d="M22.8-1.4h3.2L24.4 1z" fill="#FF8A2B" stroke="#3B2414" stroke-width=".8" stroke-linejoin="round"/>`+
+    `<path d="M7.6 5.4 13 8M41.4 5 36 7.8M6.8 11.4l5-.8M42.2 11l-5.2-.6" fill="none" stroke="#3B2414" stroke-width="2.6" stroke-linecap="round"/><path d="M7.6 5.4 13 8M41.4 5 36 7.8M6.8 11.4l5-.8M42.2 11l-5.2-.6" fill="none" stroke="#B57A3C" stroke-width="1.2" stroke-linecap="round"/>`+
+    `<path d="M9 4.6c9.6-2 21.2-2 30.8 0 .8 4-.6 7.8-3.4 10-7.8-1.6-16.2-1.6-24 0C9.6 12.4 8.2 8.6 9 4.6z" fill="#A66A30" ${CL_OL}/>`+
+    `<path d="M11 7.4c5 2.2 9.6.4 13.4-.6s9-1 13.4 1M12.4 11.8c4.4-2.8 9-2.4 12.6-1.4s7.6 1.2 11.2-.6" fill="none" stroke="#E0AC66" stroke-width="1.3" stroke-linecap="round"/><path d="M14 5l5.4 6.4M27 4.4l-4 7.6M35.4 5.4l-5 6.4" fill="none" stroke="#6E4220" stroke-width="1.1" stroke-linecap="round"/>`},
+  {id:'jester', slot:'head', name:'Jester hat', price:20, week:4, front:
+    `<path d="M18 11C17.4 3.4 19.4-4.4 24.4-9.6c5 5.2 7 13 6.4 20.6z" fill="#FFC93C" ${CL_OL}/>`+
+    `<path d="M11.6 12.4C11.4 6.6 9.8 3.6 5.2 4.2 5.6-2.6 11-6.2 16.2-3.8c4.6 2 7.4 8 8.2 15.4z" fill="#8A4FE0" ${CL_OL}/><path d="M37.2 12.4c.2-5.8 1.8-8.8 6.4-8.2C43.2-2.6 37.8-6.2 32.6-3.8c-4.6 2-7.4 8-8.2 15.4z" fill="#F0476B" ${CL_OL}/>`+
+    `<path d="M9.8-.4c1.6-1.6 3.6-2 5.6-1.2" fill="none" stroke="#C9A4FF" stroke-width="1.5" stroke-linecap="round"/><path d="M33.6-1.8c2-.6 3.8 0 5.2 1.4" fill="none" stroke="#FFA9BC" stroke-width="1.5" stroke-linecap="round"/>`+
+    `<path d="M10.6 14.4c-.5-1.8-.4-3.4.2-4.6 8.8-1.6 18.4-1.6 27.2 0 .6 1.2.7 2.8.2 4.6-9.2-1.6-18.4-1.6-27.6 0z" fill="#3FB6A8" ${CL_OL}/>`+
+    `<circle cx="5" cy="5.6" r="2.7" fill="#FFE07A" ${CL_OL}/><circle cx="43.8" cy="5.6" r="2.7" fill="#FFE07A" ${CL_OL}/><circle cx="24.4" cy="-10.4" r="2.7" fill="#FFE07A" ${CL_OL}/>`},
+  {id:'mushroom', slot:'head', name:'Mushroom cap', price:20, week:5, front:
+    `<path d="M9.6 9.6c9.4-2.4 20.2-2.4 29.6 0-1.6 2.6-3 4-4.4 4.6-6.8-1.4-14-1.4-20.8 0-1.4-.6-2.8-2-4.4-4.6z" fill="#FFF1D6" ${CL_OL}/><path d="M16.4 10l.8 2.6M21.8 9.4l.2 2.8M27 9.4l-.2 2.8M32.4 10l-.8 2.6" fill="none" stroke="#D9B98A" stroke-width="1" stroke-linecap="round"/>`+
+    `<path d="M5.4 8.4C4.8-3.4 13.4-11 24.4-11s19.6 7.6 19 19.4c-.1 1.8-2 2.5-3.8 2-9.8-2.6-20.6-2.6-30.4 0-1.8.5-3.7-.2-3.8-2z" fill="#E5383B" ${CL_OL}/>`+
+    `<g fill="#FFFFFF"><ellipse cx="24.8" cy="-3.6" rx="4.6" ry="4"/><ellipse cx="12.4" cy="2.4" rx="3" ry="3.4" transform="rotate(24 12.4 2.4)"/><ellipse cx="36.6" cy="2" rx="3.1" ry="3.5" transform="rotate(-24 36.6 2)"/><ellipse cx="20" cy="5.6" rx="2" ry="1.6"/><ellipse cx="29.6" cy="5.4" rx="1.7" ry="1.4"/><circle cx="15.4" cy="-5" r="1.5"/><circle cx="33.4" cy="-5.6" r="1.4"/></g>`},
+  {id:'cupcake', slot:'head', name:'Cupcake hat', price:20, week:6, front:
+    `<path d="M11 2.6h26.8l-2 10.8c-7.4-1.4-15.4-1.4-22.8 0z" fill="#5CC8E8" ${CL_OL}/><path d="M16.4 4l1.6 8M21.8 4l.7 7.4M27 4l-.7 7.4M32.4 4l-1.6 8" fill="none" stroke="#2C87A8" stroke-width="1.3" stroke-linecap="round"/>`+
+    `<path d="M12.2 4.6C8.4 4.6 8-.6 12.2-1.4 12-5 14.8-6.4 17.6-6c1-3.6 4-4.8 6.8-4.8s5.8 1.2 6.8 4.8c2.8-.4 5.6 1 5.4 4.6C40.8-.6 40.4 4.6 36.6 4.6c-2 1.6-4.4 1.6-6.2.2-1.8 1.6-4.2 1.6-6 0-1.8 1.6-4.2 1.6-6 0-1.8 1.4-4.2 1.4-6.2-.2z" fill="#FF9CC6" ${CL_OL}/>`+
+    `<path d="M14.4-.8c5.4 2 13.6 1.8 18.6-1.2M18.6-5c3.6 1.2 8.2 1 11.2-.8" fill="none" stroke="#E0609A" stroke-width="1.4" stroke-linecap="round"/>`+
+    `<path d="M14 1.6l1.6.8M34.6.2l-1.4 1.2" stroke="#FFF" stroke-width="1.5" stroke-linecap="round"/><path d="M20.4 2.6l1.6-.8" stroke="#FFE066" stroke-width="1.5" stroke-linecap="round"/><path d="M27.6 2.4l1.6.6" stroke="#6E5BFF" stroke-width="1.5" stroke-linecap="round"/>`+
+    `<circle cx="24.4" cy="-10.6" r="3" fill="#E5383B" ${CL_OL}/><circle cx="23.5" cy="-11.4" r=".8" fill="#fff"/>`},
+  {id:'donut', slot:'head', name:'Donut halo', price:20, week:7, front:
+    `<path fill-rule="evenodd" d="M10.4-4.4c0-4.2 6.2-6.8 14-6.8s14 2.6 14 6.8v1.6c0 4.2-6.2 6.8-14 6.8s-14-2.6-14-6.8zM19.4-4.6c0 1.3 2.2 2.2 5 2.2s5-.9 5-2.2-2.2-2.2-5-2.2-5 .9-5 2.2z" fill="#D9964A" ${CL_OL}/>`+
+    `<path fill-rule="evenodd" d="M10.4-4.6c0-4 6.2-6.6 14-6.6s14 2.6 14 6.6c0 1.6-1.4 2.6-2.8 2.2-1.6 2.4-3.8 3-5.4 1.8-1.8 2.2-4.4 2.2-6 .8-2 1.6-4.8 1.2-6-.8-2 .8-4-.2-4.8-1.8-1.6.4-3-.6-3-2.2zM19.4-4.6c0 1.3 2.2 2.2 5 2.2s5-.9 5-2.2-2.2-2.2-5-2.2-5 .9-5 2.2z" fill="#FF7FB0" ${CL_OL}/>`+
+    `<path d="M14-6.2l1.4-1M33.4-7l1.6.8M20-9l1.8.2" stroke="#FFF" stroke-width="1.5" stroke-linecap="round"/><path d="M27.4-9.2l1.8.4M15.4-3.4l1.6.6" stroke="#FFE066" stroke-width="1.5" stroke-linecap="round"/><path d="M31.6-3.4l1.6-.8M23.2-.8l1.8.1" stroke="#7FE3FF" stroke-width="1.5" stroke-linecap="round"/>`},
   // (gift) holiday hats: never sold, they come in the first daily present opened in their season
   {id:'santa', slot:'head', name:'Santa hat', gets:'a Santa hat', season:[[12,15],[1,1]], say:'ho ho ho. not a word.', front:
     `<path d="M12.6 10.4C12.2 1.4 17-7.4 25.6-9.2c7.6-1.4 13.6 3.4 15 11.2-2.4-1.8-4.6-2.4-6.6-1.8 1.8 3 2.6 6.4 2.6 10.2z" fill="#E5383B" ${CL_OL}/>`+
@@ -165,7 +212,7 @@ const CLOSET=[
     `<path d="M11.4 25.6 5.2 14.8l7.4 4.4zM36.6 25.6l6.2-10.8-7.4 4.4z" fill="#7A1622" ${CL_OL}/>`},
 ];
 const closetDef=id=>CLOSET.find(d=>d.id===id)||null;
-const closet={own:new Set(),on:{head:'',face:'',neck:''},spent:0,ot:0,seen:new Set(),
+const closet={own:new Set(),on:{head:'',face:'',neck:''},spent:0,ot:0,seen:new Set(),wk:null,
   el:null,big:null,from:'',armed:'',met:null,checkAt:0,tell:false,actUntil:0,sayUntil:0,t:0};
 
 /* ── what the player has ── */
@@ -173,13 +220,24 @@ const dailyDays=()=>{ let n=0; try{ for(const k in daily.d) if(daily.d[k]&&daily
 const closetMet=d=>!!d.feat&&d.feat.val()>=d.feat.need;          // a feat item: earned (stats only grow, so for good)
 const closetOwns=id=>{ const d=closetDef(id); return !!d&&(d.feat?closetMet(d):closet.own.has(id)); };
 const closetSpendable=()=>Math.max(0,dare.st.cookies-closet.spent);
-const closetCanBuy=id=>{ const d=closetDef(id); return !!d&&!d.feat&&!d.season&&!closet.own.has(id)&&closetSpendable()>=d.price; };
+const closetCanBuy=id=>{ const d=closetDef(id); return !!d&&!d.feat&&!d.season&&!closet.own.has(id)&&closetSpendable()>=d.price&&weekOk(d); };
+// (weekly hat) all from the day key, like the Daily and the present. Day 0 is a Monday; both hold before it too
+const weekDay=key=>Math.round((Date.UTC(+key.slice(0,4),+key.slice(5,7)-1,+key.slice(8,10))-Date.UTC(2026,0,5))/864e5);
+const weekNo=(key=dailyKey())=>Math.floor(weekDay(key)/7);
+const weekLeft=(key=dailyKey())=>7-(weekDay(key)-weekNo(key)*7);   // 7 on Monday, 1 on Sunday
+const weekHat=(key=dailyKey())=>CFG.WEEK_HAT?CLOSET.find(d=>d.week===(weekNo(key)%8+8)%8):null;   // the hat on the shelf, owned or not
+const weekSale=()=>{ const d=weekHat(); return d&&!closet.own.has(d.id)?d:null; };   // ...while it is still to be had
+const weekOk=d=>d.week===undefined||d===weekHat();       // an item cookies can buy today: any priced one, but only this week's of the eight
+const weekNew=()=>!!stats.fin&&closet.wk!==weekNo()&&!!weekSale();   // the dot: this week's hat not looked at yet, affordable or not; not before the player has finished a game
+const weekBadge=n=>n>1?n+' days left':'Last day';
+// tapped while too dear: how many more, and when it leaves (a tile still up from last week, past midnight: it has left)
+const weekSay=(d,more)=>!weekOk(d)?'too late. it left.':more+' more '+(more===1?'cookie':'cookies')+(weekLeft()>1?'. here till sunday.':'. last day.');
 // (gift) holiday items. seasonOpen: is the day (a 'YYYY-MM-DD' key) inside the window, both ends in it; from after to: it wraps the new year
 const seasonOpen=([[m0,d0],[m1,d1]],key)=>{ const a=m0*100+d0, b=m1*100+d1, t=+key.slice(5,7)*100+ +key.slice(8,10); return a<=b?t>=a&&t<=b:t>=a||t<=b; };
 const seasonItem=key=>CLOSET.find(d=>d.season&&seasonOpen(d.season,key)&&!closet.own.has(d.id))||null;   // what a present opened on that day would also hold
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
-// the tiles of a slot: what cookies buy (cheapest first), the holiday items, then the feats
-const closetRow=s=>{ const k=d=>d.feat?2:d.season?1:0; return CLOSET.filter(d=>d.slot===s&&(!d.season||CFG.GIFT||closet.own.has(d.id))).sort((a,b)=>k(a)-k(b)||(a.price||0)-(b.price||0)); };
+// the tiles of a slot: this week's hat until it is bought, what cookies buy (cheapest first), the holiday items, then the feats
+const closetRow=s=>{ const w=weekSale(), k=d=>d===w?-1:d.feat?2:d.season?1:0; return CLOSET.filter(d=>d.slot===s&&(!d.season||CFG.GIFT||closet.own.has(d.id))&&(d.week===undefined||d===w||closet.own.has(d.id))).sort((a,b)=>k(a)-k(b)||(a.price||0)-(b.price||0)); };
 // within reach: what the dot is about (an item the player can buy now, or a feat item the player has earned) and the player has not seen yet
 const closetNew=()=>CLOSET.filter(d=>(d.feat?closetMet(d):closetCanBuy(d.id))&&!closet.seen.has(d.id)).map(d=>d.id);
 
@@ -190,6 +248,7 @@ function loadCloset(){                                   // main.js, after the s
       if(Array.isArray(o.own)) for(const id of o.own){ const d=closetDef(id); if(d&&!d.feat) closet.own.add(id); }
       if(isInt(o.spent,0,1e6)) closet.spent=o.spent;
       if(isInt(o.ot,0,1e15)) closet.ot=o.ot;
+      if(isInt(o.wk,-1e5,1e5)) closet.wk=o.wk;
       if(Array.isArray(o.seen)) for(const id of o.seen) if(closetDef(id)) closet.seen.add(id);
       if(o.on&&typeof o.on==='object') for(const s of CLOSET_SLOTS){ const id=o.on[s], d=closetDef(id); if(d&&d.slot===s&&closetOwns(id)) closet.on[s]=id; }
     }
@@ -198,7 +257,7 @@ function loadCloset(){                                   // main.js, after the s
 }
 function saveCloset(){
   const c=closet;
-  try{ localStorage.setItem(CLOSET_STORE,JSON.stringify({v:1,own:[...c.own].sort(),on:{...c.on},spent:c.spent,ot:c.ot,seen:[...c.seen].sort()})); }catch(e){}
+  try{ localStorage.setItem(CLOSET_STORE,JSON.stringify({v:1,own:[...c.own].sort(),on:{...c.on},spent:c.spent,ot:c.ot,seen:[...c.seen].sort(),wk:c.wk})); }catch(e){}
   if(typeof cloudDirty==='function') cloudDirty();
 }
 function closetBuy(id){                                  // true if bought (and put on)
@@ -273,6 +332,7 @@ function renderCloset(){
       b.innerHTML='<div class="crumbFig idle rm"><div class="mb">'+MASCOT_SVG+'</div></div><b></b><span></span>';
       closetDress(b.querySelector('svg'),{head:'',face:'',neck:'',[s]:d.id});
       b.querySelector('b').textContent=d.name; b.querySelector('span').textContent=closetStatus(d);
+      if(d===weekSale()){ b.classList.add('week'); b.append(Object.assign(document.createElement('i'),{textContent:weekBadge(weekLeft())})); }
       b.onclick=e=>{ e.stopPropagation(); closetTap(d.id); };
       g.append(b);
     }
@@ -300,7 +360,7 @@ function closetTap(id){
     }
   } else {
     const more=d.price-closetSpendable();
-    closetAct('flat'); closetLine(more+' more '+(more===1?'cookie':'cookies')+'. go win a dare.');
+    closetAct('flat'); closetLine(d.week===undefined?more+' more '+(more===1?'cookie':'cookies')+'. go win a dare.':weekSay(d,more));
   }
   renderCloset(); closetSyncDot();
 }
@@ -321,6 +381,7 @@ function openCloset(from,id=''){                         // from: 'goals' (the G
   closet.from=from; closet.armed=closetCanBuy(id)?id:'';   // (pay) opened at an item the player can afford: one tap buys it
   closet.tell=false;
   for(const d of CLOSET) if(d.feat?closetMet(d):closetCanBuy(d.id)) closet.seen.add(d.id);   // seen: the dot goes
+  if(CFG.WEEK_HAT) closet.wk=weekNo();
   saveCloset(); renderCloset();
   el('closetSay').hidden=true; closet.big.className='crumbFig idle'+(reduce?' rm':'');
   el('closetCard').hidden=false; el('closetList').scrollTop=0; if(id) closetShow(id); closetSyncDot();
@@ -349,7 +410,7 @@ function closetLabel(){
 }
 function closetSyncDot(){
   closetLabel();
-  const on=closetNew().length>0; if(on===closetDotOn) return; closetDotOn=on;
+  const on=closetNew().length>0||weekNew(); if(on===closetDotOn) return; closetDotOn=on;
   for(const id of ['startGoals','menuGoals','goalsCloset',...CLOSET_BTNS]) el(id).classList.toggle('dot',on);
 }
 // mascot.js mascotStep, every drawn frame (cheap: twice a second): the dot, and a feat item earned mid-run gets one quiet line

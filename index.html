@@ -456,6 +456,8 @@
   #payWant:active{transform:scale(.97)}
   #payWant.buy{border-color:var(--gold);color:var(--gold);animation:payPulse 1.1s ease-in-out infinite alternate}
   #payWant.buy.rm{animation:none}
+  #payWant.week{gap:6px;padding-left:6px;padding-right:6px}
+  #payWant.week small{display:block;font-size:10.5px;opacity:.9;white-space:nowrap}   /* this week's hat: its name, and under it "This week · get it!" */
   @keyframes payPulse{to{transform:scale(1.035)}}
   #payFig{flex:none;width:32px;height:32px;margin-top:4px}
   #payFig .crumbFig{width:100%;height:100%}
@@ -598,6 +600,9 @@
   .clTile.armed{background:var(--gold);border-color:var(--gold);color:var(--ink)}
   .clTile.armed span{opacity:1;font-weight:700}
   .clTile:is(.short,.feat) .crumbFig{opacity:.55;filter:grayscale(.5)}
+  .clTile.week{position:relative}
+  .clTile.week .crumbFig{margin-top:5px;opacity:1;filter:none}          /* this week's hat is in full colour even while it is too dear */
+  .clTile.week i{position:absolute;top:-8px;right:4px;padding:2px 6px;border-radius:99px;font:700 10px/1.2 var(--font);white-space:nowrap;color:#fff;background:#C2305A;box-shadow:0 0 0 1.5px rgba(20,10,40,.8)}
   .clTile:active{transform:scale(.96)}
   #mapCard{justify-content:flex-start;gap:10px;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px))}
   #mapList{flex:1 1 auto;min-height:0;width:min(360px,100%);overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:10px;padding:2px 2px 8px}

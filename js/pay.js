@@ -127,7 +127,11 @@ function payBar(){                                       // the fill's whole tri
   for(const o of wraps.slice(-8)) pay.anims.push(el('payFlash').animate([{opacity:.95},{opacity:0}],{duration:320,delay:PAY_WAIT_MS+o*PAY_BAR_MS,easing:'ease-out'}));
 }
 // the next thing to want: the cheapest item still for sale (not a feat's, not a holiday's: cookies buy neither), else the goal closest to done
-const payItem=()=>CLOSET.filter(d=>d.price>0&&!closet.own.has(d.id)).sort((a,b)=>a.price-b.price)[0]||null;
+// (weekly hat) this week's hat comes first of all while the player can afford it, else in its place by price, first among equals
+function payItem(){
+  const w=weekSale(); if(w&&closetCanBuy(w.id)) return w;
+  return CLOSET.filter(d=>d.price>0&&!closet.own.has(d.id)&&weekOk(d)).sort((a,b)=>a.price-b.price||(b===w)-(a===w))[0]||null;
+}
 function payGoal(){
   let top=null;
   for(const f of goalFamilies()){ const n=goalRung(f); if(n&&(!top||f.val()/n>top.v/top.n)) top={f,n,v:f.val()}; }
@@ -139,10 +143,12 @@ function payWant(){
   if(g) p.textContent=g.f.text(g.n)+' · '+Math.min(g.v,g.n)+' / '+g.n;
   if(!d) return;
   const more=d.price-closetSpendable();
-  w.className=more>0?'':'buy'+(reduce?' rm':'');
+  w.className=more>0?'':'buy'+(reduce?' rm':''); w.classList.toggle('week',d.week!==undefined);
   el('payFig').innerHTML='<div class="crumbFig idle rm"><div class="mb">'+MASCOT_SVG+'</div></div>';
   closetDress(el('payFig').querySelector('svg'),{head:'',face:'',neck:'',[d.slot]:d.id});
-  el('payTxt').textContent=d.name+' · '+(more>0?more+(more===1?' more cookie':' more cookies'):'get it!');
+  const t=el('payTxt');
+  if(d.week===undefined) t.textContent=d.name+' · '+(more>0?more+(more===1?' more cookie':' more cookies'):'get it!');
+  else { t.textContent=d.name+'\n'; t.append(Object.assign(document.createElement('small'),{textContent:'This week · '+(more>0?more+' more':'get it!')})); }   // (weekly hat) the name, and under it when and how much: beside the replay a 4-inch phone has room for about 14 letters a line
 }
 const payRefresh=()=>{ if(!el('overCard').hidden&&!el('payBox').hidden) paySettle(); };   // the card is back (the closet, the menu, an iCloud merge): the row may want something else now
 el('payWant').onclick=e=>{ e.stopPropagation(); paySettle(); const d=CFG.PAY_POINT&&payItem(); openCloset('over',d?d.id:''); };

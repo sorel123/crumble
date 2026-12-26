@@ -5367,7 +5367,7 @@ test('gift: the closet: a holiday item is locked with its month out of season, i
   await giftDayIs(page, '2026-12-20'); await page.evaluate(() => { gift.st = { last: '2026-12-20', run: 1, total: 1 }; }); assert.equal((await words()).santa, '🎁 In tomorrow\'s present');
   const r = await page.evaluate(() => CLOSET_SLOTS.map(s => { const row = [...document.querySelectorAll('.clTile')].map(b => closetDef(b.dataset.id)).filter(d => d.slot === s); return { kinds: row.map(d => d.feat ? 'f' : d.season ? 'h' : 'b').join(''), prices: row.filter(d => d.price).map(d => d.price) }; }));
   for (const g of r) { assert.match(g.kinds, /^b+h*f+$/); assert.deepEqual(g.prices, [...g.prices].sort((a, b) => a - b)); }
-  assert.deepEqual(await page.evaluate(() => CLOSET.filter(d => d.price > 15).map(d => [d.id, d.price])), [['cat', 18], ['flowers', 20], ['propeller', 24], ['phones', 28], ['unicorn', 34], ['stars', 16], ['tache', 22], ['medal', 26]]);
+  assert.deepEqual(await page.evaluate(() => CLOSET.filter(d => d.price > 15 && d.week === undefined).map(d => [d.id, d.price])), [['cat', 18], ['flowers', 20], ['propeller', 24], ['phones', 28], ['unicorn', 34], ['stars', 16], ['tache', 22], ['medal', 26]]);
   await page.click('.clTile[data-id="unicorn"]'); await page.click('.clTile[data-id="unicorn"]');
   assert.deepEqual(await page.evaluate(() => [closet.on.head, closet.spent]), ['unicorn', 34]);
 });
@@ -5764,6 +5764,136 @@ test('gift: the game-over card with the present waiting, the payout and Second c
     assert.equal(await page.evaluate(() => el('reviveNote').getClientRects().length > 0), size.height > 600, 'the note under Second chance: ' + tag);
   }
 });
+
+// (weekly hat) the closet's hat of the week. The day is set as the gift tests set it; 2026-01-05 is the Monday of week 0
+const WEEK_IDS = ['viking', 'frog', 'cone', 'nest', 'jester', 'mushroom', 'cupcake', 'donut'];
+const weekOn = async (page, key, jar = 0, fin = 1) => { await giftDayIs(page, key); await page.evaluate(([jar, fin]) => { CFG.WEEK_HAT = true; dare.st.cookies = jar; saveDares(); stats.fin = fin; stats.games = stats.ends = fin ? 5 : 0; closetSyncDot(); }, [jar, fin]); };
+const headRow = page => page.evaluate(() => { openCloset('home'); return [...document.querySelectorAll('.closetGrid')[0].children].map(b => b.dataset.id); });
+const weekTile = page => page.evaluate(() => { const b = document.querySelector('.clTile'), i = b.querySelector('i'); return [b.dataset.id, b.classList.contains('week'), i && i.textContent, b.querySelector('span').textContent]; });
+
+test('weekly hat: on in the game as shipped, off for the older tests; eight hats for the head, a week each, 20 cookies', async ({ page }) => {
+  assert.deepEqual(await page.evaluate(() => [window.__weekDefault, CFG.WEEK_HAT]), [true, false]);
+  assert.deepEqual(await page.evaluate(() => CLOSET.filter(d => d.week !== undefined).map(d => [d.id, d.week, d.slot, d.price])), WEEK_IDS.map((id, k) => [id, k, 'head', 20]));
+  assert.ok(await page.evaluate(() => DEV_TOGGLES.some(t => t[0] === 'WEEK_HAT')), 'a row in the admin panel');
+});
+
+test('weekly hat: the shelf: turns over on Monday, one of eight in turn, days left 7 to 1, across summer time and before 2026 too', async ({ page }) => {
+  const at = keys => page.evaluate(keys => { CFG.WEEK_HAT = true; return keys.map(k => [weekNo(k), weekHat(k).id, weekLeft(k)]); }, keys);
+  assert.deepEqual(await at(['2026-01-05', '2026-01-06', '2026-01-11', '2026-01-12', '2026-02-23', '2026-03-01', '2026-03-02']),
+    [[0, 'viking', 7], [0, 'viking', 6], [0, 'viking', 1], [1, 'frog', 7], [7, 'donut', 7], [7, 'donut', 1], [8, 'viking', 7]]);
+  assert.deepEqual(await at(['2026-01-04', '2025-12-29', '2025-12-28', '2025-11-10', '2025-11-09']), [[-1, 'donut', 1], [-1, 'donut', 7], [-2, 'cupcake', 1], [-8, 'viking', 7], [-9, 'donut', 1]], 'before the first Monday');
+  const bad = await page.evaluate(() => { const out = []; for (let i = 0, k = '2025-06-02'; i < 800; i++, k = addDays(k, 1)) { const dow = (new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)).getDay() + 6) % 7; if (weekLeft(k) !== 7 - dow || weekNo(addDays(k, 1)) - weekNo(k) !== (dow === 6 ? 1 : 0)) out.push(k); } return out; });
+  assert.deepEqual(bad, [], 'every day for two years');
+});
+
+test('weekly hat: switched off, one the player does not own is nowhere; one already bought stays wearable', async ({ page }) => {
+  await weekOn(page, '2026-01-06', 99); await page.evaluate(() => { CFG.WEEK_HAT = false; closet.own = new Set(['frog']); closet.seen = new Set(CLOSET.map(d => d.id)); closetSyncDot(); });
+  assert.deepEqual(await page.evaluate(() => [weekHat(), closetCanBuy('viking'), closetBuy('viking'), closetNew().includes('viking'), el('startCloset').classList.contains('dot')]), [null, false, false, false, false]);
+  assert.deepEqual((await headRow(page)).filter(id => WEEK_IDS.includes(id)), ['frog']);
+  assert.equal(await page.evaluate(() => { closet.own = new Set(CLOSET.filter(d => d.price > 0 && d.price < 20).map(d => d.id)); return payItem().id; }), 'flowers', 'nor on the game-over card');
+  await page.evaluate(() => { closet.own = new Set(['frog']); renderCloset(); }); await page.click('.clTile[data-id="frog"]');
+  assert.deepEqual(await page.evaluate(() => [closet.on.head, document.querySelectorAll('.clTile i').length]), ['frog', 0]);
+});
+
+test('weekly hat: it is the first tile of the Head row, with the days it has left on a badge: 7 on Monday, "Last day" on Sunday; tapped too dear, Crumb says when it leaves', async ({ page }) => {
+  await weekOn(page, '2026-01-13', 12);
+  const row = await headRow(page);
+  assert.deepEqual(row.filter(id => WEEK_IDS.includes(id)), ['frog'], 'only this week\'s'); assert.deepEqual(row.slice(0, 3), ['frog', 'party', 'beanie']);
+  assert.deepEqual(await weekTile(page), ['frog', true, '6 days left', '🍪 20 · 8 more']);
+  await page.click('.clTile.week'); assert.equal(await page.textContent('#closetSay'), '8 more cookies. here till sunday.');
+  await page.click('.clTile[data-id="cat"]'); assert.equal(await page.textContent('#closetSay'), '6 more cookies. go win a dare.', 'the others as before');
+  for (const [key, jar, badge, say] of [['2026-01-12', 19, '7 days left', '1 more cookie. here till sunday.'], ['2026-01-17', 12, '2 days left', '8 more cookies. here till sunday.'], ['2026-01-18', 12, 'Last day', '8 more cookies. last day.']]) {
+    await weekOn(page, key, jar); await headRow(page); assert.equal((await weekTile(page))[2], badge);
+    await page.click('.clTile.week'); assert.equal(await page.textContent('#closetSay'), say);
+  }
+});
+
+test('weekly hat: two taps buy it like any item: 20 cookies, on at once, saved, in the iCloud copy, there after a reload and on a second phone', async ({ page, errors }) => {
+  await weekOn(page, '2026-01-06', 25); await headRow(page);
+  await page.click('.clTile.week'); assert.deepEqual(await weekTile(page), ['viking', true, '6 days left', 'Get it · 20 cookies']);
+  assert.equal(await page.evaluate(() => closet.spent), 0, 'the first tap only asks');
+  await page.click('.clTile.week');
+  let v = await closetView(page);
+  assert.deepEqual([v.own, v.on.head, v.spent, v.spend, v.cookies, v.saved.own, v.saved.on.head], [['viking'], 'viking', 20, 5, 25, ['viking'], 'viking']);
+  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.clTile.week').length, !!document.querySelector('.clTile[data-id="viking"]'), !!closet.big.querySelector('.cl-viking'), !!masc.el.querySelector('.cl-viking')]), [0, true, true, true], 'no badge once it is the player\'s, and he wears it');
+  const blob = await page.evaluate(() => JSON.parse(JSON.stringify(cloudBlob()))); assert.deepEqual([blob.closet.own, blob.closet.spent], [['viking'], 20]);
+  await page.reload(); await page.waitForFunction(() => typeof closet !== 'undefined' && !!closet.met);
+  v = await closetView(page); assert.deepEqual([v.own, v.on.head, v.spent], [['viking'], 'viking', 20]);
+  await page.evaluate(blob => { closet.own = new Set(); closet.on = { head: '', face: '', neck: '' }; closet.spent = 0; closet.ot = 0; cloudMerge(blob); }, blob);
+  v = await closetView(page); assert.deepEqual([v.own, v.on.head, v.spent], [['viking'], 'viking', 20], 'merged in, weeks later too');
+  assert.deepEqual(errors, []);
+});
+
+test('weekly hat: off the shelf it cannot be bought, a tile left up past Sunday midnight included; one already bought is listed by price and worn', async ({ page }) => {
+  await weekOn(page, '2026-01-18', 99);
+  assert.deepEqual(await page.evaluate(ids => ids.filter(id => closetCanBuy(id)), WEEK_IDS), ['frog']);
+  assert.deepEqual(await page.evaluate(() => [closetBuy('cone'), closetBuy('viking'), closet.spent, closet.own.size]), [false, false, 0, 0]);
+  await headRow(page); await page.click('.clTile.week'); await giftDayIs(page, '2026-01-19'); await page.click('.clTile.week');
+  assert.deepEqual(await page.evaluate(() => [closet.own.size, closet.spent, el('closetSay').textContent, document.querySelector('.clTile').dataset.id]), [0, 0, 'too late. it left.', 'cone'], 'the second tap came on Monday');
+  await page.evaluate(() => { closet.own = new Set(['frog']); });
+  const row = await headRow(page), prices = await page.evaluate(ids => ids.map(id => closetDef(id).price).filter(Boolean), row.slice(1));
+  assert.equal(row[0], 'cone'); assert.ok(row.includes('frog')); assert.deepEqual(prices, [...prices].sort((a, b) => a - b));
+  await page.click('.clTile[data-id="frog"]'); assert.equal(await page.evaluate(() => closet.on.head), 'frog');
+});
+
+test('weekly hat: the dot: this week\'s hat not looked at yet, affordable or not, once a game is finished; the closet clears it, a new week and the same hat eight weeks on bring it back', async ({ page }) => {
+  const dot = () => page.evaluate(() => { closetSyncDot(); return ['startCloset', 'menuCloset'].map(id => +el(id).classList.contains('dot')).join(''); });
+  const look = () => page.evaluate(() => { openCloset('home'); closeCloset(); });
+  await weekOn(page, '2026-01-06', 0, 0); assert.equal(await dot(), '00', 'no finished game yet');
+  await page.evaluate(() => { stats.fin = 1; }); assert.equal(await dot(), '11', 'too dear, and still news');
+  assert.deepEqual(await page.evaluate(() => closetNew()), [], 'not something the player can get: Crumb says nothing');
+  await look(); assert.equal(await dot(), '00');
+  await page.reload(); await page.waitForFunction(() => typeof closet !== 'undefined' && !!closet.met);
+  await weekOn(page, '2026-01-11'); assert.equal(await dot(), '00', 'seen for the whole week, across a reload');
+  await weekOn(page, '2026-01-12'); assert.equal(await dot(), '11', 'Monday'); await look(); assert.equal(await dot(), '00');
+  await weekOn(page, '2026-03-03'); await page.evaluate(() => { closet.seen.add('viking'); }); assert.equal(await dot(), '11', 'the first hat again, eight weeks on');
+  await page.evaluate(() => { closet.own.add('viking'); }); assert.equal(await dot(), '00', 'already bought: no news');
+  await page.evaluate(() => { localStorage.setItem('crumble.closet', JSON.stringify({ v: 1, own: [], on: {}, spent: 0, ot: 0, seen: [], wk: 'x' })); closet.wk = null; closet.own.clear(); loadCloset(); });
+  assert.deepEqual([await page.evaluate(() => closet.wk), await dot()], [null, '11'], 'a bad marker is dropped');
+});
+
+test('weekly hat: the game-over card: in its place by price and first among equals; before everything once the player can afford it; the row says "This week" and a tap opens the closet at it', async ({ page }) => {
+  await payRun(page); await weekOn(page, '2026-01-13', 1);
+  assert.equal(await page.evaluate(() => payItem().id), 'party', 'cheaper ones first while it is too dear');
+  await page.evaluate(() => { closet.own = new Set(CLOSET.filter(d => d.price > 0 && d.price < 20).map(d => d.id)); dare.st.cookies = 15; });
+  await payOver(page, { n: 3, l: 3 });
+  let v = await payView(page); assert.deepEqual([v.want, v.buy], ['Frog hat\nThis week · 5 more', false], 'before the flower crown, also 20');
+  await page.evaluate(() => { closet.own = new Set(); dare.st.cookies = 20; });
+  await payOver(page, { n: 3, l: 3 });
+  v = await payView(page); assert.deepEqual([v.want, v.buy], ['Frog hat\nThis week · get it!', true], 'before the cheap ones too');
+  assert.ok(await page.evaluate(() => !!document.querySelector('#payFig .cl-frog')));
+  await page.click('#payWant', { force: true });
+  assert.deepEqual(await page.evaluate(() => [el('closetCard').hidden, closet.armed]), [false, 'frog']);
+  await page.click('.clTile[data-id="frog"]'); assert.equal(await page.evaluate(() => closet.on.head), 'frog', 'one tap');
+  await page.click('#closetBack');
+  v = await payView(page); assert.deepEqual([v.want, await page.evaluate(() => el('payWant').classList.contains('week'))], ['Party hat · 2 more cookies', false], 'back to the usual row');
+});
+
+for (const [w, h] of [[320, 568], [390, 844]]) test(`weekly hat: at ${w}x${h} every one of the eight dresses him, no taller than the tallest hat and inside its tile; the badge, the words and the game-over row fit`, async ({ page, errors }) => {
+  await payRun(page);
+  for (let k = 0; k < 8; k++) {
+    await weekOn(page, await page.evaluate(k => addDays('2026-01-05', k * 7), k), 0);
+    const r = await page.evaluate(() => {
+      const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }, words = e => { const q = document.createRange(); q.selectNodeContents(e); return R(q); }, lines = e => { const q = document.createRange(); q.selectNodeContents(e); return q.getClientRects().length; };
+      openCloset('home'); const t = document.querySelector('.clTile'), svg = t.querySelector('svg'), bb = svg.querySelector('.cl-head').getBBox();
+      const out = { id: t.dataset.id, shelf: weekHat().id, bb: [bb.x, bb.y, bb.x + bb.width, bb.y + bb.height], tile: R(t), art: R(svg.querySelector('.cl-head')), badge: R(t.querySelector('i')), badgeLines: lines(t.querySelector('i')), name: words(t.querySelector('b')), status: words(t.querySelector('span')),
+        tall: Math.min(...['wizard', 'unicorn'].map(id => { closetDress(svg, { head: id, face: '', neck: '' }); return svg.querySelector('.cl-head').getBBox().y; })) };
+      dare.st.cookies = 20; closetTap(out.id); out.armedTile = R(document.querySelector('.clTile')); out.armed = words(document.querySelector('.clTile span')); closeCloset();
+      closet.own.add(out.id); closetPut(out.id, true); out.worn = [masc.el, closet.big].map(e => !!e.querySelector('.cl-' + out.id)); closet.own = new Set(CLOSET.filter(d => d.price > 0 && d.price < 20).map(d => d.id)); closetPut(out.id, false);
+      out.rows = []; return out; });
+    for (const jar of [0, 20]) {
+      await page.evaluate(jar => { dare.st.cookies = jar; tl.f = [0, 1, 2, 3, 4].map(i => '0'.repeat(i * 3) + '.'.repeat(64 - i * 3)); }, jar); await payOver(page, { n: 3, l: 3 });
+      r.rows.push(await page.evaluate(() => { payStop(); el('payWant').style.animation = 'none'; const w = el('payWant').getBoundingClientRect(), t = el('payTxt'); return { tl: !el('tlBoard').hidden, scroll: el('overCard').scrollHeight - el('overCard').clientHeight, lines: [t.firstChild, t.lastChild].map(n => { const q = document.createRange(); q.selectNodeContents(n); const b = q.getBoundingClientRect(); return [q.getClientRects().length, b.left > w.left && b.right < w.right - 2]; }) }; }));
+    }
+    const tag = JSON.stringify(r), inside = (a, b, up = 0) => a[0] >= b[0] && a[1] >= b[1] - up && a[2] <= b[2] && a[3] <= b[3];
+    assert.deepEqual([r.id, r.shelf, r.worn], [WEEK_IDS[k], WEEK_IDS[k], [true, true]], tag);
+    assert.ok(r.bb[1] >= r.tall && r.bb[0] >= 0 && r.bb[2] <= 48.8 && r.bb[3] <= 16, 'its height, its width and its brim, clear of the eyes: ' + tag);
+    assert.ok(inside(r.art, r.tile) && inside(r.name, r.tile) && inside(r.status, r.tile) && inside(r.armed, r.armedTile), 'inside the tile: ' + tag);
+    assert.ok(inside(r.badge, r.tile, 10) && r.badgeLines === 1, 'the badge sits on the tile\'s top edge: ' + tag);
+    for (const o of r.rows) { assert.ok(o.tl && o.scroll <= 0, 'beside the replay, and the card does not scroll: ' + tag); assert.deepEqual(o.lines, [[1, true], [1, true]], 'the name and "This week" on a line each: ' + tag); }
+  }
+  assert.deepEqual(errors, []);
+}, { viewport: { width: w, height: h } });
 
 // ── Avalanche (js/avalanche.js) ──
 const AVA_ROWS = ['01111111', '10000000', '11100000', '00011100', '00000011', '11011000', '00100111', '10110110'];
