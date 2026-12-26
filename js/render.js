@@ -38,9 +38,10 @@ function drawStar(x,cx,cy,R,shiny){
   x.strokeStyle=shiny?'rgba(255,255,255,.95)':'rgba(120,90,170,.3)'; x.stroke();
 }
 // face motif: a plain translucent stamp, same on every skin/colour so it never fights the gem underneath
-function stampMotif(cv,size,motif){
+// at: a look's own spot for it, [x, y, size] (a creature wears it on the forehead, a donut in its hole, a jelly clear of its shine)
+function stampMotif(cv,size,motif,at=[.5,.5,1]){
   if(motif==='none') return;
-  const x=cv.getContext('2d'), cx=size/2, cy=size/2, R=size*0.24;
+  const x=cv.getContext('2d'), cx=size*at[0], cy=size*at[1], R=size*0.24*at[2];
   x.save();
   x.globalAlpha=.55; x.fillStyle='rgba(255,255,255,.92)';
   x.strokeStyle='rgba(0,0,0,.22)'; x.lineWidth=Math.max(1,size*0.02);
@@ -311,8 +312,101 @@ function stormTile(size,g){
   x.strokeStyle=L(22); x.lineWidth=Math.max(1,size*0.03); x.stroke();
   return cv;
 }
+// ─── (gem looks) the three bought with cookies (`price`), sold in Crumb's closet. Drawn round, but each fills nearly all of its cell.
+// a rounded square as a closed line of points: R from the middle to a side, k a wave on it (icing), n how square it is
+function puffPath(x,cx,cy,R,n,k=0,ph=0){
+  x.beginPath();
+  for(let i=0;i<72;i++){
+    const a=i*Math.PI/36, c=Math.cos(a), s=Math.sin(a), r=R*(1+k*Math.sin(a*7+ph))/Math.pow(Math.pow(Math.abs(c),n)+Math.pow(Math.abs(s),n),1/n);
+    i?x.lineTo(cx+c*r,cy+s*r):x.moveTo(cx+c*r,cy+s*r);
+  }
+  x.closePath();
+}
+// Donuts: a baked ring, icing in the gem's colour with sprinkles, and a real hole: the board shows through it.
+const SPRINKLES=[[-2.62,.4,'#fff'],[-1.95,1.5,'#FFF0A0'],[-1.05,.2,'#fff'],[-.3,1.9,'#C8F4FF'],[.42,.7,'#FFF0A0'],[1.12,2.5,'#fff'],[1.9,.5,'#C8F4FF'],[2.7,1.6,'#FFF0A0']];   // [where on the ring, its turn, its colour]
+function donutTile(size,g){
+  const {cv,x}=newTile(size);
+  const L=d=>`hsl(${g.h} ${g.s}% ${clamp((g.star?90:59)+d,8,97)}%)`;
+  const c=size/2, R=size*0.485, tint=(y0,y1,a,b)=>{ const gr=x.createLinearGradient(0,y0,0,y1); gr.addColorStop(0,a); gr.addColorStop(1,b); return gr; };
+  puffPath(x,c,c,R,2.5); x.fillStyle=tint(0,size,'hsl(33 66% 62%)','hsl(24 58% 38%)'); x.fill();                 // the dough
+  puffPath(x,c,c+size*0.012,R*0.93,2.5,.022,.6); x.fillStyle=L(-24); x.fill();                                    // the icing's own thickness, under it
+  puffPath(x,c,c-size*0.012,R*0.92,2.5,.022,.6); x.fillStyle=tint(size*.05,size*.95,L(9),L(-5)); x.fill();
+  x.lineCap='round'; x.strokeStyle='#fff'; x.lineWidth=size*0.055; x.globalAlpha=g.gold?.85:.6;                   // the shine, along the top left
+  x.beginPath(); x.arc(c,c,R*0.76,-2.75,-1.95); x.stroke(); x.beginPath(); x.arc(c,c,R*0.76,-1.72,-1.66); x.stroke(); x.globalAlpha=1;
+  x.lineWidth=size*0.052;
+  for(const [a,t,col] of SPRINKLES){
+    const q=R*(g.star?.8:.62), px=c+Math.cos(a)*q, py=c+Math.sin(a)*q, dx=Math.cos(t)*size*0.034, dy=Math.sin(t)*size*0.034;
+    x.strokeStyle=L(-26); x.beginPath(); x.moveTo(px-dx,py-dy+size*.016); x.lineTo(px+dx,py+dy+size*.016); x.stroke();
+    x.strokeStyle=col; x.beginPath(); x.moveTo(px-dx,py-dy); x.lineTo(px+dx,py+dy); x.stroke();
+  }
+  if(g.star) drawStar(x,c,c,size*0.31,true);                                                                     // the star gem: the star fills the hole
+  else {
+    x.beginPath(); x.arc(c,c,R*0.36,0,6.283); x.fillStyle=L(-24); x.fill();                                     // the hole: icing edge, dough, then nothing
+    x.beginPath(); x.arc(c,c+size*.012,R*0.33,0,6.283); x.fillStyle=tint(c-R*.33,c+R*.33,'hsl(24 55% 34%)','hsl(33 66% 62%)'); x.fill();
+    x.globalCompositeOperation='destination-out'; x.beginPath(); x.arc(c,c,R*0.25,0,6.283); x.fill(); x.globalCompositeOperation='source-over';
+  }
+  return cv;
+}
+// Jelly: a gumdrop, flat at the foot and domed on top; a little of the board shows through, light pools low in it, one bright highlight.
+function jellyTile(size,g){
+  const {cv,x}=newTile(size);
+  const L=(d,a=1)=>`hsla(${g.h} ${g.s}% ${clamp((g.star?86:57)+d,8,97)}% / ${a})`;
+  const p=size*0.025, S=size-p*2, r=S*0.2, b=p+S, e=p+S, c=size/2;
+  const drop=()=>{ x.beginPath(); x.moveTo(p+r,b); x.lineTo(e-r,b); x.quadraticCurveTo(e,b,e,b-r);
+    x.bezierCurveTo(e,p+S*.2,e-S*.14,p,c,p); x.bezierCurveTo(p+S*.14,p,p,p+S*.2,p,b-r); x.quadraticCurveTo(p,b,p+r,b); x.closePath(); };
+  drop();
+  const gr=x.createLinearGradient(0,p,0,b); gr.addColorStop(0,L(8,.98)); gr.addColorStop(.5,L(1,.94)); gr.addColorStop(1,L(4,.89)); x.fillStyle=gr; x.fill();
+  x.save(); drop(); x.clip();
+  const pool=x.createRadialGradient(c,b-S*.14,0,c,b-S*.14,S*.52); pool.addColorStop(0,L(20,.65)); pool.addColorStop(1,L(20,0));
+  x.fillStyle=pool; x.fillRect(0,0,size,size);
+  if(g.star) drawStar(x,c+S*.03,c+S*.1,S*0.32,true);
+  drop(); x.strokeStyle=L(-20,.75); x.lineWidth=size*0.09; x.stroke();                                          // half of it is clipped: a darker skin just inside the edge
+  x.restore();
+  x.lineCap='round'; x.strokeStyle='#fff'; x.globalAlpha=.92; x.lineWidth=S*0.1;                                // the highlight
+  x.beginPath(); x.moveTo(p+S*.2,p+S*.42); x.quadraticCurveTo(p+S*.23,p+S*.22,p+S*.4,p+S*.16); x.stroke();
+  x.globalAlpha=.4; x.lineWidth=S*0.05; x.beginPath(); x.moveTo(p+S*.62,b-S*.12); x.quadraticCurveTo(e-S*.16,b-S*.13,e-S*.13,b-S*.3); x.stroke();
+  x.globalAlpha=1;
+  return cv;
+}
+// Buddies: a soft creature with little ears, and a face of its own for every colour: glad, goofy, sleepy, startled, grumpy, winking.
+// The gold one beams with its eyes shut; the star gem's face is on the star. Small tiles (the tray) leave out the fine parts.
+// plain: no face (the home logo's tiles carry a letter there).
+function buddyTile(size,g,plain){
+  const {cv,x}=newTile(size), who=GEMS.indexOf(g), small=size<34, ink='#2B1838';
+  const L=d=>`hsl(${g.h} ${g.s}% ${clamp((g.star?88:60)+d,8,97)}%)`;
+  x.save(); x.scale(size,size); x.lineCap='round'; x.lineJoin='round';                                            // from here on the tile is 1 by 1
+  const oval=(px,py,rx,ry,col)=>{ x.beginPath(); x.ellipse(px,py,rx,ry,0,0,6.283); x.fillStyle=col; x.fill(); };
+  const line=(w,col,...q)=>{ x.beginPath(); x.moveTo(q[0],q[1]); q.length>4?x.quadraticCurveTo(q[2],q[3],q[4],q[5]):x.lineTo(q[2],q[3]); x.lineWidth=w; x.strokeStyle=col; x.stroke(); };
+  for(const s of [-1,1]){ oval(.5+s*.32,.165,.145,.145,L(-13)); oval(.5+s*.32,.175,.075,.08,L(16)); }             // the ears
+  const body=()=>puffPath(x,.5,.525,.455,3.4);
+  body(); const gr=x.createLinearGradient(0,.07,0,.98); gr.addColorStop(0,L(11)); gr.addColorStop(.55,L(0)); gr.addColorStop(1,L(-13)); x.fillStyle=gr; x.fill();
+  x.save(); body(); x.clip(); x.strokeStyle=L(-20); x.lineWidth=.05; body(); x.stroke();
+  x.globalAlpha=.35; oval(.5,.14,.27,.055,'#fff'); x.restore();
+  if(plain){ x.restore(); return cv; }
+  if(g.star){                                                                                                     // the star gem
+    x.save(); x.scale(1/size,1/size); drawStar(x,size*.5,size*.54,size*.4,true); x.restore();
+    oval(.41,.52,.042,.055,ink); oval(.59,.52,.042,.055,ink); line(.04,ink,.43,.63,.5,.7,.57,.63);
+    x.restore(); return cv;
+  }
+  const eye=(px,rx,ry,dx=0,dy=0,pr=.075)=>{ oval(px,.46,rx,ry,'#fff'); oval(px+dx,.46+dy,pr,pr*1.12,ink); if(!small) oval(px+dx-.022,.46+dy-.03,.024,.024,'#fff'); };
+  const grin=(w,h,y)=>{ x.beginPath(); x.moveTo(.5-w,y); x.quadraticCurveTo(.5,y+.03,.5+w,y); x.quadraticCurveTo(.5+w*.9,y+h,.5,y+h); x.quadraticCurveTo(.5-w*.9,y+h,.5-w,y); x.closePath(); };
+  const lw=small?.06:.048;
+  if(!g.gold||!small) for(const s of [-1,1]) oval(.5+s*.315,.635,.07,.045,`hsla(${g.gold?20:345} 95% 70% / .55)`);   // blush
+  if(who===0){ eye(.32,.115,.135,.015,.01); eye(.68,.115,.135,-.015,.01); grin(.15,.19,.65); x.fillStyle=ink; x.fill(); if(!small){ x.save(); x.clip(); oval(.5,.84,.1,.07,'#FF7F92'); x.restore(); } }
+  else if(who===1){ eye(.32,.115,.135,.03,-.03); eye(.68,.13,.15,-.03,-.03); grin(.2,.17,.66); x.fillStyle='#fff'; x.fill(); x.lineWidth=lw*.8; x.strokeStyle=ink; x.stroke(); if(!small) line(.03,ink,.5,.675,.5,.82); }
+  else if(who===2){ for(const px of [.32,.68]){ x.save(); x.beginPath(); x.rect(px-.16,.465,.32,.2); x.clip(); eye(px,.12,.125,0,.03); x.restore(); line(lw,ink,px-.125,.465,px,.48,px+.125,.465); } line(lw,ink,.42,.725,.5,.7,.58,.725); }
+  else if(who===3){ eye(.31,.135,.16,0,0,.055); eye(.69,.135,.16,0,0,.055); oval(.5,.755,.075,.09,ink); if(!small) oval(.5,.795,.045,.035,'#FF7F92'); }
+  else if(who===4){
+    for(const s of [-1,1]){ x.save(); x.beginPath(); x.moveTo(.5+s*.03,.46); x.lineTo(.5+s*.36,.32); x.lineTo(.5+s*.36,.7); x.lineTo(.5+s*.03,.7); x.closePath(); x.clip(); eye(.5+s*.18,.115,.12,-s*.03,.02); x.restore(); line(lw*1.25,ink,.5+s*.06,.45,.5+s*.31,.34); }   // the brow cuts the eye
+    line(lw,ink,.4,.775,.5,.68,.6,.775);
+  }
+  else if(who===5){ eye(.32,.12,.14,.02,0); line(lw*1.15,ink,.57,.48,.68,.38,.79,.48); line(lw,ink,.38,.69,.52,.8,.64,.665); if(!small){ x.beginPath(); x.ellipse(.555,.765,.05,.062,-.25,0,6.283); x.fillStyle='#FF7F92'; x.fill(); x.lineWidth=.022; x.strokeStyle=ink; x.stroke(); } }
+  else { line(lw*1.15,ink,.21,.49,.32,.36,.43,.49); line(lw*1.15,ink,.57,.49,.68,.36,.79,.49); grin(.17,.2,.62); x.fillStyle=ink; x.fill(); if(!small){ x.save(); x.clip(); oval(.5,.82,.1,.07,'#FF7F92'); x.restore(); } }
+  x.restore(); return cv;
+}
 // unlock: the best score that opens it. (pay) Was 4,000 to 25,000, all passed in the first minute of a first game; now a ladder of a few
 // evenings. A skin already open stays open: the set is saved (ui.js `unlocked`), this is only asked for the ones that are not in it
+// price: (gem looks) cookies instead of a score; no `unlock`, so no score ever opens it. Bought in the closet (closet.js), then in the same set
 const SKINS=[
   {id:'jewel', name:'Jewels', render:jewelTile, unlock:0},
   {id:'blocks',name:'Blocks', render:blockTile, unlock:0},
@@ -321,6 +415,9 @@ const SKINS=[
   {id:'glass', name:'Glass',  render:glassTile, unlock:7500*SCORE_SCALE},
   {id:'neon',  name:'Neon',   render:neonTile,  unlock:15000*SCORE_SCALE},
   {id:'pixel', name:'Pixel',  render:pixelTile, unlock:30000*SCORE_SCALE},
+  {id:'donuts', name:'Donuts',  render:donutTile, price:40, motifAt:[.5,.5,.5]},
+  {id:'jelly',  name:'Jelly',   render:jellyTile, price:60, motifAt:[.53,.59,.9]},
+  {id:'buddies',name:'Buddies', render:buddyTile, logo:(size,g)=>buddyTile(size,g,true), price:90, motifAt:[.5,.2,.55]},   // logo: the tile under a letter of the home logo, where the look's own would fight the letter
   {id:'rainbow',  name:'Rainbow',    render:rainbowTile,   unlock:0, event:true},
   {id:'goldvault',name:'Gold Vault', render:goldVaultTile, unlock:0, event:true},
   {id:'volcano',  name:'Volcano',    render:volcanoTile,   unlock:0, event:true},
@@ -343,8 +440,8 @@ function buildCache(){
     const skin=SKINS.find(s=>s.id===curSkin)||SKINS[0];
     t={big:GEMS.map(g=>skin.render(cell,g)), small:GEMS.map(g=>skin.render(trayCell,g))};
     if(CFG.MOTIF!=='none'){
-      t.big.forEach(cv=>stampMotif(cv,cell,CFG.MOTIF));
-      t.small.forEach(cv=>stampMotif(cv,trayCell,CFG.MOTIF));
+      t.big.forEach(cv=>stampMotif(cv,cell,CFG.MOTIF,skin.motifAt));
+      t.small.forEach(cv=>stampMotif(cv,trayCell,CFG.MOTIF,skin.motifAt));
     }
     TILES.set(key,t);
   }

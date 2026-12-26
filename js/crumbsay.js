@@ -46,6 +46,7 @@ const SAY={
   closetOn:["I look ridiculous.","...fine. I like it.","don't tell anyone.","this was your idea.","is this a look? it's a look."],
   closetOff:["finally.","free at last.","...I kind of miss it."],
   closetBuy:["you spent cookies on THIS?","worth every crumb.","ok. it's mine now."],
+  gemOn:["ooh. new gems.","fine. those are nice.","I can work with these.","they look tasty. just saying."],   // (gem looks) a gem look picked in the closet
   closetNew:["there's something new in my closet."],
   hint:["pull me back and let go!"],
   sputter:["one more miss and it's gone.","careful."],

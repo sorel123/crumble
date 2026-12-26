@@ -60,10 +60,10 @@ function loadSkinSave(){
   }catch(e){}
   const hm=new URLSearchParams(location.search).get('home'); if(hm==='4'||hm==='9') CFG.HOME_SIMPLE=hm==='4';   // ?home=4|9 beats the saved switch for this visit
 }
-// call whenever `best` changes; returns the names of any skins newly earned
+// call whenever `best` changes; returns the names of any skins newly earned (never a priced one: those are only bought)
 function checkUnlocks(){
   const news=[];
-  for(const s of PICKABLE_SKINS) if(!unlocked.has(s.id) && best>=s.unlock){ unlocked.add(s.id); news.push(s.name); }
+  for(const s of PICKABLE_SKINS) if(!s.price && !unlocked.has(s.id) && best>=s.unlock){ unlocked.add(s.id); news.push(s.name); }
   if(news.length){ saveSkinSave(); renderSkins(); if(el('lookGrid').children.length) renderLooks(); }
   return news;
 }
@@ -83,8 +83,9 @@ function renderSkins(){
   el('skinGrid').querySelectorAll('button').forEach(b=>{
     const s=SKINS.find(x=>x.id===b.dataset.id), ok=isUnlocked(s.id);
     b.disabled=!ok; b.setAttribute('aria-pressed',String(CFG.STYLE===s.id));
+    b.hidden=!!s.price&&!ok&&!CFG.GEM_SHOP;             // (gem looks) not for sale: not listed
     const old=b.querySelector('.lock'); if(old) old.remove();
-    if(!ok){ const l=document.createElement('span'); l.className='lock'; l.textContent=s.unlock+' pts'; b.append(l); }
+    if(!ok){ const l=document.createElement('span'); l.className='lock'; l.textContent=s.price?'🍪 '+s.price:s.unlock+' pts'; b.append(l); }
   });
 }
 function renderMotifs(){
@@ -161,7 +162,7 @@ function lookPreview(cv,l){            // a little board in the look's own sky, 
   const m=S*.12, bw=S-m*2, n=5, c=bw/n;
   x.fillStyle=t.light?t.panel:'rgba(0,0,0,.34)'; roundPath(x,m,m,bw,bw,S*.07); x.fill();
   const skin=SKINS.find(k=>k.id===l.style)||SKINS[0], tiles=GEMS.slice(0,6).map(gm=>{
-    const tc=skin.render(c,gm); if(l.motif!=='none') stampMotif(tc,c,l.motif); return tc; });
+    const tc=skin.render(c,gm); if(l.motif!=='none') stampMotif(tc,c,l.motif,skin.motifAt); return tc; });
   const pat=[[0,0,1,1,0],[0,2,2,1,0],[3,2,0,0,4],[3,0,0,4,4],[5,5,5,0,0]];
   pat.forEach((row,r)=>row.forEach((k,col)=>{
     if(!k && (r+col)%2===0) return;                            // empty cells stay slots

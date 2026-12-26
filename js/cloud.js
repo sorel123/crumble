@@ -145,7 +145,7 @@ function cloudMerge(o){
 function cloudApply(){
   saveStats(); saveGoals(); saveAdv(); saveSkinSave(); saveChal(); saveDares(); saveLab(); dare.jarShown=dare.st.cookies; saveCloset(); closetDressAll(); saveGift();
   try{ localStorage.setItem(DAILY_STORE,JSON.stringify({v:1,d:daily.d})); }catch(e){}
-  checkUnlocks(); checkGoals(false); gcSync(); syncHud();
+  checkUnlocks(); renderSkins(); checkGoals(false); gcSync(); syncHud();
   if(!el('menuCard').hidden) openMenu();
   if(hero.card) homeView(hero.card);                  // (simple home) a game finished on the other phone brings the Daily
   if(!el('goalsCard').hidden) renderGoals();

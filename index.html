@@ -456,6 +456,8 @@
   #payWant:active{transform:scale(.97)}
   #payWant.buy{border-color:var(--gold);color:var(--gold);animation:payPulse 1.1s ease-in-out infinite alternate}
   #payWant.buy.rm{animation:none}
+  #payWant.week{gap:6px;padding-left:6px;padding-right:6px}
+  #payWant.week small{display:block;font-size:10.5px;opacity:.9;white-space:nowrap}   /* this week's hat: its name, and under it "This week · get it!" */
   @keyframes payPulse{to{transform:scale(1.035)}}
   #payFig{flex:none;width:32px;height:32px;margin-top:4px}
   #payFig .crumbFig{width:100%;height:100%}
@@ -491,6 +493,7 @@
         display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
   .skin-btn[aria-pressed="true"]{background:var(--sel-bg);border-color:var(--gold);color:var(--sel-fg)}
   .skin-btn:disabled{opacity:.4;cursor:not-allowed}
+  .skin-btn[hidden]{display:none}
   .skin-btn .lock{font-size:10px;font-weight:600;opacity:.85}
   .motifs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
   .motifs button{font-family:var(--font);font-size:12.5px;font-weight:600;color:var(--fg);
@@ -514,6 +517,7 @@
             margin-top:4px;padding-top:10px;border-top:1px solid var(--divider)}
   .setgroup:first-child{margin-top:0;padding-top:0;border-top:0}
   .section-lbl{align-self:flex-start;margin:-4px 0 -6px 2px}
+  .adv .section-lbl{margin:10px 2px 5px;text-align:left}   /* inside Advanced nothing spaces the rows but their own margins: the heading stood on the buttons under it */
   #setList .togpair{align-self:stretch;display:flex;gap:18px}
   #setList .togpair .tog{flex:1;gap:8px}
   #setList .tog{align-self:stretch;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:600;padding:4px 2px}
@@ -585,6 +589,11 @@
     font:600 13px/1.25 var(--font);color:#3A2010;background:#FFF6E3;border:1.5px solid #6E4220;box-shadow:0 2px 0 rgba(0,0,0,.25);transform-origin:0 100%}
   #closetSay[hidden]{display:none}
   .closetJar{font-size:15px;font-weight:700;color:var(--gold);flex:none}
+  .closetBar{display:flex;align-items:center;justify-content:center;gap:10px;flex:none;max-width:100%}
+  #closetJump{position:relative;flex:none;margin:-7px 0;padding:5px 11px;border-radius:99px;border:1.5px solid rgba(255,212,92,.55);background:rgba(255,212,92,.1);
+    font:700 12.5px/1.3 var(--font);color:var(--gold);cursor:pointer;touch-action:manipulation}   /* (gem looks) the way down to the list's last section; the margins keep the cookie line's height */
+  #closetJump::after{content:'';position:absolute;inset:-9px -6px}     /* a full finger to tap */
+  #closetJump:active{transform:scale(.96)} #closetJump[hidden]{display:none}
   #closetList{flex:1 1 auto;min-height:0;width:min(360px,100%);overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:8px;padding:2px 2px 8px}
   .closetGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
   .clTile{font-family:var(--font);color:var(--fg);background:var(--chip);border:2px solid var(--chip-line);border-radius:14px;cursor:pointer;
@@ -598,6 +607,12 @@
   .clTile.armed{background:var(--gold);border-color:var(--gold);color:var(--ink)}
   .clTile.armed span{opacity:1;font-weight:700}
   .clTile:is(.short,.feat) .crumbFig{opacity:.55;filter:grayscale(.5)}
+  .clTile.week{position:relative}
+  .clTile.week .crumbFig{margin-top:5px;opacity:1;filter:none}          /* this week's hat is in full colour even while it is too dear */
+  .clTile.week i{position:absolute;top:-8px;right:4px;padding:2px 6px;border-radius:99px;font:700 10px/1.2 var(--font);white-space:nowrap;color:#fff;background:#C2305A;box-shadow:0 0 0 1.5px rgba(20,10,40,.8)}
+  .clTile.gem{padding-top:8px}                      /* (gem looks) four gems in place of the crumb, who needs room for a hat */
+  .clTile.gem canvas{width:58px;height:58px;flex:none;margin-bottom:3px}
+  .clTile.gem:is(.short,.feat) canvas{opacity:.6}
   .clTile:active{transform:scale(.96)}
   #mapCard{justify-content:flex-start;gap:10px;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(18px + env(safe-area-inset-bottom,0px))}
   #mapList{flex:1 1 auto;min-height:0;width:min(360px,100%);overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:10px;padding:2px 2px 8px}
@@ -937,7 +952,7 @@
   <div class="overlay" id="closetCard" hidden>
     <p class="eyebrow">Crumb's closet</p>
     <div class="closetTop"><div id="closetCrumb" class="crumbFig idle" role="img" aria-label="Crumb, wearing your pick"></div><p id="closetSay" hidden></p></div>
-    <p class="closetJar" id="closetJar"></p>
+    <div class="closetBar"><p class="closetJar" id="closetJar"></p><button id="closetJump" type="button" hidden>Gems ↓</button></div>
     <div id="closetList"></div>
     <button class="ghost" id="closetBack" type="button">Back</button>
   </div>
