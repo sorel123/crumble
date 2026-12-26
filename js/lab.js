@@ -476,7 +476,7 @@ function l3After(){
   labSync();
 }
 function l3Fail(){
-  l3.over=true; l3.fails++; l3.undo=null;
+  finMark(); l3.over=true; l3.fails++; l3.undo=null;
   pushBanner('Not quite','','#FFD2B8',0.9);
   crumbSay(sayPick('l3Fail'),0,'say dare',true);
   const k=l3.k;
@@ -490,7 +490,7 @@ function l3Fail(){
 }
 function l3Solved(){
   const k=l3.k, first=!l3IsDone(k);
-  l3.over=true; l3.solved=true; l3.undo=null;
+  finMark(); l3.over=true; l3.solved=true; l3.undo=null;
   if(first){ lab.three.done.push(k); lab.three.done.sort((a,b)=>a-b); }
   lab.three.at=Math.min(L3_COUNT,first?k+1:lab.three.at); saveLab();
   playedToday();                                        // the player played today (the streak), nothing else is counted

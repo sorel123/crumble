@@ -315,13 +315,20 @@ function closetLine(txt){
   if(!reduce) b.animate([{transform:'scale(.6)',opacity:0},{transform:'none',opacity:1}],{duration:200,easing:'cubic-bezier(.3,1.5,.6,1)'});
   clearTimeout(closetLine.t); closetLine.t=setTimeout(()=>{ b.hidden=true; },2600);
 }
-function openCloset(from){                               // from: 'goals' (the Goals card's button), 'home' (the menu's crumb) or 'over' (the payout on the game-over card, pay.js)
+function openCloset(from,id=''){                         // from: 'goals' (the Goals card's button), 'home' (the menu's crumb) or 'over' (the payout on the game-over card, pay.js). id: the item to open at
+  giftFlush();                                          // (gift) the present's cookies still in the air are paid first, so the count is right
   pauseForMenu();
-  closet.from=from; closet.armed=''; closet.tell=false;
+  closet.from=from; closet.armed=closetCanBuy(id)?id:'';   // (pay) opened at an item the player can afford: one tap buys it
+  closet.tell=false;
   for(const d of CLOSET) if(d.feat?closetMet(d):closetCanBuy(d.id)) closet.seen.add(d.id);   // seen: the dot goes
   saveCloset(); renderCloset();
   el('closetSay').hidden=true; closet.big.className='crumbFig idle'+(reduce?' rm':'');
-  el('closetCard').hidden=false; el('closetList').scrollTop=0; closetSyncDot();
+  el('closetCard').hidden=false; el('closetList').scrollTop=0; if(id) closetShow(id); closetSyncDot();
+}
+function closetShow(id){                                 // (pay) the item's tile to the middle of the list, as far as the list scrolls (the ratio: the card is zoomed on an iPad)
+  const l=el('closetList'), t=l.querySelector('.clTile[data-id="'+id+'"]'); if(!t) return;
+  const a=l.getBoundingClientRect(), b=t.getBoundingClientRect();
+  l.scrollTop+=(b.top+b.height/2-a.top-a.height/2)*l.clientHeight/a.height;
 }
 function closeCloset(){                                  // back to where the player came from: the card under it is still up
   el('closetCard').hidden=true; closet.armed='';
@@ -349,7 +356,7 @@ function closetSyncDot(){
 function closetStep(now){
   if(now<closet.checkAt||!closet.met) return; closet.checkAt=now+500;
   for(const d of CLOSET) if(d.feat&&!closet.met.has(d.id)&&closetMet(d)){ closet.met.add(d.id); if(!closet.seen.has(d.id)) closet.tell=true; }
-  if(closet.tell&&state==='play'&&CFG.FX_MASCOT&&!hero.card&&!hero.falling&&!masc.el.hidden&&!dare.q.length&&dareQuiet(now)&&crumbSay(sayPick('closetNew'),2600,'say',false)) closet.tell=false;
+  if(closet.tell&&state==='play'&&CFG.FX_MASCOT&&!hero.card&&!hero.falling&&!masc.el.hidden&&!dare.q.length&&dareQuiet(now)&&crumbSay(sayPick('closetNew'),2600,'say dare',false)) closet.tell=false;
   closetSyncDot();
 }
 closetInit();

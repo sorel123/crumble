@@ -173,7 +173,10 @@ function migrateScale(){
 }
 
 /* ═══════ best score + lifetime stats — their own key, loaded before the unlock check ═══════ */
-const stats={games:0,lines:0,placed:0,sweeps:0,bestCombo:0,totalScore:0,bonuses:0,starSeen:0,escapes:0,farStop:0,ends:0};   // (top tier) ends: finished Endless games, for the introductions (CFG.INTRO_*)   // bonuses: bonus runs earned; farStop: (sky bite) the farthest Endless journey stop + 1 (0: none yet; older saves)
+const stats={games:0,lines:0,placed:0,sweeps:0,bestCombo:0,totalScore:0,bonuses:0,starSeen:0,escapes:0,farStop:0,ends:0,fin:0};   // fin: 1 once a game of any kind has ended on screen (finMark): the daily present waits for it   // (top tier) ends: finished Endless games, for the introductions (CFG.INTRO_*)   // bonuses: bonus runs earned; farStop: (sky bite) the farthest Endless journey stop + 1 (0: none yet; older saves)
+function finMark(){ if(!stats.fin){ stats.fin=1; saveStats(); } }   // every "this game is over": gameOver, levelWin, a judged Lab puzzle, a full Bakery jar
+// stats from before `fin` (an older save or iCloud copy): what brought the present then still does
+const finOld=(s,bst)=>s.ends>=1||s.games>=2||bst>0?1:0;
 function saveStats(){
   try{ localStorage.setItem(STATS_STORE,JSON.stringify({v:1,best:Math.max(best,state==='play'&&mode==='endless'?score:0),...stats})); }catch(e){}
   cloudDirty();                                     // (1.1 F) the iCloud backup follows, a few seconds later
@@ -184,6 +187,7 @@ function loadStats(){
     if(isInt(o.best,0,1e9)) best=o.best;
     for(const k in stats) if(isInt(o[k],0,1e12)) stats[k]=o[k];
     if(!isInt(o.ends,0,1e12)) stats.ends=stats.games;   // (top tier) a save from before the count: every game it played counts as finished, so nothing it knew goes away
+    if(!isInt(o.fin,0,1)) stats.fin=finOld(stats,best);
   }catch(e){}
 }
 

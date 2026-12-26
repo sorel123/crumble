@@ -347,6 +347,9 @@ const CFG = {
   BAKE_FIRST:        10,     // (pay) lines for the first cookie ever: one game's worth, so the idea lands at once
   BAKE_STEP:         10,     // (pay) lines more for each cookie after it
   BAKE_MAX:          50,     // (pay) lines a cookie never costs more than, so a long-time player still bakes one in a run
+  BAKE_HOP:          true,   // (pay) a cookie baked with no jar on screen (a new player's first games, Daily, Challenge) pops out of the clear and hops into Crumb; off: it lands unseen
+  PAY_FIRST:         true,   // (pay) the guided first game pays like any run once its lessons are over, and its card shows the payout; off: nothing bakes in it and its card has none
+  PAY_POINT:         true,   // (pay) a tap on the card's hat row opens the closet at that hat, ready to buy if the player can afford it; off: at the top of the list
   GOAL_PAY:          true,   // (pay) a goal reached pays cookies: 1 each for a family's first two rungs, 2 for the next two... (js/goals.js)
   GOAL_PAY_MAX:      3,      // (pay) cookies a rung pays at most
   COOKIE:            true,   // (cookie) Endless: now and then a cookie lands on a gem; clear it in time and Crumb eats it, one into the jar (js/cookie.js). Needs the mascot and the dares
@@ -359,6 +362,9 @@ const CFG = {
   COOKIE_LINE:       [3,6],  // (cookie) it prefers a gem whose fullest line holds this many gems (a little work, not a gift)
   GIFT:              true,   // (gift) Crumb's daily present on the home screen's logo, and the holiday items it brings (js/gift.js): a reason to open the game today
   GIFT_STEPS:        [1,3,7],   // (gift) the days in a row each further cookie starts at: 1 cookie from day 1, 2 from day 3, 3 from day 7
+  GIFT_NEXT:         true,   // (gift) once today's present is opened, the home card's row (best, streak) also says what tomorrow's holds, "🎁 +2 tomorrow", where it fits on the one line
+  GIFT_POINT:        true,   // (gift) the game-over card's Home button shows the wrapped box while a present waits on the home screen
+  DAILY_HAT_HINT:    true,   // (top tier) until today's board is started, the Daily tile names the next of the closet's Daily hats: "Sun hat 1/3 days"
   TILT:              false,  // (toy) with motion allowed, leaning the phone rolls the crumb along the board's rim (and leans Avalanche and Bakery gravity). Off until the player switches it on in Settings; a saved choice is kept
   TILT_FLIP:         false,  // (toy) if the crumb rolls uphill on some device, flip the sign
   TILT_DEAD:         .07,    // (toy) lean (share of gravity, ~4 degrees) the phone forgives before the crumb moves
@@ -380,6 +386,7 @@ const CFG = {
   REPORT_W:          [45,25,15,10,5],   // (report) points of the 0-100 mark: score vs the player's best before the run, sky stop, best combo, sweeps, dares beaten + cookies eaten
   REPORT_TOP:        [1,5,12,3,3],      // (report) ... each part is full at: (score: the player's best), stop 5 (Space), combo 12, 3 sweeps, 3 dares + cookies
   REPORT_CUTS:       [0,25,35,45,55,65,75,84,92],   // (report) the mark each grade starts at: D, C, C+, B-, B, B+, A-, A, A+. A new best is never below A- (REPORT_CUTS[6])
+  REPORT_FIRST_MIN:  45,     // (report) a first game's mark is never below this (45: B-), and Crumb has a line of his own for it (rcFirst); 0: graded like before, a typical one a D
   OVER_CLOSE:        .1,     // (over) Endless game-over card: a run within this share of the player's best reads "So close!"
   REPORT_CANNON:     10,     // (report) gems one cannonball must break for "that cannonball carried you."
   QUIET_START:       true,   // (quiet) Endless: until the second sky stop (Day) no Volcano or other transformation, no cannonball charge and no bonus meter (hidden); the combo, fire, sweeps, Avalanche, dares and the cookie are as ever (game.js quietNow)

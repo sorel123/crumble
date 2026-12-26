@@ -5,7 +5,7 @@ let endsCounted=false;                               // (top tier) this run is a
 async function gameOver(){
   if(state!=='play') return;
   if(paused){ setTimeout(gameOver,300); return; }
-  state='over'; pay.end=true; recOver(); clearRun(); stuck=false; syncActions(); guideMark();   // (1.1 D) once any game has ended, the guide never shows
+  state='over'; pay.end=true; recOver(); clearRun(); stuck=false; syncActions(); finMark(); guideMark();   // (1.1 D) once any game has ended, the guide never shows
   const prevBest=best;
   stats.totalScore+=score;
   if(mode==='endless'&&!guide&&!endsCounted){ stats.ends++; endsCounted=true; }   // once per run, a Second chance included         // (top tier) a finished Endless game: the introductions count these (introAt)
@@ -35,6 +35,7 @@ async function gameOver(){
   el('overCard').hidden=false;
   tlShow();                                          // (7.5g) the run replays on the card; the buttons above are already live
   payShow();                                         // (pay) what the run earned, and what is next to want (pay.js)
+  giftPoint();                                       // (gift) Home shows the present that waits there (gift.js)
 }
 /* (over) Endless: under the score, how the run measured up to the player's best before it (chaseBest: the live `best` is
    rewritten mid-run). A new best retitles the card; within CFG.OVER_CLOSE of the best reads "So close!"; a first game says nothing. */
@@ -61,8 +62,9 @@ function stopLine(){
    a laugh and to show someone. reportGrade is pure: a 0-100 mark from the run (CFG.REPORT_W parts: score against the player's best
    before this run, the sky stop, the best combo, sweeps, dares beaten + cookies eaten; each part full at CFG.REPORT_TOP), then
    nine grades D .. A+ by CFG.REPORT_CUTS. Never an F. A new best is never below A-. A first game (no best yet) is graded on
-   the other parts, scaled up to 100. The line is a quip when one clearly applies (REPORT_QUIPS, in priority order), else one
-   for the grade's band; picked by a hash of the run's numbers, so the same run always gets the same line (no dice). The run's
+   the other parts, scaled up to 100, and never below CFG.REPORT_FIRST_MIN (B-): that card is where a new player decides whether to
+   play again. Its line is one of rcFirst, before any quip (0: neither). Any other run's line is a quip when one clearly applies
+   (REPORT_QUIPS, in priority order), else one for the grade's band; picked by a hash of the run's numbers, so the same run always gets the same line (no dice). The run's
    counters the quips need live in `rc`, reset in clearRunFx, bumped from the existing hooks, saved in the run as `rc`. */
 const rc={t:0,g:0,s:0,d:0,w:0,c:0,p:0};              // this run: throws of the crumb, most gems one cannonball broke, cookies gone stale, deflates, dares beaten, best combo, sweeps
 let reportIn=0;                                     // the stamp's thump (ms, fxBusy)
@@ -76,6 +78,7 @@ function reportGrade(r){
   const all=W.reduce((a,b)=>a+b,0), first=!(r.best>0), newBest=!first&&r.score>r.best;
   let mark=first?100*rest/Math.max(1,all-W[0]):100*(W[0]*(newBest?1:part(r.score,r.best))+rest)/Math.max(1,all);
   if(newBest) mark=Math.max(mark,C[6]);
+  if(first) mark=Math.max(mark,CFG.REPORT_FIRST_MIN);
   mark=Math.round(Math.max(0,Math.min(100,mark)));
   let i=0; for(let k=0;k<C.length&&k<REPORT_GRADES.length;k++) if(mark>=C[k]) i=k;
   return {mark,grade:REPORT_GRADES[i],i,band:i<=2?'low':i<=5?'mid':'high',newBest,first};
@@ -92,7 +95,7 @@ const REPORT_QUIPS=[
   ['rcQuick', r=>r.stop<1],
 ];
 function reportLine(r){                             // {key, txt}: the same run always gets the same line
-  const g=reportGrade(r), q=REPORT_QUIPS.find(([,f])=>f(r)), key=q?q[0]:'rc'+g.band[0].toUpperCase()+g.band.slice(1);
+  const g=reportGrade(r), q=REPORT_QUIPS.find(([,f])=>f(r)), key=g.first&&CFG.REPORT_FIRST_MIN>0?'rcFirst':q?q[0]:'rc'+g.band[0].toUpperCase()+g.band.slice(1);
   const a=SAY[key], h=hashStr([r.score|0,r.stop|0,r.combo|0,r.sweeps|0,r.throws|0,r.gems|0].join('|'));
   return {key,txt:a[h%a.length]};
 }

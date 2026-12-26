@@ -342,12 +342,16 @@
   #stage.giftSaid .home :is(.homeStats,.sub){visibility:hidden}
   #heroSay{position:absolute;right:calc(50% - var(--t)*2 + 54px);top:-8px;margin:0;white-space:nowrap;pointer-events:none;z-index:1;padding:4px 10px 5px;border-radius:11px 11px 3px 11px;
         font:600 13px/1.25 var(--font);color:#3A2010;background:#FFF6E3;border:1.5px solid #6E4220;box-shadow:0 2px 0 rgba(0,0,0,.25);transform-origin:100% 100%}
+  #overMenuBtn .gp{display:inline-block;width:26px;height:26px;margin:-8px 8px -8px -6px;vertical-align:middle}   /* the present that waits on the home screen: inside the button's own height */
+  #overMenuBtn .gp svg{display:block;width:100%;height:100%;overflow:visible;transform-origin:50% 95%;animation:giftWiggle 3.7s ease-in-out 1.6s infinite}
   .giftHat{position:absolute;z-index:3;pointer-events:none} .giftHat svg{display:block;width:100%;height:100%;overflow:visible}
   .crumbleFx{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
   .crumbleFx canvas{position:absolute;display:block}
   .homeStats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .homeStats[hidden]{display:none}
   .homeStats span{font-size:14px;font-weight:600;background:rgba(20,10,40,.45);border:1.5px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 12px}
+  .homeStats.slim{gap:5px} .homeStats.slim span{padding-inline:8px}   /* (gift) the chip about tomorrow fits beside a longer best */
+  .homeStats .next{white-space:nowrap}
   .home .sub[hidden]{display:none}
   .home .sub{text-shadow:0 1px 6px rgba(10,5,20,.6)}
   .home button.cta{min-width:min(250px,100%);font-size:22px;padding:15px 40px;position:relative;overflow:hidden;
@@ -369,6 +373,8 @@
   button.tile i{font-style:normal;font-size:24px;line-height:1.1}
   button.tile b{font-size:16px;font-weight:700}
   button.tile span{font-size:11.5px;font-weight:600;opacity:.75;line-height:1.25}
+  button.tile .days{font-size:inherit;opacity:1;white-space:pre}
+  @media (max-width:374px){ button.tile .days{display:none} }   /* "Golden laurel 7/14" on one line of a narrow tile */
   button.tile.wide{grid-column:1/-1;flex-direction:row;gap:12px;min-height:62px;padding:7px 12px;border-color:rgba(255,255,255,.35);
         background:linear-gradient(90deg,rgba(112,58,160,.9),rgba(214,84,138,.9) 60%,rgba(240,150,78,.9))}   /* (rebrand) Crumb's Bakery, up front on both home cards */
   button.tile.wide .bkIcons{display:flex;opacity:1;flex:none} button.tile.wide .bkIcons canvas{width:40px;height:40px;margin:0 -4px}
@@ -402,7 +408,7 @@
   #chalCard button.cta,#chalCard button.ghost{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:min(260px,100%)}
   #chalCard button span{font-size:12.5px;font-weight:600;opacity:.75}
   #chalCard button[hidden]{display:none}
-  @media (prefers-reduced-motion: reduce){ .lt,#heroGift,#heroGift svg,.lf::after,.home button.cta::after{animation:none} }
+  @media (prefers-reduced-motion: reduce){ .lt,#heroGift,#heroGift svg,#overMenuBtn .gp svg,.lf::after,.home button.cta::after{animation:none} }
   #tlBoard{width:148px;height:148px;cursor:pointer;touch-action:manipulation;flex:none}   /* (7.5g) the run's timelapse on the game-over card */
   #tlBoard[hidden]{display:none}
   #overStop{font-size:14px;font-weight:600;opacity:.9;margin-top:-8px;max-width:32ch;color:var(--gold)}   /* (sky bite) the stop the run reached, one line */
@@ -435,6 +441,7 @@
   #tlBoard:not([hidden])+#payBox{flex:1;min-width:0;text-align:left}
   @media (max-height:720px){ #overCard.pays{gap:8px;padding-top:14px;padding-bottom:14px} #overCard.pays .overMid #tlBoard{width:96px;height:96px} #payBox{gap:5px}
     #overCard.pays .secondChance{gap:4px} #overCard.pays .secondChance .sub{max-width:none;font-size:12px;line-height:1.3} }   /* a small phone: Second chance's note on one line */
+  @media (max-height:600px){ #overCard.pays{gap:6px;padding-top:10px;padding-bottom:10px} #overCard.pays #reviveNote{display:none} }   /* a 4-inch phone (568 tall): the payout made the card taller than the screen; the note goes and the gaps close, so Home stays on it */
   #payBox{display:flex;flex-direction:column;gap:7px;width:min(290px,100%);flex:none}
   :is(#payBox,#payGain,#payOven,#payWant,#payGoal)[hidden]{display:none}
   #payGain{font-size:18px;font-weight:700;line-height:1.1;color:var(--gold);font-variant-numeric:tabular-nums}

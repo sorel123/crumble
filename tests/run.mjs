@@ -5218,19 +5218,19 @@ test('closet: both home cards still fit at 390x844 and 375x667 with the Closet b
 // ── Crumb's daily present, the holiday items and the dearer closet items (js/gift.js, js/closet.js) ──
 // The day is handed in: giftDayIs makes the game's own dailyKey() say it (with a date argument it still answers for that date, as addDays needs).
 const giftDayIs = (page, key) => page.evaluate(key => { window.__realKey = window.__realKey || dailyKey; dailyKey = d => d ? window.__realKey(d) : key; }, key);
-const giftOn = async (page, key, games = 5) => { await giftDayIs(page, key); await page.evaluate(n => { CFG.GIFT = true; stats.games = n; stats.ends = Math.max(0, n - 1); giftSync(0); }, games); };
+const giftOn = async (page, key, games = 5) => { await giftDayIs(page, key); await page.evaluate(n => { CFG.GIFT = true; stats.games = n; stats.ends = Math.max(0, n - 1); stats.fin = stats.ends ? 1 : 0; giftSync(0); }, games); };
 const giftRest = page => page.waitForFunction(() => !gift.busy && !gift.fly.length && !document.querySelector('.giftHat, .dareCookie'));
 const giftSaved = page => page.evaluate(() => JSON.parse(localStorage.getItem('crumble.gift') || 'null'));
 
 test('gift: on in the game as shipped, off for the older tests, which see no present and no holiday tiles', async ({ page }) => {
   assert.deepEqual(await page.evaluate(() => [window.__giftDefault, CFG.GIFT, CFG.GIFT_STEPS]), [true, false, [1, 3, 7]]);
-  await page.evaluate(() => { stats.games = 9; stats.ends = 9; giftSync(0); openCloset('home'); });
+  await page.evaluate(() => { stats.games = 9; stats.ends = 9; stats.fin = 1; giftSync(0); openCloset('home'); });
   assert.deepEqual(await page.evaluate(() => [el('heroGift').hidden, document.querySelectorAll('.clTile[data-id="santa"]').length, document.querySelectorAll('.clTile[data-id="cat"]').length]), [true, 0, 1]);
 });
 
 test('gift: the day logic: the first day, days in a row, the same day twice, a gap starts again at 1; 1, 2 then 3 cookies', async ({ page }) => {
   const r = await page.evaluate(() => {
-    CFG.GIFT = true; stats.games = 5; stats.ends = 5;
+    CFG.GIFT = true; stats.games = 5; stats.ends = 5; stats.fin = 1;
     const take = k => { const t = giftTake(k); return t && [t.day, t.n]; }, out = {};
     out.days = ['2026-06-28', '2026-06-29', '2026-06-30', '2026-07-01', '2026-07-02', '2026-07-03', '2026-07-04', '2026-07-05'].map(take);
     out.again = take('2026-07-05'); out.st = { ...gift.st };
@@ -5268,7 +5268,9 @@ test('gift: no present before the first game is finished; then on the C of both 
   assert.equal(await seen(), false, 'a first game begun, not finished');
   const boxes = () => page.evaluate(() => ['startBtn', 'startBakery', 'startCloset', 'startSettings'].map(id => { const r = el(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }));
   const was = await boxes();
-  await page.evaluate(() => { stats.ends = 1; });
+  await page.evaluate(() => { stats.games = 2; });
+  assert.equal(await seen(), false, 'nor a second one begun');
+  await page.evaluate(() => { finMark(); });
   assert.equal(await seen(), true, 'finished');
   assert.deepEqual(await boxes(), was, 'nothing on the card moved');
   assert.equal(await page.getAttribute('#heroGift', 'data-wrap'), 'plain');
@@ -5397,6 +5399,182 @@ test('gift: iCloud merge: the later day wins and the run carries on, the count b
 test('gift: opening a present never rolls the game\'s dice', async ({ page }) => {
   await giftOn(page, '2026-12-25'); await page.waitForTimeout(1500);
   assert.equal(await page.evaluate(() => { const o = Math.random; let n = 0; Math.random = () => { n++; return o(); }; giftOpen(); giftFlush(); renderCloset(); Math.random = o; return n; }), 0);
+});
+
+// ── the present says when it comes back: the finished-game fact, tomorrow's chip, the next Daily hat, the game-over card's Home button ──
+const chipOf = (page, k = 'start') => page.evaluate(k => { giftSync(0); const c = el(k + 'Stats').querySelector('.next'); return c && [c.textContent, c.getAttribute('aria-label')]; }, k);
+const homeUp = async (page, k) => { await page.evaluate(k => { if (k === 'menu') openMenu(); else { el('menuCard').hidden = true; el('startCard').hidden = false; } }, k); await page.waitForFunction(k => hero.card === el(k + 'Card'), k); };
+const statsLoad = async (page, o) => {
+  await page.evaluate(o => { localStorage.clear(); localStorage.setItem('crumble.guide', '1'); if (o) localStorage.setItem('crumble.stats', JSON.stringify(o)); }, o);
+  await page.reload(); await page.waitForFunction(() => typeof state !== 'undefined' && state === 'idle' && !!cell && !!hero.card);
+  return page.evaluate(() => { CFG.GIFT = true; giftSync(0); return [stats.fin, !el('heroGift').hidden]; });
+};
+
+test('gift: two games started and left bring no present; one that ends does: Endless, Daily, Challenge, a level lost or won, a Lab puzzle, a full Bakery jar', async ({ page }) => {
+  await giftOn(page, '2026-11-20', 0);
+  const seen = () => page.evaluate(() => [stats.fin, giftReady(), JSON.parse(localStorage.getItem('crumble.stats')).fin]);
+  await play(page); await page.click('#pauseBtn'); await page.click('#pauseHome');
+  await page.evaluate(() => { playDaily(); }); await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  assert.ok(await page.evaluate(() => stats.games) >= 2, 'two games begun');
+  assert.deepEqual(await seen(), [0, false, 0]);
+  assert.equal(await page.isVisible('#heroGift'), false);
+  const ends = {
+    endless: () => { playEndless(); gameOver(); }, daily: () => { playDaily(); gameOver(); }, challenge: () => { playChal('gift-fin', true); gameOver(); },
+    lost: () => { playLevel(1); gameOver(); }, won: () => { playLevel(1); levelWin(); },
+    puzzle: () => { playL3(1); l3Fail(); }, solved: () => { playL3(1); l3Solved(); }, rescue: () => { playRS(0); rsFail(); }, rescued: () => { playRS(0); rsWin(0); },
+    bakery: () => { bkOpen(); bkGameOver(); bkClose(); },
+  };
+  for (const [name, fn] of Object.entries(ends)) {
+    await page.evaluate(() => { el('overCard').hidden = true; el('winCard').hidden = true; state = 'idle'; stats.fin = 0; saveStats(); });
+    assert.deepEqual(await seen(), [0, false, 0], name);
+    await page.evaluate(`(${fn})()`);
+    assert.deepEqual(await seen(), [1, true, 1], name + ': finished, and saved');
+  }
+  await homeUp(page, 'menu'); assert.equal(await page.isVisible('#heroGift'), true);
+});
+
+test('gift: a save from before the finished-game fact keeps its present (two games, one finished, a best); a fresh one has none; a present fact is believed', async ({ page }) => {
+  assert.deepEqual(await statsLoad(page, null), [0, false], 'fresh');
+  assert.deepEqual(await statsLoad(page, { v: 1, best: 0, games: 2, ends: 0 }), [1, true], 'two games begun');
+  assert.deepEqual(await statsLoad(page, { v: 1, best: 0, games: 1, ends: 0 }), [0, false], 'one begun');
+  assert.deepEqual(await statsLoad(page, { v: 1, best: 0, games: 1, ends: 1 }), [1, true], 'one finished');
+  assert.deepEqual(await statsLoad(page, { v: 1, best: 900, games: 1, ends: 0 }), [1, true], 'a best');
+  assert.deepEqual(await statsLoad(page, { v: 1, best: 900, games: 4, ends: 0, fin: 0 }), [0, false], 'four begun, none finished, and the save says so');
+  assert.deepEqual(await statsLoad(page, { v: 1, best: 0, games: 0, ends: 0, fin: 7 }), [0, false], 'a bad value is worked out again');
+});
+
+test('gift: iCloud merge: a game finished on either phone counts on both; a copy from before the field is read like an older save', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const m = (fin, st, b) => { stats.fin = fin; stats.games = 0; stats.ends = 0; best = 0; const ch = cloudMerge({ v: 1, sc: SCORE_SCALE, best: b || 0, stats: st }); return [ch, stats.fin]; };
+    const out = { theirs: m(0, { fin: 1 }), mine: m(1, { fin: 0 }), none: m(0, { fin: 0 }), begun: m(0, { fin: 0, games: 3 }), old: m(0, { games: 3 }), oldFresh: m(0, { games: 0 }), junk: m(0, { fin: 9 }) };
+    stats.fin = 1; out.blob = cloudBlob().stats.fin; return out;
+  });
+  assert.deepEqual(r, { theirs: [true, 1], mine: [false, 1], none: [false, 0], begun: [true, 0], old: [true, 1], oldFresh: [false, 0], junk: [false, 0], blob: 1 });
+});
+
+test('gift: opened, both home cards say what tomorrow\'s holds (day 1, the day before a step, day 6), back with the row after the line; gone when the next is due', async ({ page, errors }) => {
+  assert.deepEqual(await page.evaluate(() => [CFG.GIFT_NEXT, CFG.GIFT_POINT, CFG.DAILY_HAT_HINT]), [true, true, true], 'on as shipped');
+  await page.evaluate(() => { best = 500; homeFill(el('startCard')); });
+  await giftOn(page, '2026-11-20'); await page.waitForTimeout(1500);
+  assert.equal(await chipOf(page), null, 'today\'s still waits');
+  await page.click('#heroGift', { force: true });
+  assert.equal(await page.evaluate(() => getComputedStyle(el('startStats')).visibility), 'hidden', 'the line has the row\'s place');
+  await giftRest(page); await page.waitForFunction(() => el('giftLine').hidden);
+  assert.deepEqual(await page.evaluate(() => { const c = document.querySelector('#startStats .next'); return [c.textContent, getComputedStyle(c).visibility]; }), ['🎁 +1 tomorrow', 'visible'], 'day 1: in the row as it comes back');
+  const on = async run => { await page.evaluate(run => { gift.st = { last: '2026-11-20', run, total: run }; }, run); return chipOf(page, 'menu'); };
+  await homeUp(page, 'menu');
+  assert.deepEqual(await on(1), ['🎁 +1 tomorrow', "Tomorrow's present: 1 cookie"]);
+  assert.deepEqual(await on(2), ['🎁 +2 tomorrow', "Tomorrow's present: 2 cookies"], 'day 2: tomorrow is day 3');
+  assert.deepEqual(await on(5), ['🎁 +2 tomorrow', "Tomorrow's present: 2 cookies"]);
+  assert.deepEqual(await on(6), ['🎁 +3 tomorrow', "Tomorrow's present: 3 cookies"], 'day 6: tomorrow is day 7');
+  assert.equal(await page.evaluate(() => { CFG.GIFT_STEPS = [1, 2, 3, 7]; gift.st.run = 6; const n = giftNext(); CFG.GIFT_STEPS = [1, 3, 7]; return n; }), 4, 'worked out from the steps');
+  assert.equal(await page.evaluate(() => { let n = 0; const o = new MutationObserver(m => { n += m.length; }); o.observe(el('menuStats'), { childList: true, subtree: true, attributes: true }); for (let i = 0; i < 20; i++) giftSync(0); n += o.takeRecords().length; o.disconnect(); return n; }), 0, 'the DOM is touched only on a change');
+  for (const [sw, v] of [['GIFT_NEXT', false], ['GIFT', false]]) {
+    await page.evaluate(([k, v]) => { CFG[k] = v; }, [sw, v]); assert.equal(await chipOf(page, 'menu'), null, sw + ' off');
+    await page.evaluate(k => { CFG[k] = true; }, sw); assert.ok(await chipOf(page, 'menu'));
+  }
+  await page.evaluate(() => { stats.fin = 0; }); assert.equal(await chipOf(page, 'menu'), null, 'no game finished');
+  await page.evaluate(() => { stats.fin = 1; gift.st.last = '2026-11-21'; }); assert.equal(await chipOf(page, 'menu'), null, 'a flight west: tomorrow\'s is the one already opened');
+  await page.evaluate(() => { gift.st.last = '2026-11-20'; }); assert.ok(await chipOf(page, 'menu'));
+  await giftDayIs(page, '2026-11-21');                      // midnight with the menu up: the chip goes by itself as the present comes
+  await page.waitForFunction(() => !el('heroGift').hidden && !document.querySelector('#menuStats .next'));
+  assert.deepEqual(realErrors(errors), []);
+});
+
+test('home: tomorrow\'s chip stays on the row\'s one line or is left out (320 to 390 wide, an iPad; a long best and streak), and nothing else on the card moves', async ({ page }) => {
+  await giftOn(page, '2026-11-20');
+  const seen = {};
+  for (const [k, size] of Object.entries({ w320: { width: 320, height: 568 }, se: SIZES.se, phone: SIZES.phone, mini: SIZES.mini })) {
+    await page.setViewportSize(size); await frames(page, 3);
+    for (const card of ['start', 'menu']) for (const [b, st] of [[123456, 12], [900, 1]]) {
+      await homeUp(page, card);
+      const r = await page.evaluate(([card, b, st]) => {
+        best = b; goals.streak = { cur: st, best: st, last: dailyKey() }; const c = el(card + 'Card'), row = el(card + 'Stats');
+        const look = last => { gift.st = { last, run: 6, total: 6 }; homeFill(c); giftSync(0); document.getAnimations().forEach(a => a.cancel());
+          const q = n => { const x = n.getBoundingClientRect(); return [x.left, x.top, x.width, x.height].map(v => Math.round(v * 10) / 10); };
+          const inner = [...c.querySelectorAll('.hero, .lt, button')].filter(n => n.id !== 'heroGift' && n.getClientRects().length).map(q), rr = row.getBoundingClientRect();
+          return { inner, top: rr.top, h: rr.height, left: rr.left, right: rr.right, tops: new Set([...row.children].map(n => n.offsetTop)).size, chip: !!row.querySelector('.next'), text: [...row.children].map(n => n.offsetHeight) }; };
+        const was = look(''), now = look('2026-11-20');
+        // would the chip sit on the row's one line at its narrowest? Laid out here by hand, not asked of the game
+        const kid = row.querySelector('.next'); if (kid) kid.remove(); row.classList.add('slim');
+        const x = document.createElement('span'); x.className = 'next'; x.textContent = '🎁 +' + giftNext() + ' tomorrow'; row.append(x);
+        const fits = x.offsetTop === row.firstChild.offsetTop; x.remove(); row.classList.remove('slim'); homeFill(c); giftSync(0);
+        return { was, now, fits };
+      }, [card, b, st]);
+      const tag = `${k} ${card} ${b} ` + JSON.stringify({ ...r.now, inner: 0 });
+      assert.equal(r.was.chip, false, tag);
+      assert.deepEqual(r.now.inner, r.was.inner, 'nothing moved: ' + tag); assert.deepEqual([r.now.top, r.now.h], [r.was.top, r.was.h], 'nor the row: ' + tag);
+      assert.ok(r.now.tops === 1 && new Set(r.now.text).size === 1 && r.now.left >= 0 && r.now.right <= size.width, 'one line: ' + tag);
+      assert.equal(r.now.chip, r.fits, 'shown exactly when there is room for it: ' + tag);
+      seen[k + (b > 1000 ? ' long' : '')] = r.now.chip;
+    }
+  }
+  // Which side of the edge a row falls on depends on how the machine draws the words: a 375-wide phone with a six-digit best and a two-digit streak
+  // is within half a point of it. So the rule is checked for every row above, and only the rows with room to spare are pinned here.
+  assert.deepEqual([seen['w320 long'], seen.se, seen.phone, seen['mini long'], seen.mini], [false, true, true, true, true], JSON.stringify(seen));
+  // the screen changes under a card that is up (split screen): measured again by itself. A long best and streak: room to spare at 430 wide, far too little at 320
+  await page.evaluate(() => { best = 123456; goals.streak = { cur: 12, best: 12, last: dailyKey() }; homeFill(el('menuCard')); giftSync(0); });
+  await page.setViewportSize({ width: 430, height: 932 }); await page.waitForFunction(() => !!document.querySelector('#menuStats .next'));
+  await page.setViewportSize({ width: 320, height: 568 }); await page.waitForFunction(() => !document.querySelector('#menuStats .next'));
+});
+
+test('home: the Daily tile names the next Daily hat with the days so far, on one line at 320 wide; as before once today\'s is begun or played, with all three, the switch off, or no game finished', async ({ page }) => {
+  const line = (page, k) => page.evaluate(k => { if (k === 'menu') openMenu(); else homeFill(el('startCard')); const s = el(k + 'DailySub'), b = s.parentNode, p = getComputedStyle(b);
+    return { t: s.innerText, h: s.offsetHeight, over: s.scrollWidth > b.clientWidth - 2 * parseFloat(p.paddingLeft) }; }, k);
+  const days = n => page.evaluate(n => { daily.d = {}; for (let i = 1; i <= n; i++) daily.d['2026-01-' + String(i).padStart(2, '0')] = { s: 10, l: 1, n: 1 }; }, n);
+  await page.evaluate(() => { stats.fin = 1; });
+  for (const [size, d] of [[{ width: 320, height: 568 }, ''], [SIZES.se, ' days'], [SIZES.phone, ' days'], [SIZES.mini, ' days']]) {
+    await page.setViewportSize(size); await frames(page, 2);
+    for (const k of ['start', 'menu']) {
+      await homeUp(page, k);
+      for (const [n, want] of [[0, 'Sun hat 0/3'], [1, 'Sun hat 1/3'], [3, 'Wizard hat 3/7'], [7, 'Golden laurel 7/14'], [13, 'Golden laurel 13/14']]) {
+        await days(n); const r = await line(page, k);
+        assert.equal(r.t, want + d, `${size.width} ${k}`); assert.ok(r.h < 20 && !r.over, `${size.width} ${k}: one line ${JSON.stringify(r)}`);
+      }
+      await days(14); assert.equal((await line(page, k)).t, 'New board today', 'all three earned');
+      await days(1); await page.evaluate(() => { CFG.DAILY_HAT_HINT = false; }); assert.equal((await line(page, k)).t, 'New board today', 'the switch off');
+      await page.evaluate(() => { CFG.DAILY_HAT_HINT = true; stats.fin = 0; }); assert.equal((await line(page, k)).t, 'New board today', 'no game finished');
+      await page.evaluate(() => { stats.fin = 1; daily.d[dailyKey()] = { s: 640, l: 3, n: 1 }; }); assert.equal((await line(page, k)).t, 'Today: best 640');
+    }
+  }
+  await days(1); await homeUp(page, 'menu'); await page.evaluate(() => playDaily()); await dealt(page); await page.click('#pauseBtn'); await page.click('#pauseHome'); await page.waitForFunction(() => hero.card === el('menuCard'));
+  assert.equal((await line(page, 'menu')).t, 'Today: in progress');
+});
+
+test('gift: the game-over card\'s Home button wears the waiting present in its wrapping; plain once it is opened, and with GIFT_POINT off', async ({ page }) => {
+  const btn = () => page.evaluate(() => { const b = el('overMenuBtn'), g = b.querySelector('.gp'); return [b.textContent, b.getAttribute('aria-label'), g && g.dataset.wrap, g && g.querySelector('.bx rect').getAttribute('fill') === GIFT_WRAP[g.dataset.wrap].b, b.offsetHeight, g && getComputedStyle(g.firstChild).animationName]; });
+  const plain = ['Home', null, null, null, 48, null], boxed = w => ['Home', 'Home, a present is waiting', w, true, 48, 'giftWiggle'];
+  await giftOn(page, '2026-11-20', 0); await play(page); await dealt(page);
+  await page.evaluate(() => gameOver()); assert.deepEqual(await btn(), boxed('plain'), 'a new player\'s first finished game');
+  const again = (key, m) => page.evaluate(([key, m]) => { dailyKey = d => d ? window.__realKey(d) : key; m === 'daily' ? playDaily() : m === 'level' ? playLevel(1) : m === 'challenge' ? playChal('gift-over', true) : playEndless(); if (state !== 'play') start(); gameOver(); }, [key, m]);
+  for (const m of ['endless', 'daily', 'level', 'challenge']) { await again('2026-12-20', m); assert.deepEqual(await btn(), boxed('santa'), m + ' in December'); }
+  await page.click('#overMenuBtn'); await page.waitForFunction(() => hero.card === el('menuCard')); await page.waitForTimeout(1500);
+  await page.click('#heroGift', { force: true }); await giftRest(page);
+  await page.click('#menuClose'); await page.waitForSelector('#overCard:not([hidden])');
+  assert.deepEqual(await btn(), plain, 'back on the same card with the present opened');
+  await again('2026-12-20', 'endless'); assert.deepEqual(await btn(), plain, 'and on the next');
+  await page.evaluate(() => { CFG.GIFT_POINT = false; }); await again('2026-12-21', 'endless'); assert.deepEqual(await btn(), plain, 'the switch off');
+  await page.evaluate(() => { CFG.GIFT_POINT = true; }); await again('2026-12-21', 'endless'); assert.deepEqual(await btn(), boxed('plain'), 'on, the hat already his: a plain box');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); assert.equal((await btn())[5], 'none', 'Reduce Motion: still');
+});
+
+test('gift: the game-over card with the present waiting, the payout and Second chance is no taller than without it, and it fits without scrolling from 320x568 up (the 4-inch phone gives up the note under Second chance)', async ({ page }) => {
+  await payOn(page); await giftOn(page, '2026-12-20'); await play(page); await dealt(page);
+  for (const size of [{ width: 320, height: 568 }, SIZES.se, SIZES.phone, SIZES.mini]) {
+    await page.setViewportSize(size); await frames(page, 2);
+    const r = await page.evaluate(() => [false, false, true].map(on => {   // the first round only settles what the card says (a goal, Crumb's line)
+      CFG.GIFT_POINT = on; el('overCard').hidden = true; tlStop(); state = 'play'; rescuesUsed = 0; score = 91234; chaseBest = best = 100000; stats.farStop = 8;
+      tl.f = [0, 1, 2, 3, 4].map(i => '0'.repeat(i * 3) + '.'.repeat(64 - i * 3)); dare.st.bake = { n: 37, made: 6 }; pay.t = { bake: 12 }; pay.l = 100; gameOver(); paySettle();
+      const c = el('overCard'), b = el('overMenuBtn'), R = n => { const q = n.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; }, g = b.querySelector('.gp');
+      return { sh: c.scrollHeight, ch: c.clientHeight, h: b.offsetHeight, btn: R(b), g: g && R(g), top: R(el('againBtn'))[1], pay: !el('payBox').hidden, revive: !el('reviveBox').hidden };
+    }));
+    const [, a, b] = r, tag = `${size.width}: ` + JSON.stringify(r);
+    assert.ok(a.pay && a.revive && b.pay && b.revive && !a.g && b.g, tag);
+    assert.deepEqual([b.sh, b.h, b.top, b.btn[1], b.btn[3]], [a.sh, a.h, a.top, a.btn[1], a.btn[3]], 'the card is as it was: ' + tag);
+    assert.ok(b.g[0] > b.btn[0] && b.g[1] >= b.btn[1] && b.g[2] < b.btn[2] && b.g[3] <= b.btn[3], 'the box is inside the button: ' + tag);
+    assert.ok(b.sh <= b.ch && b.btn[3] <= size.height, 'no scrolling: ' + tag);
+    assert.equal(await page.evaluate(() => el('reviveNote').getClientRects().length > 0), size.height > 600, 'the note under Second chance: ' + tag);
+  }
 });
 
 // ── Avalanche (js/avalanche.js) ──
@@ -7539,7 +7717,7 @@ test('Lab: all 60 Clear-it-in-three puzzles are solvable, in their band, distinc
 test('Lab: puzzle 1 played to its solution sweeps the board, says Solved, and is marked done; no score, stats, best, dares, bonus, Avalanche, cannonball or saved run', async ({ page }) => {
   await play(page); await dealt(page);
   await page.evaluate(() => { CFG.AVALANCHE = true; saveRun(); });
-  const before = await page.evaluate(() => ({ stats: JSON.stringify(stats), best, cookies: dare.st.cookies, run: localStorage.getItem('crumble.run'), mode: localStorage.getItem('crumble.mode') }));
+  const before = await page.evaluate(() => ({ stats: JSON.stringify({ ...stats, fin: 0 }), best, cookies: dare.st.cookies, run: localStorage.getItem('crumble.run'), mode: localStorage.getItem('crumble.mode') }));
   await page.click('#pauseBtn'); await page.click('#pauseHome');
   await page.click('#menuLab'); await page.click('#labList button[data-id=three]'); await page.click('#l3Play');
   await page.waitForFunction(() => mode === 'lab' && state === 'play' && l3 && l3.k === 1);
@@ -7554,7 +7732,7 @@ test('Lab: puzzle 1 played to its solution sweeps the board, says Solved, and is
   assert.deepEqual(s, { solved: true, empty: true, sweep: true, done: [1], at: 2, store: { v: 1, three: { done: [1], at: 2 }, rescue: { stars: [0, 0, 0], best: [0, 0, 0] }, bakery: { best: 0, seen: 5, crumbles: 0, games: 0, op: 0, bs: 0, bb: 0, hi: 0 } }, score: 0, combo: true, dealing: false, trayNo: 1, bonusMeter: 0, ava: false, hot: false, dareId: '' });
   await page.waitForSelector('#l3Done:not([hidden])', { timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => ({ eye: el('l3DoneEye').textContent, title: el('l3DoneTitle').textContent, next: !el('l3Next').hidden })), { eye: 'Puzzle 1 of 60', title: 'Solved!', next: true });
-  const after = await page.evaluate(() => ({ stats: JSON.stringify(stats), best, cookies: dare.st.cookies, run: localStorage.getItem('crumble.run'), mode: localStorage.getItem('crumble.mode'), lab: localStorage.getItem('crumble.run.lab') }));
+  const after = await page.evaluate(() => ({ stats: JSON.stringify({ ...stats, fin: 0 }), best, cookies: dare.st.cookies, run: localStorage.getItem('crumble.run'), mode: localStorage.getItem('crumble.mode'), lab: localStorage.getItem('crumble.run.lab') }));
   assert.deepEqual(after, { ...before, lab: null }, 'nothing else was counted or saved');
   await page.click('#l3Next');
   await page.waitForFunction(() => mode === 'lab' && l3.k === 2 && !l3.over);
@@ -8226,7 +8404,7 @@ test('Rescue: the first rescue of a board pays one cookie, a replay none; nothin
   await play(page); await dealt(page);
   const dealt0 = await deal();
   await dealt(page); await page.evaluate(() => saveRun());
-  const before = await page.evaluate(() => ({ stats: JSON.stringify(stats), best, run: localStorage.getItem('crumble.run'), mode: localStorage.getItem('crumble.mode'), dares: localStorage.getItem('crumble.dares') }));
+  const before = await page.evaluate(() => ({ stats: JSON.stringify({ ...stats, fin: 0 }), best, run: localStorage.getItem('crumble.run'), mode: localStorage.getItem('crumble.mode'), dares: localStorage.getItem('crumble.dares') }));
   await page.evaluate(() => { dare.st.cookies = 4; saveDares(); });
   await page.click('#pauseBtn'); await page.click('#pauseHome');
   await page.click('#menuLab'); await page.click('#labList button[data-id=rescue]'); await page.click('#rsGrid .rsTile[data-k="0"]');
@@ -8242,7 +8420,7 @@ test('Rescue: the first rescue of a board pays one cookie, a replay none; nothin
   await page.evaluate(() => { for (const [i, r, c] of rs.b.sol) place(i, r, c); });
   await page.waitForSelector('#rsDone:not([hidden])', { timeout: 6000 });
   assert.deepEqual(await page.evaluate(() => ({ cookies: dare.st.cookies, card: el('rsDoneCookie').hidden })), { cookies: 5, card: true }, 'a replay pays nothing');
-  const after = await page.evaluate(() => ({ stats: JSON.stringify(stats), best, run: localStorage.getItem('crumble.run'), mode: localStorage.getItem('crumble.mode'), dareId: dare.id, score, bonusMeter, ava: ava.live, hot: toy.hot }));
+  const after = await page.evaluate(() => ({ stats: JSON.stringify({ ...stats, fin: 0 }), best, run: localStorage.getItem('crumble.run'), mode: localStorage.getItem('crumble.mode'), dareId: dare.id, score, bonusMeter, ava: ava.live, hot: toy.hot }));
   assert.deepEqual(after, { stats: before.stats, best: before.best, run: before.run, mode: before.mode, dareId: '', score: 0, bonusMeter: 0, ava: false, hot: false }, 'no stats, best, saved run or mode touched');
   await page.click('#rsLab'); await page.click('#labBack'); await page.click('#menuEndless');
   await page.waitForFunction(() => mode === 'endless' && state === 'play');
@@ -8508,7 +8686,8 @@ test('report: the grade table (a dozen runs, a new best, a first game), nine ste
     [{ score: 100001, stop: 0, combo: 0 }, 'A−'],                         // a new best is never below A-
     [{ score: 150000, stop: 5, combo: 12, sweeps: 3, dares: 3 }, 'A+'],           // a great new best
     [{ score: 30000, best: 0, stop: 3, combo: 8, sweeps: 2, dares: 1 }, 'B'],    // a first game: the other parts scaled up
-    [{ score: 0, best: 0, stop: 0, combo: 0 }, 'D'],                               // the worst there is: still a D
+    [{ score: 0, best: 0, stop: 0, combo: 0 }, 'B−'],                              // the worst first game: never below B-
+    [{ score: 0, stop: 0, combo: 0 }, 'D'],                                        // the worst there is: still a D
   ];
   const got = await page.evaluate(rows => rows.map(([r]) => reportGrade({ best: 100000, sweeps: 0, dares: 0, cookies: 0, ...r })), rows);
   rows.forEach(([r, g], i) => assert.equal(got[i].grade, g, JSON.stringify(r) + ' -> mark ' + got[i].mark));
@@ -9305,16 +9484,16 @@ test('pay: a real drop puts in exactly what it adds to stats.lines, the Avalanch
   assert.equal(dice, 0, 'the dealer\'s dice are never touched');
 });
 
-test('pay: the guided first game, Adventure and the Lab put nothing in the oven; Daily and Challenge do', async ({ page }) => {
+test('pay: the guided first game\'s lessons, Adventure and the Lab put nothing in the oven; the rest of that first game, Daily and Challenge do', async ({ page }) => {
   await freshPlayer(page); await payOn(page);
   await play(page);
   assert.ok(await page.evaluate(() => !!guide));
   await dealt(page); await dragPiece(page, 1, 5, 2); await dealt(page);
-  assert.deepEqual(await page.evaluate(() => [stats.lines > 0, dare.st.bake, pay.off]), [true, { n: 0, made: 0 }, true], 'a lesson\'s line does not count');
+  assert.deepEqual(await page.evaluate(() => [stats.lines > 0, dare.st.bake, pay.off, pay.l]), [true, { n: 0, made: 0 }, false, 0], 'a lesson\'s line does not count');
   await page.evaluate(() => { guide = null; payDrop(12); });
-  assert.deepEqual(await page.evaluate(() => [dare.st.bake.n, dare.st.bake.made, paySnap().o]), [0, 0, 1], 'nor the rest of that game');
+  assert.deepEqual(await page.evaluate(() => [dare.st.bake.n, dare.st.bake.made, paySnap().o]), [2, 1, 0], 'the rest of that game does');
   await payOver(page, { n: 4, l: 4, t: { bake: 1 } });
-  assert.equal((await payView(page)).box, false, 'and its card has no payout');
+  assert.equal((await payView(page)).box, true, 'and its card has the payout');
   await page.evaluate(() => { el('overCard').hidden = true; playLevel(1); }); await dealt(page);
   await page.evaluate(() => { payDrop(5); payTally('goal', 1); });
   assert.deepEqual(await page.evaluate(() => [mode, dare.st.bake.n, paySum()]), ['adventure', 4, 0]);
@@ -9331,7 +9510,7 @@ test('pay: the guided first game, Adventure and the Lab put nothing in the oven;
   }
 });
 
-test('pay: a baked cookie hops into the jar on the dare chip; with no chip it is silent; the first ever gets one line from Crumb, no banner', async ({ page }) => {
+test('pay: a baked cookie hops into the jar on the dare chip; with no chip it hops into Crumb; the first ever gets one line from Crumb, no banner', async ({ page }) => {
   await payRun(page);
   await page.waitForFunction(() => !!dare.id && !el('dareChip').hidden && !el('mascot').hidden);
   await page.evaluate(() => { window.__clinks = 0; const j = jarTick; jarTick = h => { window.__clinks++; return j(h); }; window.__banners = 0; const pb = pushBanner; pushBanner = (...a) => { window.__banners++; return pb(...a); };
@@ -9345,7 +9524,9 @@ test('pay: a baked cookie hops into the jar on the dare chip; with no chip it is
   assert.deepEqual(await page.evaluate(() => { payDrop(20); return [pay.tell, dare.st.cookies, window.__banners]; }), [false, 3, 0], 'the second has no line; none has a banner');
   await page.evaluate(() => playDaily()); await page.waitForFunction(() => mode === 'daily' && state === 'play'); await dealt(page); await frames(page, 4);
   await page.waitForFunction(() => !dare.hop && !dare.more);
-  assert.deepEqual(await page.evaluate(() => { const c = window.__clinks; payDrop(30); return [window.__clinks - c, !!dare.hop, dare.st.cookies, dare.jarShown]; }), [0, false, 4, 4], 'Daily: no chip, so no sound');
+  const c0 = await page.evaluate(() => { const c = window.__clinks; payDrop(30); return c; });
+  assert.deepEqual(await page.evaluate(c => [window.__clinks - c, !!dare.hop, dare.st.cookies], c0), [0, true, 4], 'Daily: no chip, so it is on its way to Crumb');
+  await page.waitForFunction(c => !dare.hop && window.__clinks === c + 1 && dare.jarShown === 4, c0, { timeout: 5000 });
 });
 
 test('pay: the tally counts this run\'s cookies by source, only while it is in play, and rides in the run save with the lines it put in', async ({ page }) => {
@@ -9424,8 +9605,8 @@ test('pay: "get it!" opens the closet over the card, a hat is bought, and Back f
   await page.click('#payWant', { force: true });
   assert.equal(await page.isVisible('#closetCard'), true);
   assert.equal(await page.evaluate(() => { const r = el('closetBack').getBoundingClientRect(); return el('closetCard').contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), true, 'it is on top');
-  await page.click('.clTile[data-id=party]'); await page.click('.clTile[data-id=party]');
-  assert.ok(await page.evaluate(() => closet.own.has('party')));
+  await page.click('.clTile[data-id=party]');                  // it opened ready to buy: one tap
+  assert.ok(await page.evaluate(() => closet.own.has('party') && closet.on.head === 'party'));
   await page.click('#closetBack');
   assert.deepEqual(await look(), a, 'the card is as it was');
   v = await payView(page); assert.deepEqual([v.want, v.buy], ['Bow tie · get it!', true], '4 left: the next cheapest');
@@ -9994,6 +10175,7 @@ test('iPad (3/6): every iPhone keeps its menu, cards and Bakery exactly where th
   for (const k of ['se', 'phone', 'max']) {
     const { browser, page } = await openGame(server.url, { viewport: SIZES[k] });
     try {
+      await page.evaluate(() => { CFG.REPORT_FIRST_MIN = 0; });   // the run measured is a first game: with the words its card had when the boxes were taken (its own line is a longer one)
       const same = await wordsWidth(page) === want.words, got = await layoutRects(page);
       if (same) { assert.deepEqual(got, want[k], k + ': every box as before'); continue; }
       // words drawn differently here: what is drawn on the canvas is still exact, a box of words is within a few points
@@ -10462,11 +10644,187 @@ test('together: the card never wants a holiday item (cookies do not buy one): wi
   assert.equal(await page.textContent('#dareChip .jar b'), String(c0 + 4));
 });
 
+// ── the first game and its card: it pays, a baked cookie is seen, a kinder grade, the hat row leads to the hat ──
+// a new player, as shipped, up to lesson 3 (its three drops not made yet), with real drags
+const firstLessons = async page => {
+  await play(page); await dealt(page);
+  await dragPiece(page, 1, 5, 2); await dealt(page);
+  await dragPiece(page, 0, 2, 3); await dragPiece(page, 2, 4, 3); await dealt(page);
+  assert.equal(await page.evaluate(() => guide && guide.n), 3, 'lesson 3');
+};
+const firstSweep = async (page, from = 0) => {
+  for (const [i, r, c] of [[0, 3, 0], [1, 6, 0], [2, 1, 5]].slice(from)) await dragPiece(page, i, r, c);
+  await page.waitForFunction(() => !guide && !dealing, null, { timeout: 5000 });
+};
+// n drops of the game's own place(), each clearing one row (a loose gem keeps the board from sweeping)
+const firstLines = (page, n) => page.evaluate(n => { cancelDeal(); for (let k = 0; k < n; k++) {
+  grid = empty(); for (let c = 0; c < 8; c++) if (c !== 7) grid[2][c] = { gi: 0, t: 1, f: 0, l: 0 }; grid[5][5] = { gi: 2, t: 1, f: 0, l: 0 }; grid[7][1] = { gi: 3, t: 1, f: 0, l: 0 };
+  tray = [{ s: SHAPES[0], gi: 1 }, { s: SHAPES[0], gi: 1 }, { s: SHAPES[0], gi: 1 }]; place(0, 2, 7); } }, n);
+const firstJar = page => page.evaluate(() => ({ t: { ...pay.t }, l: pay.l, bake: { ...dare.st.bake }, jar: dare.st.cookies, sum: paySum() }));
+
+test('first: a new player\'s first game, as shipped: the lessons bake nothing but their goals count, then lines fill the oven, and the card shows what the jar gained and the oven', async ({ page, errors }) => {
+  assert.deepEqual(await page.evaluate(() => [CFG.PAY_FIRST, CFG.BAKE_HOP, CFG.PAY_POINT, CFG.REPORT_FIRST_MIN, dare.st.cookies]), [true, true, true, 45, 0]);
+  await firstLessons(page); await firstSweep(page);
+  const a = await firstJar(page);
+  assert.ok(a.jar > 0 && a.sum === a.jar && a.t.goal === a.jar, 'the goals reached in the lessons are the run\'s: ' + JSON.stringify(a));
+  assert.deepEqual([a.l, a.bake], [0, { n: 0, made: 0 }], 'their lines are not in the oven');
+  await firstLines(page, 13);
+  const b = await firstJar(page);
+  assert.deepEqual([b.l, b.bake, b.t.bake], [13, { n: 3, made: 1 }, 1], 'an ordinary paying run from there');
+  assert.equal(b.sum, b.jar, 'every cookie in the jar came from this run');
+  await page.evaluate(() => gameOver());
+  await page.waitForFunction(n => el('payGain').textContent === '🍪 +' + n + ' this run', b.jar, { timeout: 5000 });
+  const v = await payView(page);
+  assert.deepEqual([v.box, v.lines], [true, '3 / 20 lines']); assert.ok(v.want, 'and something to want');
+  assert.deepEqual(shErrors(errors), []);
+}, SHIPPED);
+
+test('first: a reload in the lessons, and one after them, keeps the first game\'s tally and its share of the oven; a run saved as "off" stays off', async ({ page }) => {
+  await firstLessons(page);
+  await dragPiece(page, 0, 3, 0); await dragPiece(page, 1, 6, 0);             // the streak's third clear: a goal
+  const a = await firstJar(page); assert.ok(a.t.goal > 0, 'a goal in the lessons: ' + JSON.stringify(a));
+  await page.reload(); await toGame(page);
+  assert.equal(await page.evaluate(() => guide && guide.n), 3, 'still in lesson 3');
+  assert.deepEqual(await firstJar(page), a);
+  await firstSweep(page, 2);
+  await firstLines(page, 12); const b = await firstJar(page);
+  assert.deepEqual([b.l, b.bake, b.sum], [12, { n: 2, made: 1 }, b.jar]);
+  await page.reload(); await toGame(page);
+  assert.deepEqual(await firstJar(page), b);
+  await firstLines(page, 1);
+  assert.equal((await firstJar(page)).l, 13, 'and it goes on paying');
+  assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(JSON.stringify(snapshot())); s.py.o = 1; restore(s); const n = dare.st.bake.n; payDrop(3); return [pay.off, dare.st.bake.n - n]; }), [true, 0]);
+}, SHIPPED);
+
+test('first: PAY_FIRST off: nothing bakes in the first game, nothing is tallied, and its card has no payout', async ({ page }) => {
+  await page.evaluate(() => { CFG.PAY_FIRST = false; });
+  await firstLessons(page); await firstSweep(page); await firstLines(page, 13);
+  const a = await firstJar(page);
+  assert.deepEqual([a.t, a.l, a.bake], [{}, 0, { n: 0, made: 0 }]); assert.ok(a.jar > 0, 'the goals still pay the jar');
+  assert.equal(await page.evaluate(() => paySnap().o), 1);
+  await page.evaluate(() => gameOver());
+  assert.equal((await payView(page)).box, false);
+}, SHIPPED);
+
+test('first: with no jar chip up a baked cookie hops out of the clear into Crumb, who chomps, then says his line; two bake, two hop; Reduce Motion, BAKE_HOP off or no Crumb: no hop, the count is right', async ({ page }) => {
+  const watch = () => page.evaluate(() => { CFG.DARES = CFG.GOAL_PAY = false; window.__h = []; window.__chomp = 0; window.__t = 0;
+    const h = cookieHop, m = mascotAct, j = jarTick; cookieHop = function (...a) { __h.push([a[0], a[1], a[6]]); return h.apply(this, a); };
+    mascotAct = n => { if (n === 'chomp') __chomp++; return m(n); }; jarTick = k => { __t++; return j(k); };
+    dare.st.cookies = 0; dare.jarShown = 0; dare.st.bake = { n: 9, made: 0 }; });
+  const ready = () => page.waitForFunction(() => !el('mascot').hidden && el('dareChip').hidden && !dare.hop);
+  const seen = () => page.evaluate(() => ({ hops: __h.length, chomp: __chomp, ticks: __t, jar: dare.st.cookies, shown: dare.jarShown, hop: !!dare.hop }));
+  await payRun(page); await watch(); await ready();
+  await firstLines(page, 1);                                                  // the row 2 clear bakes the first cookie ever
+  const at = await page.evaluate(() => [__h[0], bx + 4 * cell, by + 2.5 * cell, fxBusy(), pay.tell]);
+  assert.ok(Math.abs(at[0][0] - at[1]) < 1 && Math.abs(at[0][1] - at[2]) < 1, 'from the middle of the clear: ' + JSON.stringify(at));
+  assert.deepEqual([at[3], at[4]], [true, true]);
+  await page.evaluate(() => { window.__early = false; say.tray = undefined; say.last = -1e9; say.until = 0; const c = crumbSay; crumbSay = function (t) { const r = c.apply(this, arguments); if (r && SAY.baked.includes(t)) { window.__said = true; if (dare.hop) window.__early = true; } return r; }; });
+  assert.deepEqual(await seen(), { hops: 1, chomp: 0, ticks: 0, jar: 1, shown: 0, hop: true });
+  await page.waitForFunction(() => !dare.hop, null, { timeout: 5000 });
+  assert.deepEqual(await seen(), { hops: 1, chomp: 1, ticks: 1, jar: 1, shown: 1, hop: false });
+  await page.waitForFunction(() => { say.last = Math.min(say.last, performance.now() - 1e6); return window.__said; }, null, { timeout: 12000 });
+  assert.equal(await page.evaluate(() => window.__early), false, 'the line waited for the hop');
+  await page.evaluate(() => { dare.st.bake = { n: 0, made: 0 }; payDrop(30, [0], [7]); });
+  assert.deepEqual(await page.evaluate(() => __h.slice(1).map(h => h[2])), [0, 130], 'two cookies, one after the other');
+  await page.waitForFunction(() => !dare.hop && __t === 3, null, { timeout: 5000 });
+  assert.deepEqual(await seen(), { hops: 3, chomp: 3, ticks: 3, jar: 3, shown: 3, hop: false });
+  // the switch off, or no Crumb: as before, unseen
+  await page.evaluate(() => { CFG.BAKE_HOP = false; dare.st.bake = { n: 9, made: 0 }; }); await firstLines(page, 1);
+  assert.deepEqual(await seen(), { hops: 3, chomp: 3, ticks: 3, jar: 4, shown: 4, hop: false }, 'BAKE_HOP off');
+  await page.evaluate(() => { CFG.BAKE_HOP = true; CFG.FX_MASCOT = false; dare.st.bake = { n: 9, made: 0 }; }); await page.waitForFunction(() => el('mascot').hidden); await firstLines(page, 1);
+  assert.deepEqual(await seen(), { hops: 3, chomp: 3, ticks: 3, jar: 5, shown: 5, hop: false }, 'no Crumb');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await toGame(page);
+  await payOn(page); await page.evaluate(() => { CFG.FX_MASCOT = true; if (state === 'idle') start(); }); await dealt(page);
+  await watch(); await ready();
+  await page.evaluate(() => { dare.st.bake = { n: 0, made: 0 }; payDrop(30, [0], []); });
+  assert.deepEqual(await page.evaluate(() => [reduce, document.querySelectorAll('.dareCookie').length]), [true, 0]);
+  const r = await seen(); assert.deepEqual([r.hops, r.ticks, r.jar, r.shown, r.hop], [0, 1, 2, 2, false], 'Reduce Motion: a clink, no hop');
+});
+
+test('first: a first game\'s report card is never below B− and has its own line, before any quip; a second game is graded as before; REPORT_FIRST_MIN 0: the old grade and line', async ({ page }) => {
+  await play(page); await dealt(page);
+  const go = () => page.evaluate(R => { const L = o => { const r = { ...R, ...o }, g = reportGrade(r), l = reportLine(r); return [g.grade, l.key, SAY[l.key].includes(l.txt)]; };
+    return { typical: L({ best: 0, score: 4000, stop: 1, combo: 4, sweeps: 1, throws: 0 }), worst: L({ best: 0 }), space: L({ best: 0, stop: 5, combo: 12, sweeps: 3, dares: 3 }), second: L({ best: 4000, score: 1000, stop: 1, combo: 4, throws: 0 }) }; }, RC_RUN);
+  assert.deepEqual(await go(), { typical: ['B−', 'rcFirst', true], worst: ['B−', 'rcFirst', true], space: ['A+', 'rcFirst', true], second: ['D', 'rcIgnored', true] });
+  let c = await rcOver(page, { score: 4000, best: 0, rc: { t: 0, c: 4 } });
+  assert.equal(c.grade, 'B−'); assert.ok(await page.evaluate(t => SAY.rcFirst.includes(t), c.line), 'on the card: ' + c.line);
+  c = await rcOver(page, { score: 1000, best: 4000, rc: { t: 0, c: 4 } });
+  assert.equal(c.grade, 'D'); assert.ok(!await page.evaluate(t => SAY.rcFirst.includes(t), c.line), 'the second game: ' + c.line);
+  await page.evaluate(() => { CFG.REPORT_FIRST_MIN = 0; });
+  assert.deepEqual(await go(), { typical: ['D', 'rcIgnored', true], worst: ['D', 'rcQuick', true], space: ['A+', 'rcSpace', true], second: ['D', 'rcIgnored', true] });
+});
+
+for (const size of ['phone', 'se', 'ipad13']) test(`first: the card's hat row opens the closet at that hat (${size}): in sight, one tap buys it when the player can afford it; PAY_POINT off: at the top`, async ({ page }) => {
+  await payRun(page);
+  // everything cheaper is owned: the medal, in the last group of the list, is what the card wants
+  const over = async jar => { await page.evaluate(jar => { el('closetCard').hidden = true; closet.own = new Set(CLOSET.filter(d => d.price > 0 && d.id !== 'medal').map(d => d.id)); closet.spent = 0; dare.st.cookies = jar; }, jar);
+    await payOver(page, { n: 3, l: 3 }); await page.click('#payWant', { force: true }); assert.equal(await page.isVisible('#closetCard'), true); };
+  const look = () => page.evaluate(() => { const l = el('closetList'), t = l.querySelector('[data-id=medal]'), a = l.getBoundingClientRect(), b = t.getBoundingClientRect();
+    return { inside: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, off: Math.abs((b.top + b.bottom - a.top - a.bottom) / 2), top: l.scrollTop, max: l.scrollHeight - l.clientHeight, armed: closet.armed, cls: t.classList.contains('armed'), txt: t.querySelector('span').textContent }; });
+  await over(20);
+  let v = await look();
+  assert.ok(v.inside && (v.off < 2 || v.top >= v.max - 1), 'in sight, in the middle or as far as the list goes: ' + JSON.stringify(v));
+  assert.deepEqual([v.armed, v.cls, v.txt], ['', false, '🍪 26 · 6 more'], 'too dear yet: only shown');
+  await over(30);
+  v = await look();
+  assert.ok(v.inside, JSON.stringify(v)); assert.deepEqual([v.armed, v.cls, v.txt], ['medal', true, 'Get it · 26 cookies']);
+  await page.click('.clTile[data-id=medal]');
+  assert.deepEqual(await page.evaluate(() => [closet.own.has('medal'), closet.on.neck, closetSpendable()]), [true, 'medal', 4], 'one tap');
+  await page.evaluate(() => { closeCloset(); openCloset('goals'); });
+  assert.deepEqual(await page.evaluate(() => [el('closetList').scrollTop, closet.armed]), [0, ''], 'from anywhere else: at the top');
+  await page.evaluate(() => { closeCloset(); CFG.PAY_POINT = false; });
+  await over(30); v = await look();
+  assert.deepEqual([v.top, v.armed, v.cls], [0, '', false], 'PAY_POINT off');
+}, { viewport: SIZES[size] });
+
+test('first: the closet opened while the present\'s cookies are in the air already counts them, once', async ({ page }) => {
+  await page.evaluate(() => { dare.st.cookies = 10; gift.st = { last: '2026-11-19', run: 8, total: 8 }; });
+  await giftOn(page, '2026-11-20'); await page.waitForTimeout(1500);
+  await page.evaluate(() => { giftOpen(); window.__air = gift.fly.length; el('startCloset').click(); });
+  assert.deepEqual(await page.evaluate(() => [window.__air, el('closetJar').textContent, dare.st.cookies, gift.fly.length]), [3, '🍪 13 cookies to spend', 13, 0]);
+  await page.waitForTimeout(1300);
+  assert.deepEqual(await page.evaluate(() => [el('closetJar').textContent, dare.st.cookies, document.querySelectorAll('.dareCookie').length]), ['🍪 13 cookies to spend', 13, 0], 'none twice');
+});
+
 // opts.timing: the test holds a bound on time or frame cost (written with timingBound, tests/timing.mjs), which a loaded
 // machine can miss. Only such a miss is forgiven: it is run once more on a fresh page, and missing twice it fails the run
 // locally but on CI (CI=true) is listed and counted as a timing miss. A functional assertion, a page error or an exception in
 // a tagged test fails the run like in any other test (verdict() in tests/timing.mjs).
 const ciRun = !!process.env.CI, timingMiss = [];
+// Crumb's plain bubble is one line, 200 points at most: a longer line would spill out of it. Such a line is said in the wide
+// bubble (kind 'say dare': the dare queue, the Lab, the first baked cookie, the closet's news) or lives on another surface
+// (the report card rc*, the Bakery bk*). A new long line under any other key fails here: say it wide, or shorten it.
+test('crumb talks: no line spills out of its bubble: all but the known long ones fit the plain bubble, and those are said in the wide one', async ({ page }) => {
+  await payOn(page); await page.evaluate(() => { CFG.DARES = false; }); await play(page); await dealt(page);
+  await page.waitForFunction(() => !el('mascot').hidden && !hero.falling); await page.evaluate(() => document.fonts.ready);
+  const wide = await page.evaluate(() => {
+    const e = el('crumbSay'), was = [e.hidden, e.className, e.textContent], out = {};
+    e.hidden = false; e.style.maxWidth = 'none';
+    for (const [k, a] of Object.entries(SAY)) for (const t of [].concat(a)) {
+      if (typeof t !== 'string') continue;
+      e.className = 'say fromL rm'; e.textContent = t;
+      if (e.getBoundingClientRect().width / U > 206) out[k] = 1;             // 200 and the bubble's own padding: a few points over still sits inside its edge
+    }
+    e.style.maxWidth = ''; [e.hidden, e.className, e.textContent] = was; say.key = '';
+    return Object.keys(out);
+  });
+  const elsewhere = k => /^(rc|bk|l3|rs)[A-Z]/.test(k) || ['baked', 'closetNew', 'cookieLand'].includes(k);
+  assert.deepEqual(wide.filter(k => !elsewhere(k)), [], 'too long for the plain bubble: ' + wide.join(', '));
+  assert.ok(wide.includes('baked') && wide.includes('closetNew'), 'the two this test then says for real: ' + wide.join(', '));
+  const fits = txt => page.evaluate(txt => { const e = el('crumbSay'), r = e.getBoundingClientRect();
+    return [e.textContent === txt, e.classList.contains('dare'), e.scrollWidth <= e.clientWidth, r.left >= 0 && r.right <= innerWidth]; }, txt);
+  const quiet = () => page.evaluate(() => { dare.q = []; say.tray = undefined; say.last = -1e9; say.until = 0; });
+  // the first cookie out of the oven
+  await page.evaluate(() => { dare.st.cookies = 0; dare.st.bake = { n: 9, made: 0 }; payDrop(1, [5], []); }); await quiet();
+  await page.waitForFunction(() => !el('crumbSay').hidden && SAY.baked.includes(el('crumbSay').textContent), null, { timeout: 12000 });
+  assert.deepEqual(await fits(await page.evaluate(() => SAY.baked[0])), [true, true, true, true], 'the baked line');
+  // something new in the closet
+  await page.waitForFunction(() => el('crumbSay').hidden, null, { timeout: 12000 }); await quiet();
+  await page.evaluate(() => { stats.sweeps = 10; });
+  await page.waitForFunction(() => !el('crumbSay').hidden && SAY.closetNew.includes(el('crumbSay').textContent), null, { timeout: 12000 });
+  assert.deepEqual(await fits(await page.evaluate(() => SAY.closetNew[0])), [true, true, true, true], 'the closet line');
+});
+
 let passed = 0;
 const runOne = async (name, fn, opts) => {
   for (const k of Object.keys(server.patches)) delete server.patches[k];
